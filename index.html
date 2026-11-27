@@ -6,7 +6,7 @@
 <title>JAC Admin Cockpit</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Inconsolata:wght@400;700&display=swap">
 <style>
 /* Layout: quiet app shell, header with text tabs, one column of content per view.
    Direction: calm, exact, dry like an ops log. Graphite surfaces, muted RAF blue accent.
@@ -87,7 +87,8 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 /* cycle */
 .cyc{display:flex;gap:4px}
 .cyc>div{flex:var(--w) 1 0;min-width:0;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:grid;gap:4px;align-content:start}
-.cyc>div b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cyc>div b{font-weight:500;font-size:16px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cyc>div .kind{color:var(--fg3);font-size:12px;line-height:16px;text-transform:uppercase;letter-spacing:.04em;margin-top:-2px}
 .cyc>div .mono,.cyc>div .wk{color:var(--fg3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cyc>div.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .cyc>div.now .wk{color:var(--accent-ink)}
@@ -161,29 +162,91 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 .fields label{display:grid;gap:4px;font-size:13px;color:var(--fg3)}
 .fields input{width:100%}
 .out{padding:16px;display:grid;gap:12px}
+.fields.g2{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+.fields.g2 .full{grid-column:1/-1}
+.fields .grp{grid-column:1/-1;margin:4px 0 -4px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--fg3)}
+.fields select{width:100%}
+.limits{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:12px}
+.limits>div{padding:8px 10px;border:1px solid var(--line);border-radius:8px;display:grid;gap:2px;font-size:13px;line-height:18px}
+.limits>div b{font-weight:500}.limits>div span{color:var(--fg3);font-size:12px}
+.limits>div.over{border-color:var(--neg)}.limits>div.over span{color:var(--neg)}
+.limits>div.ok span{color:var(--pos)}
+@media (max-width:960px){.fields.g2{grid-template-columns:minmax(0,1fr)}}
 .out .acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 
-/* ORBAT */
-.orbat-top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+/* shared page and section pieces */
+.page-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+.note-line.lead{margin:-4px 0 12px}
+.note-line.flush{margin:0}
+.row.two{grid-template-columns:minmax(0,1fr) auto}
+.row.one{grid-template-columns:minmax(0,1fr)}
+.stack{display:grid;gap:12px}
+
+
+/* ORBAT chart, like the forum ORBAT: boxes joined by lines, member list in each box */
+.orbat.chart{grid-template-columns:minmax(0,1fr)}
+.orbat.chart .side{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start}
+.otree{overflow-x:auto;padding:16px 8px 24px;text-align:center}
+.otree ul{display:flex;justify-content:center;margin:0;padding:20px 0 0;position:relative;list-style:none;width:max-content;min-width:100%}
+.otree>ul{padding-top:0}
+.otree li{position:relative;padding:20px 10px 0;display:flex;flex-direction:column;align-items:center}
+.otree>ul>li{padding-top:0}
+.otree li::before,.otree li::after{content:'';position:absolute;top:0;right:50%;width:50%;height:20px;border-top:2px solid var(--line-strong)}
+.otree li::after{right:auto;left:50%;border-left:2px solid var(--line-strong)}
+.otree li:only-child::before,.otree li:only-child::after{display:none}
+.otree li:only-child{padding-top:20px}
+.otree>ul>li::before,.otree>ul>li::after{display:none}
+.otree li:first-child::before,.otree li:last-child::after{border:0 none}
+.otree li:last-child::before{border-right:2px solid var(--line-strong);border-radius:0 6px 0 0}
+.otree li:first-child::after{border-radius:6px 0 0 0}
+.otree li>ul::before{content:'';position:absolute;top:0;left:50%;height:20px;border-left:2px solid var(--line-strong)}
+.onode{background:var(--card);border:1px solid var(--line-strong);border-radius:10px;min-width:200px;max-width:260px;text-align:left;overflow:hidden}
+.onode h3{margin:0;padding:8px 12px;background:var(--raised);font-size:13px;line-height:18px;font-weight:600;text-align:center;border-bottom:1px solid var(--line)}
+.onode h3 small{display:block;color:var(--fg3);font-weight:400;font-size:12px}
+.onode.group h3{border-bottom:0}
+.onode em.po{margin-left:auto;font-style:normal;color:var(--fg3);font-size:11px;white-space:nowrap}
+.onode em.po+i.d{margin-left:6px}
+.onode .vac{display:block;padding:3px 8px;color:var(--fg3);font-size:12px;font-style:italic}
+.ostack{display:grid;gap:10px;margin-top:20px;position:relative;width:100%}
+.ostack::before{content:'';position:absolute;top:-20px;left:50%;height:20px;border-left:2px solid var(--line-strong)}
+.otree .ostack .onode{min-width:0;max-width:none;width:100%}
+.otree .onode{min-width:210px;max-width:250px}
+.onode ul{display:block;width:auto;min-width:0;padding:6px 4px}
+.onode li{display:block;padding:0}
+.onode li::before,.onode li::after{display:none}
+.onode button{display:flex;gap:6px;align-items:baseline;width:100%;padding:3px 8px;border:0;border-radius:6px;background:none;color:var(--fg);font:inherit;font-size:13px;line-height:18px;text-align:left;cursor:pointer}
+.onode button:hover{background:var(--raised)}
+.onode .rk{color:var(--fg3);min-width:44px;font-family:var(--f-mono);font-size:12px}
+.onode button.cmd{font-weight:500}
+.onode i.d{width:6px;height:6px;border-radius:50%;margin-left:auto;align-self:center;flex:none;background:var(--caution)}
+.onode i.d.ready{background:var(--pos)}
+
+/* ORBAT list view: squadron, flight, then position, rank, name */
 .controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .orbat{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px;align-items:start}
 @media (max-width:960px){.orbat{grid-template-columns:minmax(0,1fr)}}
 .units-col{display:grid;gap:16px}
 .sqn .sh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:16px 16px 12px;flex-wrap:wrap}
-.flight-label{display:flex;justify-content:space-between;gap:8px;padding:8px 16px;border-top:1px solid var(--line);color:var(--fg3);font-size:13px;background:var(--raised)}
-.person{display:grid;grid-template-columns:64px minmax(0,1fr) 96px 136px;gap:12px;align-items:center;width:100%;padding:8px 16px;min-height:44px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);text-align:left;font:inherit;cursor:pointer;transition:background-color .15s var(--ease)}
+.flight-label{display:flex;justify-content:space-between;gap:8px;padding:8px 16px;border-top:1px solid var(--line);color:var(--fg);font-weight:500;font-size:13px;background:var(--raised)}
+.flight-label span+span{color:var(--fg3);font-weight:400}
+.orbat-cols{display:grid;grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.5fr) 96px 136px;gap:12px;padding:8px 16px;border-top:1px solid var(--line);color:var(--fg3);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.orbat-cols span:last-child{text-align:right}
+@media (max-width:600px){.orbat-cols{grid-template-columns:minmax(0,1fr) 56px minmax(0,1.2fr) 112px}.orbat-cols span:nth-child(4){display:none}}
+.person.cmd .ps{color:var(--fg);font-weight:500}
+.person{display:grid;grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.5fr) 96px 136px;gap:12px;align-items:center;width:100%;padding:8px 16px;min-height:44px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);text-align:left;font:inherit;cursor:pointer;transition:background-color .15s var(--ease)}
 .flight-label + .person{border-top:0}
 .person:hover{background:var(--raised)}
 .person .rk{font-family:var(--f-mono);font-size:12px;color:var(--fg2)}
 .person .nm{min-width:0}
-.person .nm span{display:block;color:var(--fg3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .ps{color:var(--fg3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .person .gap{font-size:13px;color:var(--fg3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .person .gap.warn{color:var(--caution)} .person .gap.ready{color:var(--pos)}
 .meter{height:4px;border-radius:2px;background:var(--raised);overflow:hidden}
 .person:hover .meter{background:var(--card)}
 .meter i{display:block;height:100%;background:var(--accent)}
 .meter.none,.person:hover .meter.none{background:transparent}
-@media (max-width:600px){.person{grid-template-columns:56px minmax(0,1fr) 112px}.person .meter{display:none}}
+@media (max-width:600px){.person{grid-template-columns:minmax(0,1fr) 56px minmax(0,1.2fr) 112px}.person .meter{display:none}}
 details.res summary{padding:12px 16px;border-top:1px solid var(--line);list-style:none;cursor:pointer}
 details.res summary::-webkit-details-marker{display:none}
 .side{display:grid;gap:16px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 80px)}
@@ -246,6 +309,17 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 @media (max-width:520px){.receipt .rl{grid-template-columns:96px minmax(0,1fr)}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;z-index:40}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* dialog for sending to the forms */
+#acct{display:flex;gap:12px;align-items:center}.viewas{height:30px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px;max-width:200px}
+.banner.viewing{margin-bottom:16px;background:color-mix(in srgb,var(--caution) 14%,var(--card));color:var(--fg)}
+.rules-for{display:grid;gap:4px;font-size:12px;color:var(--fg3)}.rules-for select{height:34px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;font-size:14px}
+.chk{display:flex!important;gap:8px;align-items:center;font-size:14px;color:var(--fg)}.chk input{width:auto}
+.dlg{border:1px solid var(--line-strong);border-radius:14px;background:var(--card);color:var(--fg);padding:20px;width:min(420px,calc(100% - 32px))}
+.dlg::backdrop{background:rgba(0,0,0,.35)}
+.dlg form{display:grid;gap:12px}.dlg h2{margin:0}
+.dlg label{display:grid;gap:4px;font-size:13px;color:var(--fg2)}
+.dlg input,.dlg select{height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.dlg .acts{display:flex;justify-content:flex-end;gap:8px}
 </style>
 </head>
 <body>
@@ -260,6 +334,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 <div class="wrap"><main id="view"></main></div>
 <div class="toast" id="toast" hidden role="status"></div>
 <div id="sheet-root"></div>
+<dialog id="dlg" class="dlg" aria-label="Send to a form"></dialog>
 
 <script>
 'use strict';
@@ -274,7 +349,8 @@ const SHEETS={
   logi:{id:'17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk',gid:'0',name:'Logistics, Requested Logistics tab'},
   reinsert:{id:'1UoaMaeLbR8tPd2YKGLoAhHnZkDz2YAPpcvuES6SK5xY',gid:'234200102',name:'Casualty and reinsert reports, Reinsert Responses tab'},
   receipt:{id:'17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk',gid:'739710028',name:'Logistics, Receipt tab (package weights and sizes)'},
-  limits:{id:'17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk',gid:'1903594608',name:'Logistics, Order Limit Checker tab'}
+  limits:{id:'17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk',gid:'1903594608',name:'Logistics, Order Limit Checker tab'},
+  fillin:{id:'14LvYdQBTecAh_Gs2LRRQoQU78-PHooocRrLKSZ6YALw',gid:'1763742951',name:'Fill in Submission, Form responses'}
 };
 const LINKS={
   forumAttendance:'https://4thib.co.uk/attendance.php',
@@ -366,11 +442,12 @@ function parseReceipt(rows){let hr=-1,hc=-1;rows.forEach((r,i)=>r.forEach((c,j)=
 // Order Limit Checker tab: Category | Limit | Manual Override | Detection Pattern
 function parseLimits(rows){const i=rows.findIndex(r=>(r[0]||'').trim()==='Category');if(i<0)return[];const out=[];
   for(let r=i+1;r<rows.length;r++){const c=cell(rows,r,0);if(!c)break;out.push({cat:c,limit:+cell(rows,r,1)||0,pattern:cell(rows,r,3)})}return out}
+function parseFillin(rows){return rows.slice(1).filter(r=>toIso(r[2]||'')).map(r=>({date:toIso(r[2]),name:(r[1]||'').trim(),from:(r[3]||'').trim(),at:(r[4]||'').trim()}))}
 function parseReinsert(rows){return rows.slice(1).filter(r=>toIso(r[1]||'')).map(r=>({date:toIso(r[1]),call:(r[2]||'').trim(),reinserts:+r[3]||0,extracted:+r[4]||0}))}
-const PARSERS={orbat:parseOrbat,ua:parseUA,roster:parseRoster,logi:parseLogi,reinsert:parseReinsert,receipt:parseReceipt,limits:parseLimits};
+const PARSERS={orbat:parseOrbat,ua:parseUA,roster:parseRoster,logi:parseLogi,reinsert:parseReinsert,fillin:parseFillin,receipt:parseReceipt,limits:parseLimits};
 
 /* ---------- data store, loaded in the background ---------- */
-const D={orbat:null,ua:null,roster:null,logi:null,reinsert:null,receipt:null,limits:null,read:null,errors:{}};
+const D={orbat:null,ua:null,roster:null,logi:null,reinsert:null,fillin:null,receipt:null,limits:null,read:null,errors:{}};
 let PEOPLE=[];
 function applyData(){PEOPLE=(D.orbat?.people||[]).map((p,i)=>({...p,id:'p'+i,done:new Set(p.done)}))}
 // The ORBAT is public. Everything else is read through the server for signed-in members only.
@@ -383,7 +460,7 @@ async function loadAll(){
   const res=await Promise.allSettled(jobs);
   res.forEach((r,i)=>{if(r.status==='rejected'){const k=keys[i]||'entries';D.errors[k]=String(r.reason?.message||r.reason)}});
   D.read=new Date().toISOString();applyData();
-  store('jac-cache-v1',isMember()?{orbat:D.orbat,ua:D.ua,roster:D.roster,logi:D.logi,reinsert:D.reinsert,receipt:D.receipt,limits:D.limits,read:D.read}:{orbat:D.orbat,read:D.read});
+  store('jac-cache-v1',isMember()?{orbat:D.orbat,ua:D.ua,roster:D.roster,logi:D.logi,reinsert:D.reinsert,fillin:D.fillin,receipt:D.receipt,limits:D.limits,read:D.read}:{orbat:D.orbat,read:D.read});
   const bad=Object.keys(D.errors).length;
   setSync(bad?'err':'',bad?`${bad} source${bad>1?'s':''} failed, ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:`Updated ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`);
   route(true);
@@ -397,6 +474,7 @@ let ENTRY_LIST=[];
 function entry(type,key){let p=null;ENTRY_LIST.forEach(e=>{if(e.type===type&&e.key===key)p=e.payload});return p}
 function entriesOf(type){const m={};ENTRY_LIST.forEach(e=>{if(e.type===type)m[e.key]=e.payload});return m}
 async function saveEntry(type,key,payload){
+  if(state.viewAs){toast('Preview only, nothing is saved');return false}
   if(!isMember()){toast('Sign in to save');return false}
   const r=await fetch('/api/entries',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({type,key,payload})});
   if(!r.ok){const j=await r.json().catch(()=>({}));toast(j.detail||'Could not save');return false}
@@ -404,11 +482,19 @@ async function saveEntry(type,key,payload){
 }
 
 /* ---------- who may do what, from the signed-in person's posts (the server checks again) ---------- */
-const scopes=()=>new Set((ME?.roles||[]).map(r=>r.scope));
+const EMPTYPOL=()=>({deny:[],hide:[],tasks:[],integrations:[],note:''});
+const pol=()=>state.viewAs?(state.viewPol||EMPTYPOL()):(ME?.policy||EMPTYPOL());
+const realScopes=()=>new Set((ME?.roles||[]).map(r=>r.scope));
+const scopes=()=>state.viewAs?new Set(state.viewAs.scopes):realScopes();
+const tierOf=sc=>sc==='all'?4:sc.startsWith('sq:')?3:sc.startsWith('fl:')?2:1;
+const realTop=()=>Math.max(0,...[...realScopes()].map(tierOf));
+const isLead=()=>[...scopes()].some(x=>x==='all'||x.startsWith('sq:'));
+const showSec=k=>!pol().hide.includes('admin.'+k)&&({cycle:isLead(),roster:scopes().has('all')}[k]??true);
+const covers=u=>{const s=realScopes();return s.has('all')||(u.startsWith('18')?s.has('sq:No. 18')||s.has('fl:'+u):s.has('sq:'+u))};
 const SQ_OF={'18':'No. 18','662':'No. 662','ALIC':'ALIC'};
-function canEdit(type,key=''){if(!isMember())return false;const s=scopes();if(s.has('all'))return true;
+function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes(type))return false;const s=scopes();if(s.has('all'))return true;
   if(type==='staffing'){const u=key.split('|').pop();return s.has('fl:'+u)||s.has('sq:No. 18')}
-  if(type==='setting')return key.startsWith('cas|')?(s.has('fl:'+key.split('|')[1])||s.has('sq:No. 18')):s.has('sq:No. 18');
+  if(type==='setting')return /^(cas|duty)\|/.test(key)?(s.has('fl:'+key.split('|')[1])&&myPostIn(key.split('|')[1])!=='Flight 2IC'||s.has('sq:No. 18')):s.has('sq:No. 18');
   if(type==='check')return[...s].some(x=>x!=='self');
   if(type==='roles')return s.has('sq:'+SQ_OF[key]);return false}
 function inScope(u){const s=scopes();if(s.has('all'))return true;if(!u)return false;
@@ -426,7 +512,7 @@ const CYCLE=()=>entry('cycle','cycle')||CYCLE_DEFAULT;
 function cycleBlocks(){const c=CYCLE();let t=mon(c.anchor).getTime();return c.blocks.map(b=>{const s=t;t+=b.weeks*7*DAY;return{...b,start:new Date(s),end:new Date(t-DAY)}})}
 function weekOf(d){const x=typeof d==='string'?mon(d):new Date(iso(d)+'T00:00:00Z');for(const b of cycleBlocks()){if(x>=b.start&&x<=b.end)return{b,n:Math.floor((x-b.start)/(7*DAY))+1}}return null}
 function weekLabel(d){const w=weekOf(d);if(!w)return'Outside the cycle';
-  return w.b.kind==='admin'?`Admin week${w.b.weeks>1?` ${w.n} of ${w.b.weeks}`:''}`:w.b.kind==='pdt'?`PDT Week ${w.n}`:`${w.b.name} W${w.n}`}
+  return w.b.kind==='admin'?(/^admin$/i.test(w.b.name)?`Admin week${w.b.weeks>1?` ${w.n} of ${w.b.weeks}`:''}`:`${w.b.name}${w.b.weeks>1?` W${w.n}`:''}`):w.b.kind==='pdt'?`PDT Week ${w.n}`:`${w.b.name} W${w.n}`}
 const isOpNight=s=>['Wed','Sat','Sun'].includes(WD(s))&&['op','pdt'].includes(weekOf(s)?.b.kind);
 function opNights(fromIso,toIso){const out=[];for(let t=mon(fromIso).getTime();t<=mon(toIso).getTime();t+=DAY){const s=iso(new Date(t));if(isOpNight(s))out.push(s)}return out}
 const FLIGHT_OF_DAY={Sat:'18A',Sun:'18B',Wed:'18C'};
@@ -436,7 +522,7 @@ const UNIT_LABEL={'18A':'18 A Flight','18B':'18 B Flight','18C':'18 C Flight','6
 /* ---------- ranks, SOP Section 09, 9-7 Joint Aviation Command Ranks ---------- */
 const add=(base,...c)=>[...base,...c];
 const R18C={SuT:[],'A/SAcr':['Phase 1']};R18C.SAcr=['Phase 1','DTT','JAC Signals','Basic Medical','Land Navigation','SERE A','Air Navigation','Advanced Medical','Cargo Handling','SERE B','Aerial Gunnery','Doctors Course'];R18C.FSAcr=add(R18C.SAcr,'DIT');R18C.MAcr=R18C.FSAcr;
-const R18P={'Off Cdt':['Phase 1']};R18P['Plt Off']=['Phase 1','DTT','Land Navigation','Air Navigation','JAC Signals','Basic Medical','SERE B','Wings','Initial CC'];R18P['Fg Off']=add(R18P['Plt Off'],'DIT','Advanced CC');R18P['Flt Lt']=R18P['Fg Off'];
+const R18P={'Off Cdt':['Phase 1']};R18P['Plt Off']=['Phase 1','DTT','Land Navigation','Air Navigation','JAC Signals','SERE A','Basic Medical','SERE B','Aerial Gunnery','Wings','Initial CC'];R18P['Fg Off']=add(R18P['Plt Off'],'DIT','Advanced CC');R18P['Flt Lt']=R18P['Fg Off'];
 const R662={'Air Tpr':['Phase 1']};R662.Cpl=['Phase 1','JAC Signals','Land Navigation','Air Navigation','Basic Medical','Wings','Initial AC'];R662.Sgt=add(R662.Cpl,'DIT','Aircraft Denial','SERE B','Advanced AC');R662.SSgt=R662.Sgt;R662['2Lt']=R662.Sgt;R662.Lt=R662.Sgt;
 const RAL={SuT:[],AS2:['Phase 1','Basic Medical','UGL','Land Navigation','JAC Signals','Driving']};RAL.AS1=add(RAL.AS2,'Helicopter Handling','ECAS','Air Navigation','UAV');RAL.LCpl=add(RAL.AS1,'SERE A','JTAC','Forward Air Controller');RAL.Cpl=add(RAL.LCpl,'SAA','DIT');RAL.Sgt=RAL.Cpl;
 /* direct: chain of command promotes once courses are done (below NCO, no post)
@@ -471,7 +557,7 @@ function progress(p){const k=ladderOf(p);if(!k)return{k:null};const L=LADDERS[k]
   const curMiss=target?[]:miss(p.rank),nextReq=next?L.req[next]:[],nextMiss=next?miss(next):[];
   const step=next?L.step[next]:null,post=next?L.post[next]||null:null,ready=!!next&&nextMiss.length===0;let opening=null;
   if(step==='position'){const sq=baseSq(p),flp=FLIGHT_POSTS.includes(post);opening=p.sq===sq&&!holders(sq,post,flp?p.fl:null).length?{post}:null}
-  return{k,next,step,post,curMiss,acting:target?miss(target):null,nextReq,nextMiss,ready,opening,promotable:ready&&step==='direct',
+  return{k,next,step,post,curMiss,acting:target?miss(target):null,nextReq,nextMiss,ready,opening,promotable:ready&&step==='direct'&&!/Reserve/.test(p.sq),
     pct:next?Math.round((nextReq.length-nextMiss.length)/nextReq.length*100):100}}
 
 /* ---------- checks against the sheets ---------- */
@@ -485,7 +571,7 @@ function rosterDiff(){if(!D.roster||!PEOPLE.length)return[];
     if(normRank(r.rank)!==normRank(p.rank))out.push({kind:'rank',name:p.name,unit:u,from:r.rank,to:p.rank})});
   D.roster.forEach(r=>{if(!inAct(r.unit,r.name)&&!out.some(o=>o.kind==='move'&&o.name===r.name))out.push({kind:'remove',name:r.name,rank:r.rank,unit:r.unit})});return out}
 /* Reinsert and casualty reports: the loadmasters file them, the Flight IC or 2IC makes sure (setting per flight) */
-const casOwner=u=>entry('setting','cas|'+u)||'Flight 2IC';
+const casOwner=u=>entry('setting','duty|'+u)?.casualty||entry('setting','cas|'+u)||'Flight 2IC';
 function reinsertStatus(u,date){if(!D.reinsert)return null;if(weekOf(date)?.b.kind!=='op')return{need:false};
   const st=entry('staffing',date+'|'+u),calls=st?st.crews.filter(c=>c.slots.some(s=>s.who&&s.who!=='GAPPED')).map(c=>c.call):null;
   const got=D.reinsert.filter(r=>r.date===date).map(r=>r.call);
@@ -505,14 +591,42 @@ const rowsOf=v=>{const k=(v||'').trim().toLowerCase();if(!k)return[];const a=PEO
 const findPerson=v=>{const r=rowsOf(v);return r.find(p=>homeFlight(p))||r[0]||null};
 const inFlight=(v,u)=>rowsOf(v).some(p=>unitOf(p)===u);
 function homeFlight(p){const u=unitOf(p);return u&&u.startsWith('18')?u:null}
+const nameKey=n=>(n||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const sameName=(a,b)=>{a=nameKey(a);b=nameKey(b);return !!a&&!!b&&(a===b||(a.length>3&&b.includes(a))||(b.length>3&&a.includes(b)))};
+const fillStatus=f=>D.fillin?(D.fillin.some(r=>r.date===f.date&&sameName(r.name,f.name))?'in':'missing'):null;
 function fillIns(){const out=[];Object.entries(entriesOf('staffing')).forEach(([key,st])=>{const[date,u]=key.split('|');if(!st)return;
   st.crews.forEach(c=>c.slots.forEach(({role,who})=>{if(!who||who==='GAPPED')return;const p=findPerson(who);
-    const home=p?homeFlight(p):null;if(!inFlight(who,u))out.push({date,u,call:c.call,slot:role,who:p?pname(p):who,from:p?(home?UNIT_LABEL[home]:p.sq):'outside the JAC ORBAT'})}))});
+    const home=p?homeFlight(p):null;if(!inFlight(who,u))out.push({date,u,call:c.call,slot:role,name:p?p.name:who,who:p?pname(p):who,from:p?(home?UNIT_LABEL[home]:p.sq):'outside the JAC ORBAT'})}))});
   return out.sort((a,b)=>a.date.localeCompare(b.date))}
 
 /* ---------- app state ---------- */
-const state={view:'orbat',done:new Set(store('jac-done-v1')||[]),showAll:false,night:null,viewer:'jac2ic',filter:'all',open:null,roleUnit:'18'};
+const state={view:'orbat',done:new Set(store('jac-done-v1')||[]),showAll:false,night:null,viewer:'jac2ic',filter:'all',oview:'chart',open:null,roleUnit:'18',viewAs:null,viewPol:null,rules:null};
 const saveDone=()=>store('jac-done-v1',[...state.done]);
+
+
+/* ---------- send to the Google Forms for the member ---------- */
+const CALLS=['Vortex 1-1','Vortex 1-2'];
+const FORM_UNITS={from:['JAC','1 Platoon','2 Platoon','3 Platoon','4 Platoon','5 Platoon','6 Platoon','7 Platoon','1 Troop','9 Platoon','3 MED','12 MI','Coy HQ/BGHQ','ARC 1/ELOA'],at:['JAC','1 Platoon','2 Platoon','3 Platoon','4 Platoon','5 Platoon','6 Platoon','7 Platoon','1 Troop','9 Platoon','3 MED','Coy HQ/BGHQ','J2 (32 MI)','12 MI']};
+const DAYNAME=d=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(d+'T12:00:00Z').getUTCDay()];
+function openSend(kind,p){const dlg=$('#dlg'),opts=(a,v,ph)=>`${ph?'<option value="">Choose</option>':''}${a.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}`;
+  const f=kind==='fill'?`<h2>Log a fill-in</h2><p class="note-line">Sent to the Fill in Submission form. It shows up in the sheet within seconds</p>
+    <label>Name<input name="name" value="${esc(p.name||'')}" required></label><label>Date<input type="date" name="date" value="${esc(p.date||'')}" required></label>
+    <label>Where are they from?<select name="from" required>${opts(FORM_UNITS.from,p.from,true)}</select></label><label>Where did they fill in?<select name="at" required>${opts(FORM_UNITS.at,p.at,true)}</select></label>`
+  :`<h2>Casualty and reinsert report</h2><p class="note-line">Sent to the Extracted Casualties Report form</p>
+    <label>Date of operation<input type="date" name="date" value="${esc(p.date||'')}" required></label>
+    <label>Callsign<select name="call" required>${opts(CALLS,p.call,true)}</select></label>
+    <label>Reinsert number<input type="number" name="reinserts" min="0" max="99" required></label><label>Extracted casualty number<input type="number" name="extracted" min="0" max="99" required></label>`;
+  dlg.innerHTML=`<form method="dialog" id="sendf" data-kind="${kind}">${f}<p class="err" id="senderr" hidden></p><div class="acts"><button type="button" class="btn" data-dlg-close>Cancel</button><button class="btn primary" id="sendgo">Send</button></div></form>`;
+  dlg.showModal()}
+async function doSend(form){if(state.viewAs){toast('Preview only, nothing is sent');return}
+  if(form.dataset.kind==='cform')return doCForm(form);const kind=form.dataset.kind,fd=Object.fromEntries(new FormData(form)),btn=$('#sendgo'),err=$('#senderr');
+  if(kind==='casualty')fd.day=DAYNAME(fd.date);
+  if(!confirm(kind==='fill'?`Send to the Fill in Submission form?\n\n${fd.name}, ${fd.date}\nFrom: ${fd.from}\nFilled in at: ${fd.at}`:`Send to the Extracted Casualties Report form?\n\n${fd.date} (${fd.day}), ${fd.call}\nReinserts: ${fd.reinserts}, extracted casualties: ${fd.extracted}`))return;
+  btn.disabled=true;err.hidden=true;
+  try{const r=await fetch('/api/submit/'+(kind==='fill'?'fill':'casualty'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(fd)});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}
+    $('#dlg').close();toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}
+  catch(e){err.textContent='Not sent: '+e.message;err.hidden=false;btn.disabled=false}}
 
 /* ---------- tasks ---------- */
 function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()-28*DAY));
@@ -524,52 +638,91 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
       const wk=Math.ceil(s.getUTCDate()/7),wkStart=iso(new Date(s.getTime()-6*DAY));if(!['op','pdt'].includes(weekOf(wkStart)?.b.kind))continue;
       const v=D.ua.hq[wk]||[];if(v.some(x=>!x))t.push({u:'HQ',id:`uahq-${iso(s)}`,title:`Enter JAC HQ attendance for week ${wk}`,ctx:`Unit attendance · JAC HQ · week ending ${shortDate(s)}`,due:new Date(s.getTime()+2*DAY),act:'ua'})}}
   if(D.reinsert)opNights(from,iso(new Date(NOW().getTime()-DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],r=reinsertStatus(u,d);
-    if(r?.need&&r.missing.length)t.push({u,id:`rein-${d}-${u}`,title:`${UNIT_LABEL[u]}: reinsert report missing for ${r.missing.join(', ')}`,ctx:`Casualty and reinsert form · ${dayLabel(d)} · ${casOwner(u)} makes sure`,due:deadline48(d),act:'cas'})});
-  fillIns().filter(f=>f.date<=today&&f.date>=from).forEach(f=>t.push({u:f.u,who:f.who,id:`fill-${f.date}-${f.u}-${f.who}`,title:`${f.who} filled in for ${UNIT_LABEL[f.u]}: log the fill-in`,ctx:`Fill-in form · ${dayLabel(f.date)} · from ${f.from}`,due:deadline48(f.date),act:'fill'}));
+    if(r?.need&&r.missing.length)t.push({u,id:`rein-${d}-${u}`,title:`${UNIT_LABEL[u]}: reinsert report missing for ${r.missing.join(', ')}`,ctx:`Casualty and reinsert form · ${dayLabel(d)} · ${casOwner(u)} makes sure`,due:deadline48(d),act:'cas',cas:{date:d,missing:r.missing}})});
+  fillIns().filter(f=>f.date<=today&&f.date>=from&&fillStatus(f)!=='in').forEach(f=>t.push({u:f.u,who:f.who,id:`fill-${f.date}-${f.u}-${f.who}`,title:`${f.who} filled in for ${UNIT_LABEL[f.u]}: log the fill-in`,ctx:`Fill-in form · ${dayLabel(f.date)} · from ${f.from}`,due:deadline48(f.date),act:'fill',fill:f}));
   if(D.logi)D.logi.filter(o=>!o.status&&o.eta&&o.eta<today).forEach(o=>t.push({u:{Alpha:'18A',Bravo:'18B',Charlie:'18C'}[o.flight]||'HQ',id:'logi-'+o.ref,title:`Logistics ${o.ref} still open after ETA`,ctx:`Requested Logistics · ${o.flight||'no flight'} · ETA ${shortDate(o.eta)}`,due:null,act:'logi'}));
   const rd=rosterDiff();if(rd.length)t.push({u:'HQ',id:'roster-'+rd.length,title:`Update the unit roster: ${rd.length} change${rd.length>1?'s':''}`,ctx:'ORBAT 2.0 · feeds the Unit Attendance names',due:null,act:'roster'});
+  const wk=iso(new Date(mon(today).getTime()-((mon(today).getUTCDay()+6)%7)*DAY));
+  pol().tasks.forEach(c=>{const per=c.every==='night'?(opNights(today,iso(new Date(NOW().getTime()+28*DAY)))[0]||today):c.every==='week'?wk:'once';
+    t.push({u:'ME',mine:true,id:`cx-${c.id}-${per}`,title:c.title,ctx:`${c.required?'Required':'Asked of you'} · ${{night:'every op night',week:'every week',once:'once'}[c.every]}${c.note?' · '+c.note:''}`,due:null,act:'custom',cx:c})});
+  // parts the Flight IC handed to another post show up for the holder of that post
+  opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+10*DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],p=myPostIn(u);if(!p||p==='Flight IC'&&!state.viewAs)return;
+    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(du[k]!==p||p==='Flight IC')return;
+      const done=k==='staffing'?!!entry('staffing',d+'|'+u):k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
+      if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,act:'prep',pd:d,pk:k})})});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
 }
+const allTasks=()=>buildTasks().filter(t=>t.mine||inScope(t.u)||(t.who&&t.who===myName()));
+// newest first; once the deadline has passed a task moves to the archive
+const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
+const myTasks=()=>allTasks().filter(t=>!isOver(t)).sort(byNewest);
+const archTasks=()=>allTasks().filter(isOver).sort(byNewest);
+function customAct(t){const c=t.cx,it=pol().integrations.find(i=>i.id===c.integration),url=it?.url||c.url;
+  return `${it?.schema&&canForm()?`<button class="btn" data-cform="${esc(it.id)}">Fill in</button> `:''}${url?`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">${it?.kind==='sheet'?'Open sheet':'Open'}</a>`:''}`}
 const isOver=t=>t.due&&t.due<NOW();
 
 /* ---------- views ---------- */
-const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],loa:['LOA check',renderLoa],setup:['Setup',renderSetup]};
-function renderTabs(cur){const over=(isMember()?buildTasks().filter(t=>inScope(t.u)||(t.who&&t.who===myName())):[]).filter(t=>!state.done.has(t.id)&&isOver(t)).length;
-  $('#tabs').innerHTML=Object.entries(VIEWS).map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} overdue">${over}</span>`:''}</a>`).join('')}
+const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],loa:['LOA check',renderLoa],setup:['Setup',renderSetup],rules:['Rules',renderRules]};
+const shownViews=()=>Object.entries(VIEWS).filter(([k])=>k==='rules'?(realTop()>=2&&!state.viewAs):!pol().hide.includes(k));
+function renderTabs(cur){const over=(isMember()?myTasks():[]).filter(t=>!state.done.has(t.id)).length;
+  $('#tabs').innerHTML=shownViews().map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} open">${over}</span>`:''}</a>`).join('')}
 const loadingBlock=what=>`<div class="card"><p class="empty" style="margin:0">Loading ${esc(what)} from the sheet</p><div class="skel" style="width:60%"></div><div class="skel" style="width:40%"></div></div>`;
+const pageHead=(title,sub='',right='')=>`<section class="page-head"><div><h1>${title}</h1>${sub?`<p class="sub">${sub}</p>`:''}</div>${right}</section>`;
+const secHead=(title,right='',lead='')=>`<div class="head"><h2>${title}</h2>${right}</div>${lead?`<p class="note-line lead">${lead}</p>`:''}`;
 const failBlock=k=>D.errors[k]?`<div class="banner">Could not read ${esc(SHEETS[k].name)}. <a class="link" href="${sheetUrl(SHEETS[k])}" target="_blank" rel="noopener">Open the sheet</a></div>`:'';
 
 /* ===== ORBAT ===== */
+const RANK_ORDER={'No. 18':['Wg Cdr','Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr','SuT'],'No. 662':['Maj','Capt','Lt','2Lt','SSgt','Sgt','Cpl','Air Tpr'],'ALIC':['Sgt','Cpl','LCpl','AS1','AS2','SuT']};
+const isCmd=p=>/\b(IC|2IC|3IC|OC|In Command|Commander)\b/i.test(p.pos||'');
+const orbatSort=(list,sq)=>{const o=RANK_ORDER[baseSq({sq})]||RANK_ORDER[sq]||[],ix=p=>{const i=o.indexOf(p.rank);return i<0?99:i};
+  return list.map((p,n)=>({p,n})).sort((a,b)=>(isCmd(b.p)-isCmd(a.p))||(ix(a.p)-ix(b.p))||(a.n-b.n)).map(x=>x.p)};
+const orbatCols='<div class="orbat-cols"><span>Position</span><span>Rank</span><span>Name</span><span></span><span>Courses</span></div>';
 function personRow(p){const g=progress(p);let txt='',cls='';
   if(!g.k)txt='';else if(g.unknown){txt='Rank not in SOP';cls='warn'}else if(g.acting&&g.acting.length){txt=`${g.acting.length} to SAcr`;cls='warn'}
   else if(g.curMiss.length){txt=`${g.curMiss.length} behind`;cls='warn'}else if(!g.next)txt='';
-  else if(g.step==='direct'){txt=g.ready?`Ready for ${g.next}`:`${g.nextMiss.length} to ${g.next}`;cls=g.ready?'ready':''}
+  else if(g.step==='direct'&&!/Reserve/.test(p.sq)){txt=g.ready?`Ready for ${g.next}`:`${g.nextMiss.length} to ${g.next}`;cls=g.ready?'ready':''}
   else if(g.step==='position'&&g.opening)txt=g.ready?`Can apply, ${g.post} open`:`${g.post} open`;
   const meter=g.k&&!g.unknown&&g.next&&g.step==='direct'?`<div class="meter" title="${g.pct}% of ${g.next} courses"><i style="width:${g.pct}%"></i></div>`:'<div class="meter none"></div>';
-  return `<button class="person" data-person="${p.id}"><span class="rk">${esc(p.rank||'–')}</span><span class="nm">${esc(p.name)}<span>${esc(p.pos)}</span></span>${meter}<span class="gap ${cls}" title="${esc(txt)}">${esc(txt)}</span></button>`}
-function passes(p){const g=progress(p);if(state.filter==='gaps')return g.k&&(g.unknown||(g.acting&&g.acting.length)||g.curMiss?.length);if(state.filter==='ready')return g.promotable;return true}
+  return `<button class="person ${isCmd(p)?'cmd':''}" data-person="${p.id}"><span class="ps">${esc(p.pos||'')}</span><span class="rk">${esc(p.rank||'–')}</span><span class="nm">${esc(p.name)}</span>${meter}<span class="gap ${cls}" title="${esc(txt)}">${esc(txt)}</span></button>`}
+function passes(p){const g=progress(p);if(state.filter==='gaps')return g.k&&!/Reserve/.test(p.sq)&&(g.unknown||(g.acting&&g.acting.length)||g.curMiss?.length);if(state.filter==='ready')return g.promotable;return true}
 function flightBlock(list){const m=new Map();list.forEach(p=>{const k=p.fl||'Unassigned';if(!m.has(k))m.set(k,[]);m.get(k).push(p)});
-  return[...m].map(([fl,ps])=>{const night=(fl.match(/\((\w+)\)/)||[])[1];return `<div class="flight-label"><span>${esc(flName(fl))}</span><span>${night?esc(night):''}</span></div>${ps.map(personRow).join('')}`}).join('')}
+  return orbatCols+[...m].map(([fl,ps])=>{const night=(fl.match(/\((\w+)\)/)||[])[1];return `<div class="flight-label"><span>${esc(flName(fl))}</span><span>${night?esc(night)+' · ':''}${ps.length} ${ps.length===1?'member':'members'}</span></div>${orbatSort(ps,ps[0].sq).map(personRow).join('')}`}).join('')}
+function treeMember(p,post){const g=progress(p);let c='',t='';
+  if(g.k&&!g.unknown){if(g.promotable){c='ready';t='Ready for promotion'}else if(!/Reserve/.test(p.sq)&&((g.acting&&g.acting.length)||g.curMiss.length)){c='';t='Behind on courses'}}
+  const dot=t?`<i class="d ${c}" title="${t}"></i>`:'';
+  return `<li><button class="${isCmd(p)?'cmd':''}" data-person="${p.id}"><span class="rk">${esc(p.rank||'–')}</span><span>${esc(p.name)}</span>${post?`<em class="po">${esc(post)}</em>`:''}${dot}</button></li>`}
+const treeList=(list,sq)=>list.length?`<ul>${orbatSort(list,sq).map(p=>treeMember(p)).join('')}</ul>`:'';
+const treeBox=(title,sub,list,sq,kids='')=>`<li><div class="onode ${list.length?'':'group'}"><h3>${esc(title)}${sub?`<small>${esc(sub)}</small>`:''}</h3>${treeList(list,sq)}</div>${kids?`<ul>${kids}</ul>`:''}</li>`;
+const SQ_POSTS={'No. 18':['Squadron OC','Squadron 2IC'],'No. 662':['Squadron IC','Squadron 2IC'],'ALIC':['Squadron IC','Squadron 2IC']};
+function squadronNode(list,sq,name,role){const ids=new Set(list.map(p=>p.id)),m=new Map();list.forEach(p=>{const k=flName(p.fl)||'Unassigned';if(!m.has(k))m.set(k,[]);m.get(k).push(p)});
+  const hq=[],vacant=[];(SQ_POSTS[sq]||[]).forEach(po=>{const h=holders(sq,po).filter(p=>ids.has(p.id));if(h.length)h.forEach(p=>hq.push(treeMember(p,po.replace('Squadron ','Sqn '))));else if(state.filter==='all')vacant.push(`<li><span class="vac">${esc(po)}: vacant</span></li>`)});
+  const flights=[...m].map(([k,ps])=>`<div class="onode"><h3>${esc(k)}</h3>${treeList(ps,sq)}</div>`).join('');
+  return `<li><div class="onode"><h3>${esc(name)}<small>${esc(role)}</small></h3>${hq.length||vacant.length?`<ul>${hq.join('')}${vacant.join('')}</ul>`:''}</div><div class="ostack">${flights}</div></li>`}
+function orbatTree(vis){const act=k=>vis.filter(p=>p.sq===k),hq=vis.filter(p=>p.sq==='JAC HQ');
+  const branch=(name,node)=>node?treeBox(name,'',[],'',node):'';
+  const mk=(k,name,role)=>act(k).length?squadronNode(act(k),k,name,role):'';
+  const kids=[branch('Army Air Corps',mk('No. 662','No. 662 Squadron','Apache')),branch('Royal Air Force',mk('No. 18','No. 18 Squadron','Chinook')),branch('Royal Air Force Regiment',mk('ALIC','Air Land Integration Cell','FAC and JTAC'))].join('');
+  return `<div class="otree"><ul>${treeBox('Joint Aviation Command','',hq,'JAC HQ',kids)}</ul></div>`}
 function renderOrbat(){
-  if(!ready('orbat'))return `<section><h1>ORBAT</h1><p class="sub">Joint Aviation Command, from the ORBAT and Course Tracker</p></section>${failBlock('orbat')||loadingBlock('the ORBAT')}`;
+  if(!ready('orbat'))return pageHead('ORBAT','Joint Aviation Command, from the ORBAT and Course Tracker')+`${failBlock('orbat')||loadingBlock('the ORBAT')}`;
   const P=PEOPLE,vis=P.filter(passes),hq=vis.filter(p=>p.sq==='JAC HQ');
   const sqs=[['No. 18','No. 18 Squadron, RAF','Chinook'],['No. 662','No. 662 Squadron, AAC','Apache'],['ALIC','Air Land Integration Cell, RAF Regiment','FAC and JTAC']];
   const dem={};P.filter(p=>!/Reserve|ELOA/.test(p.sq)).forEach(p=>{const g=progress(p);if(!g.k)return;[...(g.acting||[]),...(g.curMiss||[]),...(g.step==='direct'?g.nextMiss:[])].forEach(c=>dem[c]=(dem[c]||0)+1)});
   const top=Object.entries(dem).sort((a,b)=>b[1]-a[1]).slice(0,6),max=top[0]?top[0][1]:1;
   const readyL=P.filter(p=>progress(p).promotable&&!/ELOA/.test(p.sq));
   const vac=vacancies().map(v=>({...v,cands:P.filter(p=>{const g=progress(p);return g.step==='position'&&g.post===v.post&&p.sq===v.sq&&(!v.fl||p.fl===v.fl)})}));
-  const behind=P.filter(p=>{const g=progress(p);return g.k&&((g.acting&&g.acting.length)||g.curMiss?.length)});
+  const behind=P.filter(p=>{if(/Reserve/.test(p.sq))return false;const g=progress(p);return g.k&&((g.acting&&g.acting.length)||g.curMiss?.length)});
   const active=P.filter(p=>!/Reserve|ELOA/.test(p.sq)&&p.sq!=='JAC HQ').length;
   return `
-  <section class="orbat-top"><div><h1>ORBAT</h1><p class="sub">Joint Aviation Command, ${active} active members. ${esc(weekLabel(NOW()))}</p></div>
-    <div class="controls"><div class="seg" role="group" aria-label="Filter">${[['all','Everyone'],['gaps','Behind on courses'],['ready','Ready for promotion']].map(([k,l])=>`<button aria-pressed="${state.filter===k}" data-filter="${k}">${l}</button>`).join('')}</div></div></section>
-  <section class="orbat">
+  ${pageHead('ORBAT',`Joint Aviation Command, ${active} active members. ${esc(weekLabel(NOW()))}`,`<div class="controls"><div class="seg" role="group" aria-label="Filter">${[['all','Everyone'],['gaps','Behind on courses'],['ready','Ready for promotion']].map(([k,l])=>`<button aria-pressed="${state.filter===k}" data-filter="${k}">${l}</button>`).join('')}</div><div class="seg" role="group" aria-label="View">${[['chart','Chart'],['list','List']].map(([k,l])=>`<button aria-pressed="${state.oview===k}" data-oview="${k}">${l}</button>`).join('')}</div></div>`)}
+  <section class="orbat ${state.oview==='chart'?'chart':''}">
     <div class="units-col">
-      ${hq.length?`<div class="card sqn"><div class="sh"><h2>JAC HQ</h2><span class="meta">Air Wing command</span></div>${hq.map(personRow).join('')}</div>`:''}
+      ${state.oview==='chart'?`<div class="card">${orbatTree(vis)}</div>`:''}
+      ${state.oview==='chart'?'':`${hq.length?`<div class="card sqn"><div class="sh"><h2>JAC HQ</h2><span class="meta">Air Wing command</span></div>${orbatCols}${orbatSort(hq,'JAC HQ').map(personRow).join('')}</div>`:''}
       ${sqs.map(([k,name,role])=>{const act=vis.filter(p=>p.sq===k),res=vis.filter(p=>baseSq(p)===k&&p.sq!==k);if(!act.length&&!res.length)return'';
         return `<div class="card sqn"><div class="sh"><h2>${esc(name)}</h2><span class="meta">${esc(role)} · ${act.length} active${res.length?`, ${res.length} reserve`:''}</span></div>${flightBlock(act)}
         ${res.length?`<details class="res" ${state.filter!=='all'?'open':''}><summary class="meta">Reserves (${res.length})</summary>${flightBlock(res)}</details>`:''}</div>`}).join('')}
-      ${(()=>{const e=vis.filter(p=>/ELOA/.test(p.sq));return e.length?`<details class="card res"><summary class="meta" style="border-top:0">ELOA and ARC (${e.length})</summary>${e.map(personRow).join('')}</details>`:''})()}
+      ${(()=>{const e=vis.filter(p=>/ELOA/.test(p.sq));return e.length?`<details class="card res"><summary class="meta" style="border-top:0">ELOA and ARC (${e.length})</summary>${orbatCols}${e.map(personRow).join('')}</details>`:''})()}`}
     </div>
     <aside class="side">
       <div class="card"><h2>Open positions</h2><p class="note-line" style="margin:0">Posts nobody holds. Filled by advert and promotion board</p>
@@ -605,41 +758,49 @@ function renderSheet(){const root=$('#sheet-root'),p=PEOPLE.find(x=>x.id===state
 /* ===== Admin ===== */
 function cycleStrip(){const bl=cycleBlocks(),w=weekOf(NOW()),i=w?bl.findIndex(b=>b.id===w.b.id):0,win=bl.slice(Math.max(0,i-1),i+3),kn={op:'Operation',admin:'Admin',pdt:'PDT'};
   return `<div class="head"><h2>Deployment cycle</h2><a class="link" href="#setup">Edit cycle</a></div><div class="cyc">${win.map(b=>{const now=w&&b.id===w.b.id,past=b.end<NOW();
-    return `<div class="${now?'now':past?'past':''}" style="--w:${Math.max(b.weeks,1.6)}"><b>${esc(b.kind==='op'?b.name:kn[b.kind])}</b><span class="mono">${past?'ended':'from'} ${shortDate(past?b.end:b.start)}</span>
+    return `<div class="${now?'now':past?'past':''}" style="--w:${Math.max(b.weeks,1.6)}"><b title="${esc(b.name)}">${esc(b.name||kn[b.kind])}</b>${(b.name||kn[b.kind]).toLowerCase()===kn[b.kind].toLowerCase()?'':`<span class="kind">${kn[b.kind]}</span>`}<span class="mono">${past?'ended':'from'} ${shortDate(past?b.end:b.start)}</span>
       <span class="wk">${now?`Week ${w.n} of ${b.weeks}`:`${b.weeks} week${b.weeks>1?'s':''}`}</span><i class="ticks">${Array.from({length:b.weeks},(_,k)=>`<em class="${now&&k<w.n?'on':''}"></em>`).join('')}</i></div>`}).join('')}</div>`}
 function nightCard(d){const over=deadline48(d)<NOW(),fl=FLIGHT_OF_DAY[WD(d)];
   const line=u=>{const s=uaStatus(u,d),r=u.startsWith('18')?reinsertStatus(u,d):null,miss=[];
     if(s==='missing'||s==='partial')miss.push('unit sheet');if(r?.need&&r.missing.length)miss.push('reinserts');
     const cls=!D.ua?'':miss.length?(over?'late':'open'):'ok';return `<div class="u ${cls}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]}</span><span>${!D.ua?'…':miss.length?esc(miss.join(', ')):'Done'}</span></div>`};
-  return `<div class="card night"><div class="d"><b>${dayLabel(d)}</b><span class="meta">${esc(weekLabel(d))}</span></div><div class="units">${[fl,'662','ALIC'].map(line).join('')}</div></div>`}
+  return `<div class="card night"><div class="d"><b>${dayLabel(d)}</b>${isLead()?`<span class="meta">${esc(weekLabel(d))}</span>`:''}</div><div class="units">${[fl,'662','ALIC'].filter(inScope).map(line).join('')}</div></div>`}
 function renderAdmin(){
-  const all=buildTasks().filter(t=>inScope(t.u)||(t.who&&t.who===myName())),open=all.filter(t=>!state.done.has(t.id)),over=open.filter(isOver).length,shown=state.showAll?all:all.slice(0,8);
-  const past=opNights(iso(new Date(NOW().getTime()-21*DAY)),iso(new Date(NOW().getTime()-DAY))).slice(-3);
-  const next=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY))).slice(0,2);
+  const all=myTasks(),open=all.filter(t=>!state.done.has(t.id)),over=0,shown=state.showAll?all:all.slice(0,8);
+  const mine=d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope);
+  const past=opNights(iso(new Date(NOW().getTime()-21*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(mine).slice(-3);
+  const next=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY))).filter(d=>isLead()?true:inScope(FLIGHT_OF_DAY[WD(d)])).slice(0,2);
   return `
-  <section><h1>${NOW().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</h1><p class="sub">${esc(weekLabel(NOW()))}. ${over} overdue, ${open.length} open across No. 18, 662 and ALIC</p></section>
-  <section>${cycleStrip()}</section>
-  <section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance and reinsert reports, 48h after each night</span></div>
+  ${pageHead(NOW().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),`${isLead()?esc(weekLabel(NOW()))+'. ':''}${open.length} open${isLead()?' across No. 18, 662 and ALIC':' for you'}`)}
+  ${showSec('cycle')?`<section>${cycleStrip()}</section>`:''}
+  ${showSec('nights')?`<section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance and reinsert reports, 48h after each night</span></div>
     ${failBlock('ua')}<div class="strip">${past.map(nightCard).join('')||'<p class="note-line">No op nights in the last three weeks</p>'}
     ${next.map((d,i)=>{const st=entry('staffing',d+'|'+FLIGHT_OF_DAY[WD(d)]);return `<a class="card night ${i===0?'next':''}" href="#prep" data-gonight="${d}"><div class="d"><b>${dayLabel(d)}</b><span class="meta">${i===0?'Next':'Upcoming'}</span></div>
       <div class="units"><div class="u ${st?'ok':''}"><i aria-hidden="true"></i><span>Staffing</span><span>${st?'Set':'Not set'}</span></div></div></a>`}).join('')}</div>
     <div class="legend meta"><span><i style="background:var(--pos)"></i>Done</span><span><i style="background:var(--caution)"></i>Open</span><span><i style="background:var(--neg)"></i>Past 48h</span></div>
-    <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>
+    <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>`:''}
   <section><div class="head"><h2>Needs you</h2><span class="meta">${open.length} open</span></div>
     <div class="card list">${D.ua||D.roster?shown.map(taskRow).join('')||'<p class="empty" style="margin:0">Nothing open</p>':'<div class="skel" style="width:50%"></div><div class="skel" style="width:70%"></div>'}
+      ${state.showArch?archTasks().map(taskRow).join(''):''}
+      ${archTasks().length?`<div class="more"><button class="link" data-arch>${state.showArch?'Hide archive':`Archive (${archTasks().length})`}</button></div>`:''}
       ${all.length>8?`<div class="more"><button class="link" data-more>${state.showAll?'Show fewer':`Show ${all.length-8} more`}</button></div>`:''}</div></section>
-  ${renderFillIns()}${renderRoster()}`}
+  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}`}
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
-  const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
-    fill:`<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>'}[t.act]||'';
+  const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
+    fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(t.fill.from)?'JAC':'',at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
+    roster:'<button class="link" data-scroll="roster">Review</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   return `<div class="row ${d?'done':''}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span></label>
     <div class="right">${t.due?`<span class="mono due ${isOver(t)&&!d?'over':''}">${dtg(t.due)}</span>`:''}${d?'':act}</div></div>`}
-function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY)));if(!f.length)return'';
+const canSubmit=()=>MODE==='server'&&canEdit('check','submit')&&!pol().deny.includes('submit');
+const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
+const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
+function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
+  return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(f.from)?'JAC':'',at:'JAC'})}">Log for me</button>`:''}`}
+function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName()));if(!f.length)return'';
   return `<section><div class="head"><h2>Fill-ins</h2><a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a></div>
-    <p class="note-line" style="margin:-4px 0 12px">From the staffing of each night. Whoever filled in for another flight logs it in the fill-in form</p>
-    <div class="card list">${f.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)}</span></div>`).join('')}</div></section>`}
+    <p class="note-line lead">From the staffing of each night. Whoever filled in for another flight logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></p>
+    <div class="card list">${f.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`).join('')}</div></section>`}
 function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=rosterDiff(),U=u=>UNIT_LABEL[u]||u;
   const line=x=>({rank:[x.name,U(x.unit),`${x.from||'no rank'} → ${x.to}`],add:[x.name,`Add to ${U(x.to)}`,x.rank],move:[x.name,`Move ${U(x.from)} → ${U(x.to)}`,x.rank],remove:[x.name,`Remove from ${U(x.unit)}`,`${x.rank}, not in the JAC ORBAT`]}[x.kind]);
   return `<section id="roster"><div class="head"><h2>Unit roster</h2><a class="link" href="${sheetUrl(SHEETS.roster)}" target="_blank" rel="noopener">Open ORBAT 2.0</a></div>
@@ -649,7 +810,9 @@ function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=ros
 /* ===== Night prep ===== */
 const CHECKS={'18':['Logistics orders checked','Staffing set','Mission summary posted','J3 taskings received','Briefing or orders posted','LOAs checked'],
   '662':['Slotting posted','J3 taskings received','Briefing posted','LOAs checked'],'ALIC':['FAC and JTAC slots filled','Radio plan set','Briefing posted']};
-function prepNights(){const past=opNights(iso(new Date(NOW().getTime()-10*DAY)),iso(new Date(NOW().getTime()-DAY))).slice(-2),next=opNights(TODAY(),iso(new Date(NOW().getTime()+21*DAY))).slice(0,3);return[...past,...next]}
+// a flight only sees its own nights; HQ and squadron leads see all
+function prepNights(){const own=d=>fullAccess()||!myFlight()||scopes().has('fl:'+FLIGHT_OF_DAY[WD(d)]);
+  const past=opNights(iso(new Date(NOW().getTime()-24*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(own).slice(-2),next=opNights(TODAY(),iso(new Date(NOW().getTime()+42*DAY))).filter(own).slice(0,3);return[...past,...next]}
 /* Staffing is saved as you type: a copy on this device always, and on the server when your post allows it. */
 const draftKey=k=>'jac-staff-draft-'+k;
 function currentStaffing(d,u){const k=d+'|'+u;if(state.draft?.key===k)return state.draft.st;
@@ -676,24 +839,34 @@ function reportText(d,u,st){const pdt=weekOf(d)?.b.kind==='pdt',fl=FLIGHT_NAME[u
   if(pdt)L.push('Training objectives:','  (set by the squadron lead for this PDT)','');
   L.push('Summary:','','Lessons learned:','','Airframe losses: none');return L.join('\n')}
 /* Night prep holds the Flight IC's jobs, one sub-tab each */
-const SUBS=[['staffing','Staffing'],['logistics','Logistics'],['reports','Reports'],['checklists','Checklists']];
+const SUBS=[['staffing','Staffing'],['logistics','Logistics'],['reports','Report'],['casualty','Casualty and reinsert'],['checklists','Checklists']];
+const DUTY_POSTS=['Flight IC','Flight 2IC'];
+const dutyOf=u=>{const d=entry('setting','duty|'+u)||{};return Object.fromEntries(SUBS.map(([k])=>[k,d[k]||(k==='casualty'?(entry('setting','cas|'+u)||'Flight 2IC'):'Flight IC')]))};
+const fullAccess=()=>{const s=scopes();return s.has('all')||s.has('sq:No. 18')};
+// the post you hold in that flight: from the ORBAT role title, or the previewed post
+function myPostIn(u){if(state.viewAs)return scopes().has('fl:'+u)?state.viewAs.post:null;
+  const r=(ME?.roles||[]).find(x=>x.scope==='fl:'+u);return r?(/Flight 2IC$/.test(r.title)?'Flight 2IC':'Flight IC'):null}
+const isIC=u=>fullAccess()||myPostIn(u)==='Flight IC';
+// every post sees only the parts the Flight IC gave to it in Setup; the IC sees all
+function visibleSubs(d,u){if(isIC(u))return SUBS;const p=myPostIn(u),du=dutyOf(u);return p?SUBS.filter(([k])=>du[k]===p):[]}
 function renderPrep(sub){
   sub=SUBS.some(s=>s[0]===sub)?sub:'staffing';
   const nights=prepNights(),mf=myFlight();
   if(!state.night||!nights.includes(state.night))state.night=nights.find(d=>d>=TODAY()&&(!mf||FLIGHT_OF_DAY[WD(d)]===mf))||nights.find(d=>d>=TODAY())||nights[0];
   const d=state.night;
-  if(!d)return `<section><h1>Night prep</h1><p class="sub">No op nights in the next three weeks of the deployment cycle</p></section>`;
+  if(!d)return pageHead('Night prep','No op nights in the next three weeks of the deployment cycle');
   const u=FLIGHT_OF_DAY[WD(d)],fl=FLIGHT_NAME[u];
-  const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,checklists:prepChecklists}[sub](d,u);
+  const vs=visibleSubs(d,u);if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
+  if(!vs.some(x=>x[0]===sub))sub=vs[0][0];
+  const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,casualty:prepCasualty,checklists:prepChecklists}[sub](d,u);
   return `
-  <section class="head" style="align-items:end;margin:0"><div><h1>Night prep</h1><p class="sub">${dayLabel(d)}, ${esc(weekLabel(d))}, step off 1900Z. No. 18 ${fl} Flight, 662 and ALIC</p></div>
-    <div class="seg" role="group" aria-label="Night">${nights.map(n=>`<button aria-pressed="${n===d}" data-night="${n}">${dayLabel(n)}</button>`).join('')}</div></section>
-  <nav class="subtabs" aria-label="Flight IC jobs">${SUBS.map(([k,l])=>`<a href="#prep-${k}" ${k===sub?'aria-current="page"':''}>${l}${subBadge(k,d,u)}</a>`).join('')}</nav>
+  ${pageHead('Night prep',`${dayLabel(d)}, ${esc(weekLabel(d))}, step off 1900Z. No. 18 ${fl} Flight${fullAccess()?', 662 and ALIC':''}`,`<div class="seg" role="group" aria-label="Night">${nights.map(n=>`<button aria-pressed="${n===d}" data-night="${n}">${dayLabel(n)}</button>`).join('')}</div>`)}
+    <nav class="subtabs" aria-label="Flight IC jobs">${vs.map(([k,l])=>`<a href="#prep-${k}" ${k===sub?'aria-current="page"':''}>${l}${subBadge(k,d,u)}</a>`).join('')}</nav>
   ${body}`}
 function subBadge(k,d,u){
   if(k==='staffing')return entry('staffing',d+'|'+u)?'':'<span class="dot" title="Not set"></span>';
   if(k==='logistics'){const n=(D.logi||[]).filter(o=>o.eta===d&&o.flight===FLIGHT_NAME[u]).length;return n?`<span class="mono">${n}</span>`:''}
-  if(k==='reports'){const r=d<TODAY()?reinsertStatus(u,d):null;return r?.need&&r.missing.length?'<span class="dot" title="Reinsert report missing"></span>':''}
+  if(k==='casualty'){const r=d<TODAY()?reinsertStatus(u,d):null;return r?.need&&r.missing.length?'<span class="dot" title="Reinsert report missing"></span>':''}
   return''}
 
 function prepStaffing(d,u){
@@ -703,7 +876,7 @@ function prepStaffing(d,u){
   const slotRow=(ci,si,s)=>{const id=`sl-${ci}-${si}`,note=fillNote(s.who,u),base=BASE_ROLES.includes(s.role)&&si<3;
     return `<div class="slot">${base?`<label for="${id}" class="meta">${esc(s.role)}</label>`:`<input type="text" class="role" list="roles-list" data-role="${ci}|${si}" value="${esc(s.role)}" aria-label="Position" ${dis}>`}
       <div style="display:flex;gap:8px;min-width:0"><input type="text" id="${id}" list="people-list" data-who="${ci}|${si}" value="${esc(s.who)}" placeholder="Name, or GAPPED" autocomplete="off" style="flex:1;min-width:0" ${dis}>${!base&&edit?`<button class="link" data-delslot="${ci}|${si}" aria-label="Remove position">Remove</button>`:''}</div>
-      ${note?`<span class="fill">${esc(note.replace(/^ \(|\)$/g,''))}, logs it in the fill-in form</span>`:''}</div>`};
+      ${note?`<span class="fill">${esc(note.replace(/^ \(|\)$/g,''))}, logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></span>`:''}</div>`};
   return `
   <datalist id="people-list"><option value="GAPPED">${PEOPLE.filter((p,i,a)=>a.findIndex(x=>pname(x)===pname(p))===i).map(p=>`<option value="${esc(pname(p))}">${esc(p.sq)}${p.fl?', '+esc(flName(p.fl)):''}</option>`).join('')}</datalist>
   <datalist id="roles-list">${EXTRA_ROLES.map(r=>`<option value="${esc(r)}">`).join('')}</datalist>
@@ -723,19 +896,22 @@ function prepStaffing(d,u){
         <div class="acts"><button class="btn" data-copy="ms">Copy for Discord</button><span class="note-line">Paste into #no-18-${fl.toLowerCase()}-announcements</span></div></div></div>
   </section>`}
 
+function prepCasualty(d,u){
+  const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',past=d<=TODAY(),owner=casOwner(u);
+  const calls=st.crews.filter(c=>c.slots.some(s=>s.who&&s.who!=='GAPPED')).map(c=>c.call),got=(D.reinsert||[]).filter(x=>x.date===d),list=calls.length?calls:['Vortex 1-1','Vortex 1-2'];
+  const ok=canSubmit()||canForm(),nums=`<label class="meta">Reinserts <input type="number" min="0" max="99" data-casf="reinserts" style="width:64px"></label> <label class="meta">Extracted <input type="number" min="0" max="99" data-casf="extracted" style="width:64px"></label>`;
+  return `<section><div class="head"><h2>Casualty and reinsert reports</h2><a class="link" href="${LINKS.casualtyForm}" target="_blank" rel="noopener">Open the form</a></div>
+    <p class="note-line lead">One entry per callsign, sent straight to the Extracted Casualties Report form for ${shortDate(d)}. The ${esc(owner)} makes sure, set in Setup</p>
+    <div class="card list">${list.map(c=>{const x=got.find(g=>g.call===c);
+      return `<div class="row" data-cas="${esc(c)}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(c)}</span><span class="meta">${x?`${x.reinserts} reinserts, ${x.extracted} casualties extracted`:pdt?'PDT week, usually nothing to report':past?'No report yet':'After the night'}</span></span>
+        <span class="right">${x?'<span class="st ok">Filed</span>':ok&&CALLS.includes(c)?`${nums} <button class="btn primary" data-casgo="${esc(c)}|${d}">Send</button>`:`<span class="st ${past&&!pdt?'late':''}">Missing</span>`}</span></div>`}).join('')}
+      ${ok?`<div class="row" data-cas="other" style="grid-template-columns:minmax(0,1fr) auto"><span class="t">Another callsign</span><span class="right"><select data-casf="call" aria-label="Callsign"><option value="">Choose</option>${CALLS.map(c=>`<option>${esc(c)}</option>`).join('')}</select> ${nums} <button class="btn primary" data-casgo="other|${d}">Send</button></span></div>`:''}</div></section>`}
 function prepReports(d,u){
-  const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',r=reinsertStatus(u,d),past=d<TODAY(),owner=casOwner(u);
-  const calls=st.crews.filter(c=>c.slots.some(s=>s.who&&s.who!=='GAPPED')).map(c=>c.call);
-  const got=(D.reinsert||[]).filter(x=>x.date===d);
+  const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',past=d<TODAY();
   return `<section class="staff">
     <div><div class="head"><h2>${pdt?'Training':'Patrol'} report</h2><a class="link" href="https://4thib.co.uk/index.php" target="_blank" rel="noopener">Forum</a></div>
       <div class="card out"><textarea id="rep" rows="20" readonly aria-label="Report text">${esc(reportText(d,u,st))}</textarea>
         <div class="acts"><button class="btn" data-copy="rep">Copy</button><span class="note-line">${past?'Built from the staffing and the reinsert reports':'Fills in after the night'}</span></div></div></div>
-    <div><div class="head"><h2>Casualty and reinsert reports</h2><a class="link" href="${LINKS.casualtyForm}" target="_blank" rel="noopener">Open the form</a></div>
-      <div class="card list">${(calls.length?calls:['Vortex 1-1','Vortex 1-2']).map(c=>{const x=got.find(g=>g.call===c);
-        return `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(c)}</span><span class="meta">${x?`${x.reinserts} reinserts, ${x.extracted} casualties extracted`:pdt?'Not needed in PDT':past?'No report yet':'After the night'}</span></span>
-          <span class="st ${x?'ok':pdt||!past?'':'late'}">${x?'Filed':pdt?'PDT':past?'Missing':'Open'}</span></div>`}).join('')}</div>
-      <p class="note-line" style="margin:8px 2px 0">The loadmasters file one report per callsign. The ${esc(owner)} makes sure, set in Setup</p></div>
   </section>`}
 
 function prepChecklists(d,u){
@@ -744,7 +920,7 @@ function prepChecklists(d,u){
     return `<div class="card col"><div class="ch"><div><h2>${esc(label)}</h2><span class="mono" style="color:var(--fg3)">${dn} of ${items.length}</span></div><div class="prog" aria-hidden="true"><i style="width:${Math.round(dn/items.length*100)}%"></i></div></div>
       ${items.map((it,i)=>{const id=`chk-${d}-${key}-${i}`,locked=key==='18'&&i===1;return `<div class="check"><input type="checkbox" id="${id}" data-check="${key}|${i}" ${val(i)?'checked':''} ${locked||!canCheck?'disabled':''}><label for="${id}">${esc(it)}${locked?'<small>Ticks itself once the staffing is saved</small>':''}</label></div>`}).join('')}</div>`};
   return `<section><div class="head"><h2>Checklists</h2><span class="meta">${canCheck?'Each Flight IC ticks their own column':'Read only for your post'}</span></div>
-    <div class="cols">${col('18',`${fl} Flight`,CHECKS['18'])}${col('662','662',CHECKS['662'])}${col('ALIC','ALIC',CHECKS.ALIC)}</div></section>`}
+    <div class="cols">${col('18',`${fl} Flight`,CHECKS['18'])}${fullAccess()||scopes().has('sq:No. 662')?col('662','662',CHECKS['662']):''}${fullAccess()||scopes().has('sq:ALIC')?col('ALIC','ALIC',CHECKS.ALIC):''}</div></section>`}
 
 /* ---------- Logistics: orders for the night, receipt creator, order limit check ---------- */
 function seeded(s){let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return((h>>>0)%1000)/1000}
@@ -753,63 +929,96 @@ function suggestWeight(type,ref){const p=pkgOf(type);if(!p||!p.weight)return'N/A
 const dotDate=s=>s?s.split('-').reverse().join('.'):'';
 const slashDate=s=>s?s.split('-').reverse().join('/'):'';
 function receiptFrom(o){const type=(o?.type||'PALLET').toUpperCase(),p=pkgOf(type);
-  return{ref:o?.ref||'',shipper:myName()||o?.ship||'',consignee:o?.req||'',grid:o?.to||'',pc:o?.pc||'1',pcs:o?.pcs||'1',type,weight:o?suggestWeight(type,o.ref):'',
-    dims:p?.dims||'N/A',eta:o?.eta||state.night,status:'PENDING',date:TODAY(),img:''}}
-function receiptLines(r){const U=D.receipt?.unit||['Royal Air Force, RAF Odiham','No. 18 Squadron'];
-  return[[U[0]],[U[1]],[],['SHIPPER',r.shipper],['CONSIGNEE',r.consignee],['REFERENCE#',r.ref,'DATE',dotDate(r.date)],['TO (GRID)',r.grid,'PCS',`${r.pc} OF ${r.pcs}`],
-    ['TYPE',r.type],['UNIT WEIGHT',r.weight,'DIMENSIONS',r.dims],['EST DELIVERY',slashDate(r.eta),'STATUS',r.status],[],['4th Infantry Brigade · www.4thib.co.uk']]}
-function receiptBB(r){return receiptLines(r).map(l=>l.length===1?`[b]${l[0]}[/b]`:l.length===0?'':l.length===2?`${l[0]}: ${l[1]}`:`${l[0]}: ${l[1]}    ${l[2]}: ${l[3]}`).join('\n').trim()}
+  return{auto:!o,ref:o?.ref||nextRef(),shipper:myName()||o?.ship||'',consignee:o?.req||'',grid:o?.to||'',pc:o?.pc||'1',pcs:o?.pcs||'1',type,weight:o?suggestWeight(type,o.ref):'',
+    dims:p?.dims||'N/A',eta:o?.eta||nightsFor(defFlight())[0]||state.night,status:'PENDING',date:TODAY(),img:'',
+    from:o?.from||'',coy:o?.coy||'',link:o?.link||'',flight:o?.flight||defFlight()}}
+const defFlight=()=>FLIGHT_NAME[FLIGHT_OF_DAY[WD(state.night)]]||'';
+const nextRef=()=>{const used=new Set((D.logi||[]).map(o=>o.ref));for(let n=1;n<=300;n++){const r='PALADIN'+String(n).padStart(3,'0');if(!used.has(r))return r}return''};
+// next op nights of one flight, for the delivery date suggestions
+function nightsFor(flight,n=5){const u=Object.keys(FLIGHT_NAME).find(k=>FLIGHT_NAME[k]===flight);if(!u)return[];
+  return opNights(TODAY(),iso(new Date(NOW().getTime()+60*DAY))).filter(s=>FLIGHT_OF_DAY[WD(s)]===u).slice(0,n)}
+const isJacPerson=p=>/^(JAC|No\. 18|No\. 662|ALIC)/.test(p?.sq||'')||/ALIC|Air Land/.test(p?.sq||'');
+const C39={ref:'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-',codes:'101000111011101,111010001010111,101110001010111,111011100010101,101000111010111,111010001110101,101110001110101,101000101110111,111010001011101,101110001011101,111010100010111,101110100010111,111011101000101,101011100010111,111010111000101,101110111000101,101010001110111,111010100011101,101110100011101,101011100011101,111010101000111,101110101000111,111011101010001,101011101000111,111010111010001,101110111010001,101010111000111,111010101110001,101110101110001,101011101110001,111000101010111,100011101010111,111000111010101,100010111010111,111000101110101,100011101110101,100010101110111'.split(','),edge:'100010111011101'};
+const LOGO='data:image/png;base64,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';
+let logoImg=null;const getLogo=()=>{if(!logoImg){logoImg=new Image();logoImg.onload=()=>updatePrev();logoImg.src=LOGO}return logoImg};
+const excelSerial=s=>{if(!s)return'';const[y,m,d]=s.split('-').map(Number);return String(Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5))};
+const barcodeText=r=>{const n=excelSerial(r.date);return`${r.ref}-${n.slice(0,2)}${n.slice(-2)}`};
 function forumLine(r){return `Received & Pending: [X] Date: ${dotDate(r.date)}\n${r.img?`[img]${r.img}[/img]`:'[img]paste the image link here[/img]'}`}
-function receiptCard(r){return `<div class="receipt" aria-label="Receipt preview">${receiptLines(r).map(l=>l.length===0?'<hr>':l.length===1?`<div class="rh">${esc(l[0])}</div>`:
-  `<div class="rl"><span>${esc(l[0])}</span><b>${esc(l[1]||'–')}</b>${l[2]?`<span>${esc(l[2])}</span><b>${esc(l[3]||'–')}</b>`:''}</div>`).join('')}</div>`}
-function drawReceipt(r){const lines=receiptLines(r),W=720,lh=34,H=48+lines.length*lh,c=document.createElement('canvas'),s=2;c.width=W*s;c.height=H*s;const x=c.getContext('2d');x.scale(s,s);
-  x.fillStyle='#ffffff';x.fillRect(0,0,W,H);x.strokeStyle='#d4d4d4';x.strokeRect(.5,.5,W-1,H-1);let y=40;
-  lines.forEach(l=>{if(l.length===0){x.strokeStyle='#e5e5e5';x.beginPath();x.moveTo(24,y-12);x.lineTo(W-24,y-12);x.stroke()}
-    else if(l.length===1){x.fillStyle='#171717';x.font='600 18px "IBM Plex Sans", Arial';x.fillText(l[0],24,y)}
-    else{x.font='12px "IBM Plex Mono", monospace';x.fillStyle='#737373';x.fillText(l[0],24,y);x.fillStyle='#171717';x.font='500 16px "IBM Plex Mono", monospace';x.fillText(l[1]||'–',170,y);
-      if(l[2]){x.font='12px "IBM Plex Mono", monospace';x.fillStyle='#737373';x.fillText(l[2],400,y);x.fillStyle='#171717';x.font='500 16px "IBM Plex Mono", monospace';x.fillText(l[3]||'–',520,y)}}y+=lh});
+// Draws the shipping label exactly like the Receipt tab of the logistics sheet
+function drawReceipt(r,s=2){const W=448,H=946,U=D.receipt?.unit||['Royal Air Force, RAF Odiham','No. 18 Squadron'],M='Inconsolata, ui-monospace, monospace';
+  const c=document.createElement('canvas');c.width=W*s;c.height=H*s;const x=c.getContext('2d');x.scale(s,s);x.fillStyle='#fff';x.fillRect(0,0,W,H);
+  const fit=(t,w,px,wt='400')=>{t=String(t||'');while(px>12){x.font=`${wt} ${px}px ${M}`;if(x.measureText(t).width<=w)break;px--}x.font=`${wt} ${px}px ${M}`;return t};
+  const text=(t,xx,y,px,o={})=>{x.fillStyle=o.col||'#000';x.textAlign=o.al||'left';t=o.w?fit(t,o.w,px,o.wt):(x.font=`${o.wt||'400'} ${px}px ${M}`,String(t||''));x.fillText(t,xx,y);return t};
+  const hl=y=>x.fillRect(0,y-2,W,4),vl=(xx,y1,y2)=>x.fillRect(xx-2,y1,4,y2-y1);
+  x.setLineDash([2,3]);x.strokeStyle='#000';x.lineWidth=1;x.strokeRect(1,1,W-2,H-2);x.setLineDash([]);
+  const lg=getLogo();if(lg.complete&&lg.naturalWidth)x.drawImage(lg,W/2-57,4,114,114);
+  text(U[0],W/2,148,19,{al:'center'});text(U[1],W/2,178,19,{al:'center'});
+  x.fillStyle='#000';[214,281,347,425,503,571,639,707].forEach(hl);vl(298,425,503);vl(152,571,707);
+  const lab=(t,xx,y)=>text(t,xx,y+24,18,{wt:'700'});
+  lab('SHIPPER',6,214);text(r.shipper,6,214+56,26,{w:430});
+  lab('CONSIGNEE',6,281);text(r.consignee,6,281+56,26,{w:430});
+  lab('REFERENCE#',6,347);text('DATE:',246,347+24,18,{wt:'700'});text(dotDate(r.date),346,347+24,18);text(r.ref,W/2,347+67,38,{al:'center',wt:'700',w:420});
+  text(r.grid,149,425+62,28,{al:'center',w:270});lab('PCS',306,425);text(`${r.pc} OF  ${r.pcs}`,308,425+66,37,{w:132});
+  lab('TYPE',6,503);text(r.type,W/2,503+57,28,{al:'center',w:420});
+  lab('UNIT WEIGHT',6,571);text(r.weight,76,571+56,28,{al:'center',w:136});lab('DIMENSIONS',158,571);text(r.dims,298,571+56,28,{al:'center',w:276});
+  lab('EST DELIVERY',6,639);text(slashDate(r.eta),76,639+56,28,{al:'center',w:140});lab('STATUS',158,639);text(r.status,298,639+56,28,{al:'center',w:276});
+  const code='*'+barcodeText(r)+'*',bits=C39.edge+[...code.slice(1,-1)].map(ch=>{const i=C39.ref.indexOf(ch);return i<0?'':C39.codes[i]}).join('')+C39.edge,bw=414/bits.length;
+  x.fillStyle='#000';for(let i=0;i<bits.length;i++)if(bits[i]==='1')x.fillRect(16+i*bw,712,bw+.4,132);
+  text(barcodeText(r),W/2,872,18,{al:'center'});
+  text('4th Infantry Brigade',6,935,19);const lk=text('www.4thib.co.uk',W-18,935,19,{al:'right',col:'#1a55c8'});const lw=x.measureText(lk).width;x.fillStyle='#1a55c8';x.fillRect(W-18-lw,938,lw,1);
   return c}
+function updatePrev(){const im=document.getElementById('rc-prev');if(im&&state.rc)im.src=drawReceipt(state.rc,1).toDataURL()}
 function checkOrder(text){const lines=String(text||'').split(/\n/).map(l=>l.trim().match(/^(\d+)\s*x\s*(.+)$/i)).filter(Boolean).map(m=>({n:+m[1],item:m[2]}));
   return(D.limits||[]).map(L=>{let re=null;try{re=new RegExp(L.pattern,'i')}catch(e){}const used=re?lines.filter(x=>re.test(x.item)).reduce((a,x)=>a+x.n,0):0;return{...L,used,excess:Math.max(0,used-L.limit)}})}
 function orderDecision(res){const over=res.filter(r=>r.excess>0);
   return over.length?`Action: Rejected\nReason: The request is over the authorised limits:\n${over.map(r=>`- ${r.cat}: ${r.used} requested, limit ${r.limit} (${r.excess} too many)`).join('\n')}\nPlease resubmit within the limits.`
     :'Action: Approved\nReason: All quantities are within authorised limits'}
 function prepLogistics(d,u){
-  const fl=FLIGHT_NAME[u],orders=(D.logi||[]);
-  if(!state.rc)state.rc=receiptFrom(orders.filter(o=>o.flight===fl&&o.eta===d)[0]||null);
-  const r=state.rc,res=checkOrder(state.orderText),pasted=(state.orderText||'').trim();
-  const pick=orders.slice().reverse().slice(0,40);
-  return `${renderLogi(d)}
-  <section><div class="head"><h2>Receipt</h2><span class="meta">Replaces the Receipt tab. Weight and size come from its package table</span></div>
+  const orders=(D.logi||[]);document.fonts?.load('700 20px Inconsolata').then(()=>document.fonts.load('400 20px Inconsolata')).then(updatePrev);getLogo();
+  const step=state.rcStep||0,r=state.rc,res=checkOrder(state.orderText),pasted=(state.orderText||'').trim();
+  const inp=(k,l,cls='')=>`<label class="${cls}">${l}<input type="text" data-rc="${k}" value="${esc(r?.[k]||'')}"></label>`;
+  const steps=n=>`<div class="note-line" style="display:flex;gap:16px;margin:0 0 12px"><b style="color:${n===1?'var(--fg)':'var(--fg2)'}">1 Details</b><b style="color:${n===2?'var(--fg)':'var(--fg2)'}">2 Receipt for the forum</b></div>`;
+  let main='';
+  if(step===0)main=renderLogi(d);
+  else if(step===1)main=`<section>${secHead('New receipt','<button class="btn" data-rcback>Back to orders</button>')}${steps(1)}
     <div class="staff">
-      <div class="card"><div class="fields" style="border-top:0">
-        <label>Order<select id="rc-order"><option value="">New receipt</option>${pick.map(o=>`<option value="${esc(o.ref)}" ${o.ref===r.ref?'selected':''}>${esc(o.ref)} · ${esc(o.coy)} · ${esc((o.type||'').toLowerCase())} to ${esc(o.to)}</option>`).join('')}</select></label>
-        ${[['ref','Reference'],['shipper','Shipper'],['consignee','Consignee'],['grid','To (grid)'],['pc','Piece'],['pcs','Of pieces']].map(([k,l])=>`<label>${l}<input type="text" data-rc="${k}" value="${esc(r[k])}"></label>`).join('')}
-        <label>Type<select data-rc="type">${['PALLET','CONTAINER','R&R CONT.','VEHICLE(S)','AIRFRAME(S)'].map(t=>`<option ${t===r.type?'selected':''}>${t}</option>`).join('')}</select></label>
-        ${[['weight','Unit weight'],['dims','Dimensions'],['eta','Est. delivery (YYYY-MM-DD)'],['status','Status'],['date','Date (YYYY-MM-DD)']].map(([k,l])=>`<label>${l}<input type="text" data-rc="${k}" value="${esc(r[k])}"></label>`).join('')}
-      </div></div>
-      <div style="display:grid;gap:16px;align-content:start">${receiptCard(r)}
-        <div class="acts" style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn primary" data-rcpng>Download receipt image</button><button class="btn" data-copytext="${esc(receiptBB(r))}">Copy as forum text</button></div>
-        <div class="card fields" style="border-top:0"><label>Image link after upload (Lightshot, Imgur)<input type="url" data-rc="img" value="${esc(r.img)}" placeholder="https://img.lightshot.app/….png"></label>
-          <textarea rows="3" readonly id="rc-post" aria-label="Forum reply">${esc(forumLine(r))}</textarea><div><button class="btn" data-copy="rc-post">Copy forum reply</button></div></div></div>
-    </div></section>
-  <section><div class="head"><h2>Order check</h2><span class="meta">Replaces the Order Limit Checker. Limits from its sheet</span></div>
+      <div class="card fields g2" style="border-top:0">
+        ${inp('ref','Reference')}${inp('shipper','Shipper')}<label class="full">Consignee, who is it for<input type="text" data-rc="consignee" list="rc-people" value="${esc(r.consignee)}" placeholder="Pick from the ORBAT or type"></label><datalist id="rc-people">${PEOPLE.map(p=>`<option value="${esc(pname(p))}">`).join('')}</datalist>
+        ${inp('grid','To (grid)')}<label>Type<select data-rc="type">${['PALLET','CONTAINER','R&R CONT.','VEHICLE(S)','AIRFRAME(S)'].map(t=>`<option ${t===r.type?'selected':''}>${t}</option>`).join('')}</select></label>
+        ${inp('pc','Piece')}${inp('pcs','Of pieces')}${inp('weight','Unit weight')}${inp('dims','Dimensions')}
+        <label>Delivery flight<select data-rc="flight">${['Alpha','Bravo','Charlie'].map(f=>`<option ${f===r.flight?'selected':''}>${f}</option>`).join('')}</select></label>
+        <label>Est. delivery<input type="text" data-rc="eta" id="rc-eta" list="rc-nights" value="${esc(r.eta)}" placeholder="Pick a ${esc(r.flight)} night"></label><datalist id="rc-nights">${nightsFor(r.flight).map(s=>`<option value="${s}" label="${dayLabel(s)} · ${esc(r.flight)} Flight">`).join('')}</datalist>
+        ${inp('date','Date (YYYY-MM-DD)')}${inp('status','Status')}
+        <div class="full"><button class="btn primary" data-rcmake>Create receipt</button></div>
+      </div>
+      <div><img id="rc-prev" alt="Receipt preview" style="width:100%;max-width:300px;border:1px solid var(--line,#ddd);background:#fff" src="${drawReceipt(r,1).toDataURL()}"></div>
+    </div></section>`;
+  else main=`<section>${secHead('Receipt ready','<button class="btn" data-rcback>Back to orders</button>')}${steps(2)}
     <div class="staff">
-      <div class="card fields" style="border-top:0"><label>Company request<textarea id="order-text" rows="14" placeholder="Paste the full request. Lines like “5x Bandolier (Rifle)” are counted">${esc(state.orderText||'')}</textarea></label></div>
-      <div style="display:grid;gap:16px;align-content:start">
-        <div class="card list">${res.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.cat)}</span><span class="meta">Limit ${x.limit}</span></span><span class="st ${!pasted?'':x.excess?'late':'ok'}">${pasted?`${x.used}${x.excess?`, ${x.excess} over`:''}`:'–'}</span></div>`).join('')||'<p class="empty" style="margin:0">Loading the limits</p>'}</div>
-        ${pasted?`<div class="card out"><textarea id="order-decision" rows="6" readonly aria-label="Decision">${esc(orderDecision(res))}</textarea><div class="acts"><button class="btn" data-copy="order-decision">Copy decision</button></div></div>`:''}
-      </div></div></section>`}
+      <div><img id="rc-prev" alt="Receipt" style="width:100%;max-width:300px;border:1px solid var(--line,#ddd);background:#fff" src="${drawReceipt(r,1).toDataURL()}"></div>
+      <div style="display:grid;gap:12px;align-content:start"><div class="card fields" style="border-top:0">
+        <p class="note-line" style="margin:0">${r.img?`Image is hosted here. Paste the reply below into the forum`:`${esc(r.hostErr||'Image not hosted')}. Host it yourself and paste the link`}</p>
+        <label>Image link<input type="url" data-rc="img" value="${esc(r.img)}" placeholder="https://img.lightshot.app/….png"></label>
+        <textarea rows="3" readonly id="rc-post" aria-label="Forum reply">${esc(forumLine(r))}</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-copy="rc-post">Copy forum reply</button><button class="btn" data-rcnew>Make another</button><button class="btn" data-rcedit>Edit</button></div></div></div>
+    </div></section>`;
+  return `${main}
+  ${step?'':`<section>${secHead('Order check','<span class="meta">Replaces the Order Limit Checker. Limits from its sheet</span>')}
+    <div class="staff">
+      <div class="card fields" style="border-top:0"><label>Company request<textarea id="order-text" rows="10" placeholder="Paste the full request. Lines like “5x Bandolier (Rifle)” are counted">${esc(state.orderText||'')}</textarea></label>
+        ${pasted?`<textarea id="order-decision" rows="6" readonly aria-label="Decision">${esc(orderDecision(res))}</textarea><div><button class="btn" data-copy="order-decision">Copy decision</button></div>`:''}</div>
+      <div class="card limits">${res.map(x=>`<div class="${!pasted?'':x.excess?'over':'ok'}"><b>${esc(x.cat)}</b><span>${pasted?`${x.used} of ${x.limit}${x.excess?`, ${x.excess} over`:''}`:`Limit ${x.limit}`}</span></div>`).join('')||'<p class="empty" style="margin:0">Loading the limits</p>'}</div>
+    </div></section>`}`}
 function renderLogi(d){if(!ready('logi'))return failBlock('logi');const fl=FLIGHT_NAME[FLIGHT_OF_DAY[WD(d)]],due=D.logi.filter(o=>o.eta===d&&o.flight===fl),recent=D.logi.filter(o=>o.flight===fl).slice(-3);
   const row=o=>`<div class="row" style="grid-template-columns:96px minmax(0,1fr) auto"><span class="mono" style="color:var(--fg2)">${esc(o.ref)}</span>
     <span style="min-width:0"><span class="t">${esc((o.type||'Order').toLowerCase().replace(/^./,c=>c.toUpperCase()))} to ${esc(o.to)}</span><span class="meta">${esc(o.coy)} · from ${esc(o.from)} · shipper ${esc(o.ship||'not set')}</span></span>
-    <span class="right"><span class="st ${o.status==='Completed'?'ok':o.status==='Rejected'?'late':'open'}">${esc(o.status||'Open')}</span>${o.link?`<a class="link" href="${esc(o.link)}" target="_blank" rel="noopener">Thread</a>`:''}</span></div>`;
-  return `<section><div class="head"><h2>Logistics for ${esc(fl)} Flight</h2><a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open logistics sheet</a></div>
+    <span class="right"><button class="btn" data-rcnew="${esc(o.ref)}">Receipt</button><span class="st ${o.status==='Completed'?'ok':o.status==='Rejected'?'late':'open'}">${esc(o.status||'Open')}</span>${o.link?`<a class="link" href="${esc(o.link)}" target="_blank" rel="noopener">Thread</a>`:''}</span></div>`;
+  return `<section><div class="head"><h2>Logistics for ${esc(fl)} Flight</h2><span><button class="btn primary" data-rcnew>Make new receipt</button> <a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open logistics sheet</a></span></div>
     <div class="card list">${due.length?due.map(row).join(''):`<p class="empty" style="margin:0">No orders due on ${shortDate(d)}. Orders show up once they are in Requested Logistics with this flight and ETA</p>`}</div>
     ${due.length||!recent.length?'':`<p class="note-line" style="margin:16px 0 8px">Last orders ${esc(fl)} flew</p><div class="card list">${recent.map(row).join('')}</div>`}</section>`}
 
 /* ===== LOA check (needs the forum) ===== */
-function renderLoa(){return `<section><h1>LOA check</h1><p class="sub">LOA threads from the flight forums against what was entered in the attendance tracker. Excused needs an LOA posted at least 3 hours before the night</p></section>
+function renderLoa(){return pageHead('LOA check','LOA threads from the flight forums against what was entered in the attendance tracker. Excused needs an LOA posted at least 3 hours before the night')+`
   <div class="banner">This check needs read access to the forum, which a static page cannot have. It comes with the hosted backend. <a class="link" href="https://4thib.co.uk/forum-30.html" target="_blank" rel="noopener">Open the No. 18 forums</a></div>
   <section><div class="head"><h2>What it will flag</h2></div><div class="card list">
     ${[['Excused without an LOA','Attendance says Excused, no LOA thread exists'],['Excused, but LOA under 3h before','Should count as Absent'],['Absent, but LOA was on time','Should count as Excused'],['LOA posted, night ahead','Shown so the Flight IC can plan the staffing']].map(([a,b])=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span><span class="t">${a}</span><span class="meta">${b}</span></span></div>`).join('')}</div></section>`}
@@ -822,7 +1031,7 @@ const ROLE_DEFAULT={'18':[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,0,0,0],[0,0,0,0,0,0
   '662':[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],'ALIC':[[1,1,1,1,1,1],[1,1,1,1,1,1],[0,0,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]};
 const roles=u=>entry('roles',u)||ROLE_DEFAULT[u];
 function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=weekOf(NOW());
-  return `<section><h1>Setup</h1><p class="sub">Maintained by JAC HQ and the squadron HQs. What you can change follows your post</p></section>
+  return pageHead('Setup','Maintained by JAC HQ and the squadron HQs. What you can change follows your post')+`
   <section><div class="head"><h2>Deployment cycle</h2><span class="meta">Week labels, op nights and deadlines come from here</span></div>
     <div class="card"><div class="tbl"><table><thead><tr><th>Type</th><th>Name</th><th>Weeks</th><th>Dates</th><th></th></tr></thead><tbody>
     ${bl.map((b,i)=>`<tr><td><select id="ck-${b.id}" data-cyc-kind="${i}" aria-label="Type" ${canEdit('cycle')?'':'disabled'}>${[['op','Operation'],['admin','Admin'],['pdt','PDT']].map(([k,l])=>`<option value="${k}" ${k===b.kind?'selected':''}>${l}</option>`).join('')}</select></td>
@@ -832,8 +1041,8 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
       <td style="text-align:right;white-space:nowrap">${canEdit('cycle')?`<button class="link" data-cyc-ins="${i}">Add week after</button><button class="link" data-cyc-del="${i}" style="margin-left:16px">Remove</button>`:''}</td></tr>`).join('')}
     </tbody></table></div><div class="foot" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label for="anchor">Cycle starts Monday</label><input type="date" id="anchor" value="${CYCLE().anchor}" ${canEdit('cycle')?'':'disabled'}><span>To shift an admin week, change its weeks. Everything after it moves along</span></div></div></section>
   <section><div class="head"><h2>Flight settings, No. 18</h2><span class="meta">Each Flight IC sets their own</span></div>
-    <div class="card list">${['18A','18B','18C'].map(f=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${UNIT_LABEL[f]}</span><span class="meta">Makes sure the loadmasters file casualty and reinsert reports</span></span>
-      <select id="cas-${f}" data-cas="${f}" aria-label="Responsible in ${UNIT_LABEL[f]}" ${canEdit('setting','cas|'+f)?'':'disabled'}>${['Flight IC','Flight 2IC'].map(o=>`<option ${casOwner(f)===o?'selected':''}>${o}</option>`).join('')}</select></div>`).join('')}
+    <div class="card list">${['18A','18B','18C'].filter(f=>fullAccess()||scopes().has('fl:'+f)).map(f=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span class="t">${UNIT_LABEL[f]}, who does what in Night prep</span>
+      <div class="fields g2" style="margin-top:8px">${SUBS.map(([k,l])=>`<label>${l}<select data-duty="${f}|${k}" ${canEdit('setting','duty|'+f)?'':'disabled'}>${DUTY_POSTS.map(o=>`<option ${dutyOf(f)[k]===o?'selected':''}>${o}</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="cefo-def"><span class="t">Default CEFO link</span><span class="meta">Prefills the mission summary</span></label><input type="url" id="cefo-def" value="${esc(entry('setting','cefo')||'')}" placeholder="Link to the current CEFO" ${canEdit('setting','cefo')?'':'disabled'}></div></div></section>
   <section><div class="head"><h2>Data sources</h2><span class="meta">Read live in the background, refreshed every 10 minutes</span></div>
     <div class="card list">${Object.entries(SHEETS).map(([k,s])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(s.name)}</span><span class="meta">${D.errors[k]?'Could not be read':D[k]?`Read ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Loading'}</span></span><span class="right"><a class="link" href="${sheetUrl(s)}" target="_blank" rel="noopener">Open</a></span></div>`).join('')}
@@ -847,10 +1056,94 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
 
 /* ---------- router and events ---------- */
 /* ---------- sign-in ---------- */
+/* ---------- Rules: what the posts below you may do and must do ---------- */
+const DENY_LABEL={submit:'Send entries to Google Forms',receipt:'Use the receipt tools',check:'Tick checklists and run checks',staffing:'Edit staffing',setting:'Change settings',roles:'Edit roles'};
+const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster',prep:'Night prep',loa:'LOA check',setup:'Setup'};
+const EVERY_LABEL={night:'every op night',week:'every week',once:'once'};
+function ruleTargets(){const top=realTop(),o=[],T={sq:3,fl:2,self:1},NAME={sq:'Squadron leads',fl:'Flight ICs',self:'Everyone else'},
+  UNITS={sq:['No. 18','No. 662','ALIC'],fl:['No. 18','18A','18B','18C'],self:['No. 18','18A','18B','18C','No. 662','ALIC']};
+  ['sq','fl','self'].forEach(t=>{if(top<=T[t])return;if(top>=4)o.push({key:t,label:`${NAME[t]}, everyone`});
+    UNITS[t].filter(covers).forEach(u=>o.push({key:`${t}:${u}`,label:`${NAME[t]}, ${UNIT_TITLE[u]}`}))});return o}
+function loadRules(key){state.rules={key,msg:'',busy:false,draft:JSON.parse(JSON.stringify({...EMPTYPOL(),...(entry('policy',key)||{})}))}}
+function renderRules(){const tg=ruleTargets();
+  if(!tg.length)return pageHead('Rules','There is no post below yours to set rules for');
+  if(!state.rules||!tg.some(t=>t.key===state.rules.key))loadRules(tg[0].key);
+  const R=state.rules,p=R.draft,ai=realTop()>=3;
+  const ck=(attr,val,on,label)=>`<label class="chk"><input type="checkbox" ${attr}="${val}" ${on?'checked':''}> ${esc(label)}</label>`;
+  const intSel=v=>`<option value="">No form or sheet</option>${p.integrations.map(i=>`<option value="${esc(i.id)}" ${i.id===v?'selected':''}>${esc(i.title)}</option>`).join('')}`;
+  return `${pageHead('Rules','Set what the posts below you may do and must do. The interface of each post is built from this',
+    `<label class="rules-for">Rules for<select id="rules-target">${tg.map(t=>`<option value="${esc(t.key)}" ${t.key===R.key?'selected':''}>${esc(t.label)}</option>`).join('')}</select></label>`)}
+  ${ai?`<section>${secHead('Describe it','<span class="meta">The assistant drafts the rules below, nothing is saved until you press Save</span>')}
+    <div class="card fields" style="border-top:0"><textarea id="pol-text" rows="4" placeholder="Example: Flight ICs must fill in the casualty form after every op night: https://docs.google.com/forms/… and may no longer edit roles. Hide LOA check."></textarea>
+    <div class="acts" style="display:flex;gap:8px;align-items:center"><button class="btn primary" data-pol-draft ${R.busy?'disabled':''}>${R.busy?'Thinking':'Draft rules'}</button><span class="meta">${esc(R.msg||'')}</span></div></div></section>`:''}
+  <section>${secHead('They may','<span class="meta">Untick to take a right away</span>')}
+    <div class="card fields g2" style="border-top:0">${Object.entries(DENY_LABEL).map(([k,l])=>ck('data-pol-allow',k,!p.deny.includes(k),l)).join('')}</div>
+  </section><section>${secHead('They see','<span class="meta">Pages and sections of the Admin page. Without a rule, only leads see the cycle and only JAC HQ the roster</span>')}
+    <div class="card fields g2" style="border-top:0">${Object.entries(PAGE_LABEL).map(([k,l])=>ck('data-pol-see',k,!p.hide.includes(k),l)).join('')}</div>
+    <div class="card fields" style="border-top:0"><label>Message at the top of their pages<input type="text" data-pol-note value="${esc(p.note)}" maxlength="300"></label></div></section>
+  <section>${secHead('Forms and sheets','<span class="meta">Forms can be filled in from the cockpit, sheets are opened</span>')}
+    <div class="card list">${p.integrations.map((i,n)=>`<div class="row" style="grid-template-columns:70px minmax(0,1fr) auto"><span class="st ${i.kind==='form'?'ok':'open'}">${i.kind}</span>
+      <span style="min-width:0"><input type="text" data-pol-int="${n}" value="${esc(i.title)}" aria-label="Title"><span class="meta">${i.schema?`${i.schema.fields.length} fields, filled in here`:'Opens as a link'} · <a class="link" href="${esc(i.url)}" target="_blank" rel="noopener">open</a></span></span>
+      <button class="link" data-pol-del="int|${n}">Remove</button></div>`).join('')||'<p class="empty" style="margin:0">None yet</p>'}</div>
+    <div class="card fields" style="border-top:0;margin-top:8px"><label>Add a Google Form or Sheet by link<input type="url" id="pol-url" placeholder="https://docs.google.com/…"></label><div><button class="btn" data-pol-addint>Add</button></div></div></section>
+  <section>${secHead('Tasks','<span class="meta">They show up in Needs you on the Admin page</span>')}
+    ${p.tasks.map((t,n)=>`<div class="card fields g2" style="border-top:0;margin-bottom:8px">
+      <label class="full">Task<input type="text" data-pol-task="${n}|title" value="${esc(t.title)}" maxlength="100"></label>
+      <label class="full">Details<input type="text" data-pol-task="${n}|note" value="${esc(t.note)}" maxlength="300"></label>
+      <label>Form or sheet<select data-pol-task="${n}|integration">${intSel(t.integration)}</select></label>
+      <label>Or a link<input type="url" data-pol-task="${n}|url" value="${esc(t.url)}"></label>
+      <label>How often<select data-pol-task="${n}|every">${Object.entries(EVERY_LABEL).map(([k,l])=>`<option value="${k}" ${t.every===k?'selected':''}>${l}</option>`).join('')}</select></label>
+      ${ck('data-pol-task',n+'|required',t.required,'Required')}
+      <div><button class="link" data-pol-del="task|${n}">Remove task</button></div></div>`).join('')}
+    <div><button class="btn" data-pol-addtask>Add a task</button></div></section>
+  <section class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-pol-save>Save rules</button><button class="btn" data-pol-preview>Preview as them (saved rules)</button></section>`}
+function openCForm(id){const it=pol().integrations.find(i=>i.id===id&&i.schema);if(!it)return;
+  const f=it.schema.fields.map(x=>x.type==='choice'?`<label>${esc(x.label)}<select name="${x.key}" ${x.required?'required':''}><option value="">Choose</option>${x.options.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`
+    :`<label>${esc(x.label)}<input name="${x.key}" type="${x.type==='date'?'date':'text'}" ${x.required?'required':''} maxlength="400"></label>`).join('');
+  const dlg=$('#dlg');dlg.innerHTML=`<form method="dialog" id="sendf" data-kind="cform" data-iid="${esc(id)}"><h2>${esc(it.title)}</h2><p class="note-line">Sent to the Google Form</p>${f}<p class="err" id="senderr" hidden></p><div class="acts"><button type="button" class="btn" data-dlg-close>Cancel</button><button class="btn primary" id="sendgo">Send</button></div></form>`;dlg.showModal()}
+async function doCForm(form){const it=pol().integrations.find(i=>i.id===form.dataset.iid),fd=Object.fromEntries(new FormData(form)),btn=$('#sendgo'),err=$('#senderr');
+  if(state.viewAs){err.textContent='Preview only';err.hidden=false;return}
+  if(!confirm(`Send to "${it.title}"?\n\n${it.schema.fields.map(x=>`${x.label}: ${fd[x.key]||'-'}`).join('\n')}`))return;
+  btn.disabled=true;err.hidden=true;
+  try{const r=await fetch('/api/integration/submit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:it.id,values:fd})});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}
+    $('#dlg').close();toast('Sent')}catch(e){err.textContent='Not sent: '+e.message;err.hidden=false;btn.disabled=false}}
+async function rulesAction(d,b){const R=state.rules,p=R?.draft;
+  if('polAddtask'in d){p.tasks.push({id:'t'+Date.now().toString(36).slice(-5),title:'',note:'',integration:'',url:'',every:'week',required:true});route(true);return true}
+  if(d.polDel){const[k,n]=d.polDel.split('|');if(k==='task')p.tasks.splice(+n,1);else{const id=p.integrations[+n].id;p.integrations.splice(+n,1);p.tasks.forEach(t=>{if(t.integration===id)t.integration=''})}route(true);return true}
+  if('polAddint'in d){const url=($('#pol-url').value||'').trim();if(!url)return true;b.disabled=true;
+    try{if(/docs\.google\.com\/spreadsheets\//.test(url))p.integrations.push({id:'i'+Date.now().toString(36).slice(-5),kind:'sheet',title:'Sheet',url});
+      else{const r=await fetch('/api/integration/inspect',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});const j=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(j.detail||r.status);p.integrations.push({id:'i'+Date.now().toString(36).slice(-5),kind:'form',title:j.title||'Form',url:j.url,schema:j.schema});
+        if(j.unsupported.length)toast(`Not supported here, skipped: ${j.unsupported.join(', ')}`)}
+      route(true)}catch(e){toast(e.message)}b.disabled=false;return true}
+  if('polSave'in d){b.disabled=true;if(await saveEntry('policy',R.key,p)){toast('Rules saved');loadRules(R.key);route(true)}b.disabled=false;return true}
+  if('polPreview'in d){const[t,u]=R.key.split(':');await setViewAs(asOption(t,u||''));return true}
+  if('polDraft'in d){const text=($('#pol-text').value||'').trim();if(!text)return true;R.busy=true;R.msg='';route(true);
+    try{const r=await fetch('/api/policy/draft',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,current:p})});const j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.detail||r.status);R.draft=j;R.msg='Draft ready. Check it below, then save'}catch(e){R.msg=e.message}R.busy=false;route(true);return true}
+  return false}
 function renderAcct(){const el=$('#acct');if(MODE!=='server'){el.innerHTML=SERVER_URL?`<a class="link" href="${esc(SERVER_URL)}">Sign in</a>`:'';return}
   if(!ME){el.innerHTML='<a class="link" href="#admin">Sign in</a>';return}
   const title=(ME.roles||[]).find(r=>r.scope!=='self')?.title||(ME.roles||[])[0]?.title||'';
-  el.innerHTML=`<span>${esc(myName()||ME.name||ME.email)}${title?` · ${esc(title)}`:''}</span><button class="link" data-logout>Sign out</button>`}
+  const vo=viewOptions();
+  el.innerHTML=`${vo.length?`<select id="viewas" aria-label="View as" class="viewas"><option value="">My view</option>${vo.map((o,i)=>`<option value="${i}" ${state.viewAs?.label===o.label?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`:''}<span>${esc(myName()||ME.name||ME.email)}${title?` · ${esc(title)}`:''}</span><button class="link" data-logout>Sign out</button>`}
+/* ---------- "view as": what a lower post sees, from the rules above it ---------- */
+const UNIT_TITLE={'18A':'Alpha Flight','18B':'Bravo Flight','18C':'Charlie Flight','No. 18':'No. 18','No. 662':'No. 662','ALIC':'ALIC'};
+function asOption(tier,unit){const sq=unit&&!unit.startsWith('18')?unit:'No. 18',fl=unit&&unit.startsWith('18')?unit:'18A';
+  if(tier==='sq')return{tier,label:`${UNIT_TITLE[sq]} Squadron IC`,scopes:['sq:'+sq],units:[sq]};
+  if(tier==='fl')return{tier,label:`${UNIT_TITLE[fl]} IC`,scopes:['fl:'+fl],units:[fl,'No. 18'],post:'Flight IC'};
+  if(tier==='fl2')return{tier,label:`${UNIT_TITLE[fl]} 2IC`,scopes:['fl:'+fl],units:[fl,'No. 18'],post:'Flight 2IC'};
+  return{tier,label:`Aircrew, ${UNIT_TITLE[unit||'No. 18']}`,scopes:['self'],units:unit?(unit.startsWith('18')?[unit,'No. 18']:[unit]):['No. 18']}}
+function viewOptions(){if(!isMember()||realTop()<2)return[];const top=realTop(),o=[];
+  if(top>=4)['No. 18','No. 662','ALIC'].forEach(u=>o.push(asOption('sq',u)));
+  if(top>=3)['18A','18B','18C'].filter(covers).forEach(u=>{o.push(asOption('fl',u));o.push(asOption('fl2',u))});
+  ['18A','18B','18C','No. 662','ALIC'].filter(covers).forEach(u=>o.push(asOption('self',u)));return o}
+async function setViewAs(o){if(!o){state.viewAs=null;state.viewPol=null;renderAcct();route();return}
+  const r=await fetch(`/api/policy/preview?tier=${o.tier==='fl2'?'fl':o.tier}&units=${encodeURIComponent(o.units.join(','))}`,{credentials:'same-origin'});
+  if(!r.ok){toast('Could not load that view');return}
+  state.viewPol=await r.json();state.viewAs=o;renderAcct();route()}
+const viewBanner=()=>state.viewAs?`<div class="banner viewing">Viewing as <b>${esc(state.viewAs.label)}</b>. This is a preview, nothing you do here is saved or sent <button class="link" data-viewexit>Back to my view</button></div>`:(pol().note&&isMember()?`<div class="banner">${esc(pol().note)}</div>`:'');
 function renderGate(k){const what=VIEWS[k][0];
   if(MODE!=='server')return `<section><h1>${esc(what)}</h1><p class="sub">The ORBAT is public. ${esc(what)} needs a JAC sign-in</p></section>
     <div class="banner">${SERVER_URL?`Sign in on the cockpit server: <a class="link" href="${esc(SERVER_URL)}#${k}">${esc(SERVER_URL.replace(/^https?:\/\//,''))}</a>`:'The cockpit server is not set up yet'}</div>`;
@@ -879,9 +1172,9 @@ function afterSignIn(){renderAcct();if(isMember()){state.link=null;loadAll()}rou
 
 /* ---------- router and events ---------- */
 const OPEN_VIEWS=new Set(['orbat']);
-function route(soft){let[k,sub]=location.hash.slice(1).split('-');if(!VIEWS[k])k='orbat';state.view=k;
+function route(soft){let[k,sub]=location.hash.slice(1).split('-');if(!VIEWS[k]||!shownViews().some(v=>v[0]===k))k='orbat';state.view=k;
   const y=window.scrollY,active=document.activeElement?.id;renderTabs(k);
-  $('#view').innerHTML=OPEN_VIEWS.has(k)||isMember()?VIEWS[k][1](sub):renderGate(k);renderSheet();
+  $('#view').innerHTML=viewBanner()+(OPEN_VIEWS.has(k)||isMember()?VIEWS[k][1](sub):renderGate(k));renderSheet();
   if(!OPEN_VIEWS.has(k)&&!isMember()&&MODE==='server'&&!ME)mountGoogle();
   if(soft){window.scrollTo(0,y);if(active){const el=document.getElementById(active);if(el){el.focus();if(el.setSelectionRange&&el.type==='text'){const n=el.value.length;try{el.setSelectionRange(n,n)}catch(e){}}}}}}
 window.addEventListener('hashchange',()=>{state.open=null;route();window.scrollTo(0,0)});
@@ -894,6 +1187,7 @@ function staffChanged(rerender){const st=draftFor(),key=state.draft.key;st.saved
   clearTimeout(staffChanged.t);staffChanged.t=setTimeout(async()=>{const ok=await saveEntry('staffing',key,st);
     state.saveMsg=ok?`Saved ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Saved on this device only';const s2=$('#save-state');if(s2)s2.textContent=state.saveMsg},800);
   if(rerender)route(true)}
+document.addEventListener('submit',e=>{if(e.target.id==='sendf'){e.preventDefault();doSend(e.target)}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='link-start')return;e.preventDefault();
   const v=$('#link-name').value.trim(),p=PEOPLE.find(x=>pname(x)===v||x.name===v),err=$('#lerr');
   if(!p?.uid){err.hidden=false;err.textContent='Pick your name from the list';return}
@@ -902,43 +1196,76 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='link-start')retur
 document.addEventListener('click',async e=>{
   const g=e.target.closest('[data-gonight]');if(g){state.night=g.dataset.gonight;return}
   const b=e.target.closest('button,.scrim');if(!b)return;const d=b.dataset;
-  if('logout'in d){await fetch('/auth/logout',{method:'POST',credentials:'same-origin'});ME=null;ENTRY_LIST=[];['ua','roster','logi','reinsert','receipt','limits'].forEach(k=>D[k]=null);store('jac-cache-v1',{orbat:D.orbat,read:D.read});renderAcct();route();return}
+  if('logout'in d){await fetch('/auth/logout',{method:'POST',credentials:'same-origin'});ME=null;ENTRY_LIST=[];['ua','roster','logi','reinsert','fillin','receipt','limits'].forEach(k=>D[k]=null);store('jac-cache-v1',{orbat:D.orbat,read:D.read});renderAcct();route();return}
   if('linkcheck'in d){const r=await fetch('/auth/forum/check',{method:'POST',credentials:'same-origin'});const j=await r.json().catch(()=>({}));
     if(!r.ok){const err=$('#lerr');err.hidden=false;err.textContent=j.detail||'Not found yet';return}ME=j;if(!ME.member)toast('Linked, but you are not in the JAC ORBAT');afterSignIn();return}
   if('linkreset'in d){state.link=null;route();return}
   if(d.person){state.open=d.person;renderSheet();return}
   if('close'in d){const id=state.open;state.open=null;renderSheet();document.querySelector(`[data-person="${id}"]`)?.focus();return}
   if(d.filter){state.filter=d.filter;route();return}
+  if(d.oview){state.oview=d.oview;route();return}
+  if(d.send){openSend(d.send,JSON.parse(JSON.stringify(PRE[+d.pre]||{})));return}
+  if('dlgClose' in d){$('#dlg').close();return}
   if(d.scroll){document.getElementById(d.scroll)?.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(d.nominate){toast(`Nominate for ${d.nominate} in the course posting on the forum`);return}
   if(d.promote){toast('Post the promotion in the forum Admin Centre');return}
   if('more'in d){state.showAll=!state.showAll;route(true);return}
-  if(d.night){state.night=d.night;state.draft=null;state.saveMsg='';state.rc=null;route();return}
+  if(d.night){state.night=d.night;state.draft=null;state.saveMsg='';state.rc=null;state.rcStep=0;route();return}
   if(d.copyprev){const st=JSON.parse(JSON.stringify(entry('staffing',d.copyprev)));state.draft={key:state.night+'|'+FLIGHT_OF_DAY[WD(state.night)],st:{...st,warno:'',opo:'',notes:''}};staffChanged(true);return}
   if('addcrew'in d){const st=draftFor();st.crews.push(newCrew(st.crews.length+1));staffChanged(true);return}
   if('delcrew'in d){draftFor().crews.pop();staffChanged(true);return}
   if(d.addslot!==undefined){draftFor().crews[+d.addslot].slots.push({role:'Shadow',who:''});staffChanged(true);return}
   if(d.delslot){const[ci,si]=d.delslot.split('|').map(Number);draftFor().crews[ci].slots.splice(si,1);staffChanged(true);return}
-  if('rcpng'in d){const r=state.rc;drawReceipt(r).toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${r.ref||'receipt'}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)});toast('Receipt image saved. Upload it, then paste the link');return}
+  if('viewexit'in d){setViewAs(null);return}
+  if(d.cform){openCForm(d.cform);return}
+  if(state.view==='rules'&&await rulesAction(d,b))return;
+  if(d.casgo){const[c0,date]=d.casgo.split('|'),row=b.closest('[data-cas]'),v=k=>row.querySelector(`[data-casf=${k}]`).value,call=c0==='other'?v('call'):c0;if(!call){toast('Choose a callsign');return}
+    if(state.viewAs){toast('Preview only, nothing is sent');return}
+    if(v('reinserts')===''||v('extracted')===''){toast('Fill in both numbers');return}
+    const fd={date,call,reinserts:v('reinserts'),extracted:v('extracted'),day:DAYNAME(date)};
+    if(!confirm(`Send to the Extracted Casualties Report form?\n\n${date} (${fd.day}), ${call}\nReinserts: ${fd.reinserts}, extracted casualties: ${fd.extracted}`))return;
+    b.disabled=true;try{const r=await fetch('/api/submit/casualty',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(fd)});
+      if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}catch(e){toast('Not sent: '+e.message);b.disabled=false}return}
+  if(d.gotoprep){const[nd,sub]=d.gotoprep.split('|');state.night=nd;state.rc=null;state.rcStep=0;location.hash='#prep-'+sub;return}
+  if('arch'in d){state.showArch=!state.showArch;route(true);return}
+  if('rcnew'in d){const o=d.rcnew?(D.logi||[]).find(x=>x.ref===d.rcnew):null;state.rc=receiptFrom(o||null);state.rcStep=1;route(true);return}
+  if('rcback'in d){state.rcStep=0;route(true);return}
+  if('rcedit'in d){state.rcStep=1;route(true);return}
+  if('rcmake'in d){const r=state.rc;if(!r.ref||!r.consignee||!r.grid){toast('Reference, consignee and grid are needed');return}
+    b.disabled=true;await document.fonts?.load('700 20px Inconsolata');await document.fonts?.load('400 20px Inconsolata');r.img='';r.hostErr='';
+    if(canSubmit()){const blob=await new Promise(ok=>drawReceipt(r,1.5).toBlob(ok,'image/webp',.92));
+      try{const res=await fetch('/api/receipt',{method:'POST',headers:{'Content-Type':blob.type},body:blob});const j=await res.json().catch(()=>({}));if(!res.ok)throw new Error(j.detail||res.status);r.img=location.origin+j.path}catch(e){r.hostErr='Hosting failed: '+e.message}}
+    else r.hostErr='Hosting is not allowed for your post';
+    state.rcStep=2;route(true);return}
   if(d.copytext){try{await navigator.clipboard.writeText(d.copytext);toast('Copied')}catch(err){toast('Copy failed')}return}
   if(d.copy){const t=document.getElementById(d.copy);try{await navigator.clipboard.writeText(t.value);toast('Copied')}catch(err){t.focus();t.select();toast('Selected, press Ctrl+C')}return}
   if(d.cycIns!==undefined){const c=JSON.parse(JSON.stringify(CYCLE()));c.blocks.splice(+d.cycIns+1,0,{id:'b'+Date.now(),kind:'admin',name:'Admin',weeks:1});await saveEntry('cycle','cycle',c);route(true);return}
   if(d.cycDel!==undefined){const c=JSON.parse(JSON.stringify(CYCLE()));if(c.blocks.length>1)c.blocks.splice(+d.cycDel,1);await saveEntry('cycle','cycle',c);route(true);return}
 });
 document.addEventListener('input',e=>{const el=e.target,d=el.dataset;
-  if(d.rc){state.rc[d.rc]=el.value;const card=document.querySelector('.receipt');if(card)card.outerHTML=receiptCard(state.rc);const post=$('#rc-post');if(post)post.value=forumLine(state.rc);
-    const bb=document.querySelector('[data-copytext]');if(bb)bb.dataset.copytext=receiptBB(state.rc);return}
+  if(d.polTask!==undefined){const[n,f]=d.polTask.split('|');state.rules.draft.tasks[+n][f]=el.type==='checkbox'?el.checked:el.value;return}
+  if(d.polInt!==undefined){state.rules.draft.integrations[+d.polInt].title=el.value;return}
+  if('polNote'in d){state.rules.draft.note=el.value;return}
+  if(d.rc==='ref')state.rc.auto=false;
+  if(d.rc==='flight'){state.rc.flight=el.value;const ns=nightsFor(el.value);if(!ns.includes(state.rc.eta)&&ns[0]){state.rc.eta=ns[0];$('#rc-eta').value=ns[0]}
+    $('#rc-nights').innerHTML=ns.map(s=>`<option value="${s}" label="${dayLabel(s)} · ${esc(el.value)} Flight">`).join('')}
+  if(d.rc){state.rc[d.rc]=el.value;updatePrev();const post=$('#rc-post');if(post)post.value=forumLine(state.rc);return}
   if(el.id==='order-text'){state.orderText=el.value;clearTimeout(state.ot);state.ot=setTimeout(()=>route(true),400);return}
   if(['f-warno','f-opo','f-cefo','f-notes'].includes(el.id)){draftFor()[el.id.slice(2)]=el.value;staffChanged(false)}
   else if(d.who){const[ci,si]=d.who.split('|').map(Number);draftFor().crews[ci].slots[si].who=el.value;staffChanged(false)}
   else if(d.role){const[ci,si]=d.role.split('|').map(Number);draftFor().crews[ci].slots[si].role=el.value;staffChanged(false)}});
 document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   if(d.who||d.role){route(true);return}   // show the fill-in note once a name is settled
-  if(el.id==='rc-order'){const o=(D.logi||[]).find(x=>x.ref===el.value);state.rc=receiptFrom(o||null);route(true);return}
+  if(el.id==='rules-target'){loadRules(el.value);route(true);return}
+  if(el.id==='viewas'){setViewAs(el.value===''?null:viewOptions()[+el.value]);return}
+  if(d.polTask!==undefined){const[n,f]=d.polTask.split('|');state.rules.draft.tasks[+n][f]=el.type==='checkbox'?el.checked:el.value;return}
+  if(d.polAllow){const dn=state.rules.draft.deny;if(el.checked)dn.splice(dn.indexOf(d.polAllow),1);else if(!dn.includes(d.polAllow))dn.push(d.polAllow);return}
+  if(d.polSee){const h=state.rules.draft.hide;if(el.checked)h.splice(h.indexOf(d.polSee),1);else if(!h.includes(d.polSee))h.push(d.polSee);return}
+  
   if(d.rc==='type'){const p=pkgOf(el.value);state.rc.dims=p?.dims||'N/A';state.rc.weight=suggestWeight(el.value,state.rc.ref||'x');route(true);return}
   if(d.done){el.checked?state.done.add(d.done):state.done.delete(d.done);saveDone();route(true)}
   else if(d.check){const[key,i]=d.check.split('|'),c=JSON.parse(JSON.stringify(entry('check',state.night)||{}));(c[key]=c[key]||[])[+i]=el.checked;if(await saveEntry('check',state.night,c))route(true);else el.checked=!el.checked}
-  else if(d.cas){if(await saveEntry('setting','cas|'+d.cas,el.value))toast('Saved');route(true)}
+  else if(d.duty){const[f,k]=d.duty.split('|');if(await saveEntry('setting','duty|'+f,{...(entry('setting','duty|'+f)||{}),[k]:el.value}))toast('Saved');route(true)}
   else if(el.id==='cefo-def'){if(await saveEntry('setting','cefo',el.value.trim()))toast('Saved')}
   else if(d.perm){const[r,p]=d.perm.split('-').map(Number),m=JSON.parse(JSON.stringify(roles(state.roleUnit)));m[r][p]=el.checked?1:0;if(!await saveEntry('roles',state.roleUnit,m))el.checked=!el.checked}
   else if(el.id==='roleunit'){state.roleUnit=el.value;route(true)}

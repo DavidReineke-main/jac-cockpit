@@ -54,6 +54,10 @@ cd /opt/jac-cockpit && sudo git pull && sudo /opt/jac-cockpit/.venv/bin/pip inst
    - 662 and ALIC IC or 2IC: checklists and access by rank of their squadron.
    - Everyone else: reads what concerns them, e.g. their own fill-ins.
 
+## Optional: plain-language rules
+
+The rules page drafts rules from text through `/usr/local/bin/jac-nlp`, a root-owned script allowed for the service user in `/etc/sudoers.d/jac-nlp`. Without it the rest works. Hosted receipts are stored by the server and need no extra setup.
+
 ## After it runs
 
 - **Make the sheets private.** Once the server works, the link sharing of the sheets can be switched off. Share them with the server instead: that needs a Google service account, which is the next step and is not built yet.

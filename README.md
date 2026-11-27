@@ -24,6 +24,9 @@ The Google Sheets stay the source of truth. The server reads them, members never
 - **Fill-ins** are spotted from the staffing and listed with a reminder to log them.
 - **Receipts** are filled from the order in Requested Logistics (shipper, consignee, grid, pieces, type, weight, size, ETA), saved as an image for Lightshot, with the forum reply ready to paste.
 - **Order limit check**: paste the company request, get the decision text with every category over its limit.
+- **Forms**: fill-ins and casualty/reinsert reports are checked against their response sheets. Members with a command post can send an entry to the Google Form from the cockpit ("Log for me", "Report for me"). A confirmation shows the values first, the server validates them and records what it sent.
+- **Logistics sheet**: "Write to sheet" in the receipt creator fills the order's row (matched by reference, next free PALADIN number suggested) using the signed-in Google account, so the sheet's own edit rights apply. Needs the Google Sheets API enabled in the Cloud project. "Host image here" stores the receipt image on the server for the forum.
+- **Rules**: everyone above a post (JAC HQ over everything, squadron leads over their flights and aircrew, flight ICs over their aircrew) sets what that post may do, which pages it sees, and which tasks, Google Forms and Sheets it gets. Squadron leads and above can describe it in plain text; the server drafts rules with the Copilot CLI (through `/usr/local/bin/jac-nlp` and a sudoers entry, tools disabled) and nothing is saved until it is confirmed. Rules can only take rights away or add tasks, never grant more. The "View as" dropdown in the top bar shows any lower post's interface as a read-only preview. Forms pasted in are read from the public form and filled in from the cockpit.
 - **Patrol and training reports** are drafted from the staffing and the reinsert numbers.
 - **Checks** the 2ICs and JAC HQ used to do by hand: Unit Attendance filled in for every night, entries made before a night, reinsert reports per callsign, ORBAT 2.0 out of line with the course tracker, logistics orders still open after their ETA.
 
@@ -55,3 +58,7 @@ Open http://localhost:8080/auth/dev?uid=4792 to act as a forum user, then http:/
 - Training objectives for PDT, with the next PDT.
 
 The interface was cleaned up with the [unslop](https://github.com/heydamir/unslop) method by Damir Sokolovsky (CC BY 4.0).
+
+## Receipts and night assignments
+- Logistics: list of current orders, "Make new receipt" opens a two-step flow (details, then the receipt as an image hosted here plus the ready forum reply). The label copies the Receipt tab of the logistics sheet. Nothing is written to the sheet.
+- Night prep: the Flight IC sets per flight, under Setup, Flight settings, which post (Flight IC or Flight 2IC) handles each part (staffing, logistics, report, casualty and reinsert, checklists), stored as setting `duty|<unit>`. The IC sees all parts, the 2IC only theirs; delegated parts show up as tasks in Admin. Casualty and reinsert entries are sent inline to the Google Form.

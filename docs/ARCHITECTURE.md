@@ -57,6 +57,14 @@ Per squadron HQ, per rank, as in Setup: who can see the LOA check, edit night pr
 - **Database**: SQLite is enough for one unit. Holds snapshots, the cycle, permissions, task state (done, reminded).
 - **Web app**: the current page, served by a small Python app (FastAPI or Flask) that reads from the database instead of inlined JSON.
 
+## Rules and duties
+
+Superiors set rules for the people below them (entry type `policy`): which pages and sections are hidden, and what is required. "View as" previews the result for a lower role. Rules can be drafted in plain language; the server hands the text to the root-owned helper `/usr/local/bin/jac-nlp` through a sudoers entry. A Flight IC sets per flight which post (Flight IC or Flight 2IC) handles each night prep part (setting `duty|<unit>`); the 2IC sees only those parts, delegated parts appear as Admin tasks.
+
+## Receipts
+
+The Logistics page builds the receipt label as a canvas image (copy of the sheet's Receipt tab). `POST /api/receipt` hosts it, `GET /r/{id}.{ext}` serves it publicly for the forum. Nothing is written to the sheet.
+
 ## Writing back
 
 Not in the first version. Later, in this order:

@@ -12,6 +12,7 @@ Run:  uvicorn server.app:app --host 127.0.0.1 --port 8080
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import os
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from starlette.middleware.sessions import SessionMiddleware
@@ -47,9 +48,10 @@ SHEETS = {
     "reinsert": ("1UoaMaeLbR8tPd2YKGLoAhHnZkDz2YAPpcvuES6SK5xY", "234200102"),
     "receipt": ("17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk", "739710028"),
     "limits": ("17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk", "1903594608"),
+    "fillin": ("14LvYdQBTecAh_Gs2LRRQoQU78-PHooocRrLKSZ6YALw", "1763742951"),
 }
 PUBLIC_SHEETS = {"orbat"}
-ENTRY_TYPES = {"staffing", "check", "setting", "cycle", "roles"}
+ENTRY_TYPES = {"staffing", "check", "setting", "cycle", "roles", "policy", "assign"}
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET, session_cookie="jac_session",
@@ -62,6 +64,7 @@ def db():
     con = sqlite3.connect(DB_PATH)
     con.execute("create table if not exists links(google_sub text primary key, email text, forum_uid text, forum_display text, linked_at text)")
     con.execute("create table if not exists entries(id integer primary key, ts text, type text, key text, payload text, author_uid text)")
+    con.execute("create table if not exists receipts(id text primary key, ts text, mime text, data blob, author_uid text)")
     return con
 
 
@@ -158,14 +161,16 @@ def roles_for(rows: list[dict]) -> list[dict]:
 
 def can_edit(roles: list[dict], etype: str, key: str) -> bool:
     scopes = {r["scope"] for r in roles}
+    if etype == "policy":
+        return can_set_policy(roles, key)
     if "all" in scopes:
         return True
     command = [s for s in scopes if s != "self"]
-    if etype == "staffing":
+    if etype in ("staffing", "assign"):
         unit = key.split("|")[-1]
         return f"fl:{unit}" in scopes or "sq:No. 18" in scopes
     if etype == "setting":
-        if key.startswith("cas|"):
+        if key.startswith(("cas|", "duty|")):
             unit = key.split("|")[1]
             return f"fl:{unit}" in scopes or "sq:No. 18" in scopes
         return "sq:No. 18" in scopes
@@ -189,8 +194,9 @@ async def current(request: Request) -> dict | None:
         me["orbat"] = rows
         me["roles"] = roles_for(rows)
         me["member"] = bool(rows)
+        me["policy"] = effective_policy(rows, me["roles"])
     else:
-        me["roles"], me["member"] = [], False
+        me["roles"], me["member"], me["policy"] = [], False, EMPTY_POLICY()
     return me
 
 
@@ -306,6 +312,10 @@ async def add_entry(request: Request):
         raise HTTPException(400, "Unknown entry")
     if not can_edit(me["roles"], etype, key):
         raise HTTPException(403, "Your post does not allow this change")
+    if etype in me["policy"]["deny"]:
+        raise HTTPException(403, "Your rules do not allow this change")
+    if etype == "policy":
+        payload = clean_policy(payload)
     text = json.dumps(payload)
     if len(text) > 20000:
         raise HTTPException(413, "Entry too large")
@@ -313,6 +323,357 @@ async def add_entry(request: Request):
     with db() as con:
         con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)", (ts, etype, key, text, me["forum_uid"]))
     return {"ts": ts}
+
+
+# ---------- Google Forms, filled in for the member ----------
+FORMS = {
+    "fill": {
+        "url": "https://docs.google.com/forms/d/e/1FAIpQLSfXKIxywpt97-TY4RPfiEkRkHPpJabPV4M0RmwbuXVIiL7Ifg/formResponse",
+        "text": {"name": "1876135253"}, "date": {"date": "1326947495"},
+        "choice": {"from": "293136886", "at": "913791023"},
+    },
+    "casualty": {
+        "url": "https://docs.google.com/forms/d/e/1FAIpQLSdHsV35pUvlcA_JDBtQF_2Med0P3qi8ufe6f15LLgDjmTbneQ/formResponse",
+        "text": {"reinserts": "1253510634", "extracted": "2053816079"}, "date": {"date": "1126736519"},
+        "choice": {"day": "372906925", "call": "532773424"},
+    },
+}
+FORM_CHOICES = {
+    "fill": {
+        "from": ["1 Platoon", "2 Platoon", "3 Platoon", "4 Platoon", "5 Platoon", "6 Platoon", "7 Platoon", "1 Troop", "9 Platoon", "JAC", "3 MED", "12 MI", "Coy HQ/BGHQ", "ARC 1/ELOA"],
+        "at": ["1 Platoon", "2 Platoon", "3 Platoon", "4 Platoon", "5 Platoon", "6 Platoon", "7 Platoon", "1 Troop", "9 Platoon", "JAC", "3 MED", "Coy HQ/BGHQ", "J2 (32 MI)", "12 MI"],
+    },
+    "casualty": {"day": ["Saturday", "Sunday", "Wednesday"], "call": ["Vortex 1-1", "Vortex 1-2"]},
+}
+
+
+@app.post("/api/submit/{form}")
+async def submit_form(form: str, request: Request):
+    me = await require_member(request)
+    spec = FORMS.get(form)
+    if not spec:
+        raise HTTPException(404)
+    if not can_edit(me["roles"], "check", form) or "submit" in me["policy"]["deny"]:
+        raise HTTPException(403, "Your post does not allow this")
+    body = await request.json()
+    data: dict[str, str] = {}
+    try:
+        d = datetime.strptime(str(body.get("date", "")), "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(400, "Date must be YYYY-MM-DD")
+    if abs((datetime.now() - d).days) > 60:
+        raise HTTPException(400, "Date is too far from today")
+    fid = spec["date"]["date"]
+    data.update({f"entry.{fid}_year": str(d.year), f"entry.{fid}_month": str(d.month), f"entry.{fid}_day": str(d.day)})
+    for key, fid in spec["choice"].items():
+        v = str(body.get(key, ""))
+        if v not in FORM_CHOICES[form][key]:
+            raise HTTPException(400, f"Invalid {key}")
+        data[f"entry.{fid}"] = v
+    for key, fid in spec["text"].items():
+        v = str(body.get(key, "")).strip()
+        if not v or len(v) > 60 or (form == "casualty" and not v.isdigit()):
+            raise HTTPException(400, f"Invalid {key}")
+        data[f"entry.{fid}"] = v
+    fingerprint = form + "|" + json.dumps(sorted(data.items()))
+    with db() as con:
+        if con.execute("select 1 from entries where type='submit' and key=?", (fingerprint,)).fetchone():
+            raise HTTPException(409, "This was already sent from the cockpit")
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+        r = await c.post(spec["url"], data=data)
+    if r.status_code != 200:
+        raise HTTPException(502, "Google did not accept the form")
+    ts = datetime.now(timezone.utc).isoformat()
+    with db() as con:
+        con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)", (ts, "submit", fingerprint, json.dumps(body), me["forum_uid"]))
+    return {"ts": ts}
+
+
+
+# ---------- rules: what people below a post may do or must do ----------
+TIER = {"self": 1, "fl": 2, "sq": 3}
+POLICY_UNITS = {"No. 18", "No. 662", "ALIC", "18A", "18B", "18C"}
+DENIABLE = {"check", "submit", "receipt", "staffing", "setting", "roles"}
+PAGES = {"orbat", "admin", "prep", "loa", "setup", "admin.cycle", "admin.nights", "admin.fillins", "admin.roster"}
+EVERY = {"night", "week", "once"}
+
+
+def EMPTY_POLICY():
+    return {"deny": [], "hide": [], "tasks": [], "integrations": [], "note": ""}
+
+
+def role_tier(scope: str) -> int:
+    return 4 if scope == "all" else 3 if scope.startswith("sq:") else 2 if scope.startswith("fl:") else 1
+
+
+def covers(roles: list[dict], unit: str) -> bool:
+    sc = {r["scope"] for r in roles}
+    if "all" in sc:
+        return True
+    if unit.startswith("18"):
+        return "sq:No. 18" in sc or "fl:" + unit in sc
+    return "sq:" + unit in sc
+
+
+def can_set_policy(roles: list[dict], key: str) -> bool:
+    tier, _, unit = key.partition(":")
+    if tier not in TIER or max((role_tier(r["scope"]) for r in roles), default=0) <= TIER[tier]:
+        return False
+    if not unit:
+        return any(r["scope"] == "all" for r in roles)
+    return unit in POLICY_UNITS and covers(roles, unit)
+
+
+def latest_policies() -> dict[str, dict]:
+    with db() as con:
+        rows = con.execute("select key, payload from entries where type='policy' order by id").fetchall()
+    return {k: json.loads(p) for k, p in rows}
+
+
+def policy_for(tiers: set[str], units: set[str]) -> dict:
+    pols = latest_policies()
+    out = EMPTY_POLICY()
+    for t in ("sq", "fl", "self"):
+        if t not in tiers:
+            continue
+        for key in [t] + [f"{t}:{u}" for u in sorted(units)]:
+            p = pols.get(key)
+            if not p:
+                continue
+            out["deny"] = sorted(set(out["deny"]) | set(p.get("deny", [])))
+            out["hide"] = sorted(set(out["hide"]) | set(p.get("hide", [])))
+            have = {x["id"] for x in out["tasks"]}
+            out["tasks"] += [x for x in p.get("tasks", []) if x["id"] not in have]
+            have = {x["id"] for x in out["integrations"]}
+            out["integrations"] += [x for x in p.get("integrations", []) if x["id"] not in have]
+            if p.get("note"):
+                out["note"] = p["note"]
+    return out
+
+
+def effective_policy(rows: list[dict], roles: list[dict]) -> dict:
+    units = set()
+    for p in rows:
+        units.add(base_sq(p["sq"]))
+        fc = flight_code(p)
+        if fc:
+            units.add(fc)
+    names = {1: "self", 2: "fl", 3: "sq"}
+    top = max((role_tier(r["scope"]) for r in roles), default=0)
+    return policy_for({names[top]} if top in names else set(), units)
+
+
+def _str(v, n):
+    return str(v or "").strip()[:n]
+
+
+def _google_url(u: str, kind: str) -> str:
+    m = re.match(r"^https://docs\.google\.com/(forms|spreadsheets)/", str(u))
+    if not m or (kind == "form") != (m.group(1) == "forms"):
+        raise HTTPException(400, "Only Google Forms and Sheets links are allowed")
+    return str(u)[:400]
+
+
+def clean_policy(p) -> dict:
+    if not isinstance(p, dict):
+        raise HTTPException(400, "Rules must be an object")
+    out = EMPTY_POLICY()
+    out["deny"] = sorted({d for d in p.get("deny", []) if d in DENIABLE})
+    out["hide"] = sorted({d for d in p.get("hide", []) if d in PAGES})
+    out["note"] = _str(p.get("note"), 300)
+    ids = set()
+    for it in (p.get("integrations") or [])[:20]:
+        iid = re.sub(r"[^a-z0-9-]", "", _str(it.get("id"), 30).lower()) or "i" + str(len(ids) + 1)
+        kind = it.get("kind")
+        if kind not in ("form", "sheet") or iid in ids:
+            continue
+        ids.add(iid)
+        x = {"id": iid, "kind": kind, "title": _str(it.get("title"), 80) or iid, "url": _google_url(it.get("url"), kind)}
+        sc = it.get("schema")
+        if kind == "form" and isinstance(sc, dict):
+            if not re.fullmatch(r"https://docs\.google\.com/forms/d/e/[\w-]+/formResponse", str(sc.get("action", ""))):
+                raise HTTPException(400, "Form action is not a Google Forms address")
+            fields = []
+            for f in (sc.get("fields") or [])[:30]:
+                if f.get("type") not in ("text", "choice", "date") or not re.fullmatch(r"\d{1,12}", str(f.get("entry", ""))):
+                    raise HTTPException(400, "Form field not supported")
+                fields.append({"key": "f" + str(f["entry"]), "entry": str(f["entry"]), "type": f["type"], "label": _str(f.get("label"), 120),
+                               "required": bool(f.get("required")), "options": [_str(o, 100) for o in (f.get("options") or [])[:60]]})
+            x["schema"] = {"action": sc["action"], "fields": fields}
+        out["integrations"].append(x)
+    tids = set()
+    for t in (p.get("tasks") or [])[:30]:
+        tid = re.sub(r"[^a-z0-9-]", "", _str(t.get("id"), 30).lower()) or "t" + str(len(tids) + 1)
+        if tid in tids or not _str(t.get("title"), 100):
+            continue
+        tids.add(tid)
+        url = _str(t.get("url"), 300)
+        if url and not re.match(r"^https?://", url):
+            url = ""
+        out["tasks"].append({"id": tid, "title": _str(t.get("title"), 100), "note": _str(t.get("note"), 300), "integration": _str(t.get("integration"), 30),
+                             "url": url, "every": t.get("every") if t.get("every") in EVERY else "week", "required": bool(t.get("required"))})
+    return out
+
+
+async def inspect_form(url: str) -> dict:
+    if not re.match(r"^https://(docs\.google\.com/forms/|forms\.gle/)", url):
+        raise HTTPException(400, "Paste a Google Forms link")
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+        r = await c.get(url)
+    m = re.match(r"^https://docs\.google\.com/forms/d/e/([\w-]+)/", str(r.url))
+    d = re.search(r"FB_PUBLIC_LOAD_DATA_\s*=\s*(.*?);\s*</script>", r.text, re.S)
+    if not m or not d:
+        raise HTTPException(400, "This form is not public or cannot be read (sign-in required forms do not work)")
+    data = json.loads(d.group(1))
+    fields, unsupported = [], []
+    for it in data[1][1] or []:
+        title, typ, ent = it[1] or "", it[3], (it[4] or [None])[0]
+        if not ent:
+            continue
+        kind = {0: "text", 1: "text", 2: "choice", 3: "choice", 9: "date"}.get(typ)
+        if not kind:
+            unsupported.append(title)
+            continue
+        fields.append({"key": "f" + str(ent[0]), "entry": str(ent[0]), "type": kind, "label": title, "required": bool(ent[2]),
+                       "options": [o[0] for o in (ent[1] or [])] if kind == "choice" else []})
+    base = f"https://docs.google.com/forms/d/e/{m.group(1)}"
+    return {"title": data[3] if len(data) > 3 and isinstance(data[3], str) else "", "url": base + "/viewform",
+            "schema": {"action": base + "/formResponse", "fields": fields}, "unsupported": unsupported}
+
+
+@app.post("/api/integration/inspect")
+async def integration_inspect(request: Request):
+    me = await require_member(request)
+    if max((role_tier(r["scope"]) for r in me["roles"]), default=0) < 2:
+        raise HTTPException(403, "Your post does not allow this")
+    body = await request.json()
+    return await inspect_form(str(body.get("url", "")).strip())
+
+
+@app.post("/api/integration/submit")
+async def integration_submit(request: Request):
+    me = await require_member(request)
+    if "submit" in me["policy"]["deny"]:
+        raise HTTPException(403, "Your rules do not allow this")
+    body = await request.json()
+    integ = next((i for i in me["policy"]["integrations"] if i["id"] == body.get("id") and i.get("schema")), None)
+    if not integ:
+        raise HTTPException(404, "This form is not assigned to you")
+    vals = body.get("values") or {}
+    data: dict[str, str] = {}
+    for f in integ["schema"]["fields"]:
+        v = str(vals.get(f["key"], "")).strip()
+        if not v:
+            if f["required"]:
+                raise HTTPException(400, f"{f['label']} is needed")
+            continue
+        if f["type"] == "choice" and v not in f["options"]:
+            raise HTTPException(400, f"Invalid {f['label']}")
+        if f["type"] == "text" and len(v) > 400:
+            raise HTTPException(400, f"{f['label']} is too long")
+        if f["type"] == "date":
+            try:
+                d = datetime.strptime(v, "%Y-%m-%d")
+            except ValueError:
+                raise HTTPException(400, f"{f['label']} must be a date")
+            data.update({f"entry.{f['entry']}_year": str(d.year), f"entry.{f['entry']}_month": str(d.month), f"entry.{f['entry']}_day": str(d.day)})
+        else:
+            data[f"entry.{f['entry']}"] = v
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+        r = await c.post(integ["schema"]["action"], data=data)
+    if r.status_code != 200:
+        raise HTTPException(502, "Google did not accept the form")
+    ts = datetime.now(timezone.utc).isoformat()
+    with db() as con:
+        con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)", (ts, "submit", "custom|" + integ["id"] + "|" + ts, json.dumps(body), me["forum_uid"]))
+    return {"ts": ts}
+
+
+@app.get("/api/policy/preview")
+async def policy_preview(request: Request, tier: str, units: str = ""):
+    """What a lower post sees, so a superior can check the result before saving."""
+    me = await require_member(request)
+    us = {u for u in units.split(",") if u}
+    top = max((role_tier(r["scope"]) for r in me["roles"]), default=0)
+    if tier not in TIER or top <= TIER[tier] or not us <= POLICY_UNITS or (us and not any(covers(me["roles"], u) for u in us)) or (not us and top < 4):
+        raise HTTPException(403, "You can only look at posts below yours")
+    return policy_for({tier}, us)
+
+
+NLP_PROMPT = """You turn an instruction from a unit commander into a rule set for a squadron admin web app. Answer with ONE JSON object and nothing else.
+Schema:
+{"deny": [subset of "check","submit","receipt","staffing","setting","roles"],  // actions the people below are NOT allowed to do
+ "hide": [subset of "orbat","admin","prep","loa","setup"],                       // pages hidden for them
+ "note": "short message shown to them, or empty",
+ "integrations": [{"id":"short-id","kind":"form"|"sheet","title":"...","url":"https://docs.google.com/..."}],
+ "tasks": [{"id":"short-id","title":"what they must do","note":"details","integration":"id of an integration or empty","url":"optional link","every":"night"|"week"|"once","required":true|false}]}
+Only use links that appear in the instruction or the current rules. Never invent URLs. Keep what the current rules already contain unless the instruction changes it.
+"""
+
+
+@app.post("/api/policy/draft")
+async def policy_draft(request: Request):
+    import asyncio
+    me = await require_member(request)
+    if max((role_tier(r["scope"]) for r in me["roles"]), default=0) < 3:
+        raise HTTPException(403, "Only squadron leads and above can use this")
+    body = await request.json()
+    text = _str(body.get("text"), 3000)
+    if not text:
+        raise HTTPException(400, "Write what should change")
+    prompt = f"{NLP_PROMPT}\nCurrent rules:\n{json.dumps(body.get('current') or EMPTY_POLICY())[:6000]}\n\nInstruction:\n{text}\n"
+    proc = await asyncio.create_subprocess_exec("sudo", "-n", "/usr/local/bin/jac-nlp", stdin=asyncio.subprocess.PIPE,
+                                                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(prompt.encode()), 100)
+    except asyncio.TimeoutError:
+        proc.kill()
+        raise HTTPException(504, "The assistant took too long")
+    m = re.search(r"\{.*\}", out.decode("utf-8", "replace"), re.S)
+    try:
+        draft = clean_policy(json.loads(m.group(0)))
+    except (AttributeError, ValueError):
+        raise HTTPException(502, "The assistant did not return usable rules, try wording it differently")
+    for i in draft["integrations"]:
+        if i["kind"] == "form" and not i.get("schema"):
+            try:
+                i["schema"] = (await inspect_form(i["url"]))["schema"]
+            except HTTPException:
+                pass
+    return draft
+
+
+RECEIPT_TYPES = {"image/webp": (b"RIFF", "webp"), "image/png": (b"\x89PNG", "png")}
+
+
+@app.post("/api/receipt")
+async def upload_receipt(request: Request):
+    me = await require_member(request)
+    if not can_edit(me["roles"], "check", "receipt") or "receipt" in me["policy"]["deny"]:
+        raise HTTPException(403, "Your post does not allow this")
+    mime = request.headers.get("content-type", "").split(";")[0].strip()
+    if mime not in RECEIPT_TYPES:
+        raise HTTPException(415, "Use WebP or PNG")
+    data = await request.body()
+    if not 100 < len(data) <= 150_000 or not data.startswith(RECEIPT_TYPES[mime][0]):
+        raise HTTPException(400, "Not a valid receipt image")
+    rid = hashlib.sha256(data).hexdigest()[:16]
+    with db() as con:
+        con.execute("insert or ignore into receipts(id, ts, mime, data, author_uid) values(?,?,?,?,?)",
+                    (rid, datetime.now(timezone.utc).isoformat(), mime, data, me["forum_uid"]))
+    return {"path": f"/r/{rid}.{RECEIPT_TYPES[mime][1]}"}
+
+
+@app.get("/r/{rid}.{ext}")
+async def get_receipt(rid: str, ext: str):
+    """Public on purpose: the forum loads receipt images from here. Ids are unguessable hashes."""
+    if not re.fullmatch(r"[0-9a-f]{16}", rid):
+        raise HTTPException(404)
+    with db() as con:
+        row = con.execute("select mime, data from receipts where id=?", (rid,)).fetchone()
+    if not row or RECEIPT_TYPES[row[0]][1] != ext:
+        raise HTTPException(404)
+    return Response(row[1], media_type=row[0], headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.get("/")
