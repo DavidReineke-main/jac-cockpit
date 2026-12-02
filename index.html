@@ -314,6 +314,7 @@ th,td{text-align:left;padding:12px 16px;border-top:1px solid var(--line);vertica
 thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .matrix th:not(:first-child),.matrix td:not(:first-child){text-align:center}
 .matrix input{width:16px;height:16px;accent-color:var(--fg)}
+.matrix th.grp{border-bottom:1px solid var(--line-strong);font-size:12px;color:var(--fg2)}
 .foot{padding:12px 16px;border-top:1px solid var(--line);color:var(--fg3);font-size:13px}
 .skel{height:12px;border-radius:6px;background:var(--raised);margin:16px}
 
@@ -572,7 +573,7 @@ function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes
   if(type==='staffing'){const u=key.split('|').pop();if(u==='662'||u==='ALIC')return s.has('sq:'+SQ_OF[u])||s.has('night:'+u);return s.has('fl:'+u)||s.has('sq:No. 18')}
   if(type==='setting'&&key.startsWith('staff|'))return s.has('sq:'+SQ_OF[key.split('|')[1]]);
   if(type==='setting')return /^(cas|duty)\|/.test(key)?(s.has('fl:'+key.split('|')[1])&&myPostIn(key.split('|')[1])!=='Flight 2IC'||s.has('sq:No. 18')):s.has('sq:No. 18');
-  if(type==='check')return[...s].some(x=>x!=='self'&&!x.startsWith('crew:'))||key==='casualty'&&[...s].some(x=>x.startsWith('crew:')&&dutyOf(x.slice(5)).casualty==='Crew');
+  if(type==='check')return[...s].some(x=>x!=='self'&&!x.startsWith('crew:'))||key==='casualty'&&[...s].some(x=>x.startsWith('crew:')&&(dutyOf(x.slice(5)).casualty==='Crew'||rankMay('casualty')));
   if(type==='roles')return s.has('sq:'+SQ_OF[key]);return false}
 function inScope(u){const s=scopes();if(s.has('all'))return true;if(!u)return false;
   if(u.startsWith('18'))return s.has('sq:No. 18')||s.has('fl:'+u);return s.has('sq:'+(SQ_OF[u]||u))||s.has('night:'+u)}
@@ -752,7 +753,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
     t.push({u:'ME',mine:true,id:`cx-${c.id}-${per}`,title:c.title,ctx:`${c.required?'Required':'Asked of you'} · ${{night:'every op night',week:'every week',once:'once'}[c.every]}${c.note?' · '+c.note:''}`,due:null,act:'custom',cx:c})});
   // parts the Flight IC handed to another post show up for the holder of that post
   opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+10*DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],p=myPostIn(u);if(!p||p==='Flight IC'&&!state.viewAs)return;
-    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(du[k]!==p||p==='Flight IC'||pdtOff(d,k))return;
+    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(!(du[k]===p||p==='Crew'&&k==='casualty'&&rankMay('casualty'))||p==='Flight IC'||pdtOff(d,k))return;
       const done=k==='staffing'?staffState(d,u)==='posted':k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
       if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,how:`Open Night prep for ${dayLabel(d)} and do the ${l.toLowerCase()} tab. The Flight IC handed this part to the ${p}`,act:'prep',pd:d,pk:k})})});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
@@ -1029,7 +1030,7 @@ const NON18_SUBS=['staffing','checklists'];
 const non18=()=>!fullAccess()&&!myFlight()&&['662','ALIC'].includes(myUnit());
 // no logistics and no casualty or reinsert reports in PDT
 const pdtOff=(d,k)=>weekOf(d)?.b.kind==='pdt'&&['logistics','casualty'].includes(k);
-function visibleSubs(d,u){if(non18())return SUBS.filter(([k])=>NON18_SUBS.includes(k));if(isIC(u))return SUBS;const p=myPostIn(u),du=dutyOf(u);return p?SUBS.filter(([k])=>du[k]===p):[]}
+function visibleSubs(d,u){if(non18())return SUBS.filter(([k])=>NON18_SUBS.includes(k));if(isIC(u))return SUBS;const p=myPostIn(u),du=dutyOf(u);return p?SUBS.filter(([k])=>du[k]===p||p==='Crew'&&k==='casualty'&&rankMay('casualty')):[]}
 function renderPrep(sub){
   sub=SUBS.some(s=>s[0]===sub)?sub:'staffing';
   const nights=prepNights(),mf=myFlight();
@@ -1096,7 +1097,7 @@ function prepCasualty(d,u){
 function prepReports(d,u){
   const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',past=d<TODAY();
   return `<section class="staff">
-    <div><div class="head"><h2>${pdt?'Training':'Patrol'} report</h2>${(()=>{const t=`${pdt?'Training':'Patrol'} Report – No. 18 ${FLIGHT_NAME[u]} Flight – ${shortDate(d)}`,url=forumNewThread(forumFid('reports'),t,reportText(d,u,st));
+    <div><div class="head"><h2>${pdt?'Training':'Patrol'} report</h2>${(()=>{const t=`${pdt?'Training':'Patrol'} Report – No. 18 ${FLIGHT_NAME[u]} Flight – ${shortDate(d)}`,url=forumNewThread(forumFid(pdt?'training':'reports'),t,reportText(d,u,st));
         return url?`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">New thread on the forum</a>`:`<a class="link" href="${esc(forumSearch(`${pdt?'Training':'Patrol'} Report ${FLIGHT_NAME[u]}`))}" target="_blank" rel="noopener">Earlier reports on the forum</a>`})()}</div>
       <div class="card out"><textarea id="rep" rows="20" readonly aria-label="Report text">${esc(reportText(d,u,st))}</textarea>
         <div class="acts"><button class="btn" data-copy="rep">Copy</button><span class="note-line">${past?'Built from the staffing and the reinsert reports':'Fills in after the night'}</span></div></div></div>
@@ -1220,12 +1221,19 @@ function renderLogi(d){if(!ready('logi'))return failBlock('logi');const fl=FLIGH
     ${due.length||!recent.length?'':`<p class="note-line" style="margin:16px 0 8px">Last orders ${esc(fl)} flew</p><div class="card list">${recent.map(o=>logiRow(o,true)).join('')}</div>`}</section>`}
 
 /* ===== Setup ===== */
-const PERMS=['Attendance','LOA check','Night prep','Fill-ins','Sign off','Assign tasks'];
+// Night prep is split into its parts (columns 2 to 6), so the casualty and reinsert (MERT) part can go to aircrew ranks
+const PERMS=['Attendance','LOA check','Staffing','Logistics','Report','MERT and reinsert','Checklists','Fill-ins','Sign off','Assign tasks'];
+const PREP_COLS={staffing:2,logistics:3,reports:4,casualty:5,checklists:6};
+const CREW_ROW=r=>/aircrew$/.test(r);
 const RANKS={'18':['Flt Lt, Squadron OC','Flt Lt, Flight IC','Fg Off, Flight 3IC','Plt Off, pilot','Off Cdt, pilot trainee','MAcr, Squadron 2IC','FSAcr, Flight 2IC','SAcr, aircrew','A/SAcr, aircrew'],
   '662':['Lt, Squadron IC','2Lt, Squadron IC (probation)','SSgt, Squadron 2IC','Sgt, Flight IC / CPG','Cpl, pilot','Air Tpr, trainee'],'ALIC':['Sgt, Squadron IC','Cpl, Squadron 2IC','LCpl, JTAC / FAC','AS1','AS2']};
 const ROLE_DEFAULT={'18':[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,1,1,1,1,1],[1,1,1,1,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0]],
   '662':[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],'ALIC':[[1,1,1,1,1,1],[1,1,1,1,1,1],[0,0,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]};
-const roles=u=>entry('roles',u)||ROLE_DEFAULT[u];
+const widen=m=>m.map(r=>r.length===6?[r[0],r[1],r[2],r[2],r[2],r[2],r[2],r[3],r[4],r[5]]:r);
+const roles=u=>widen(entry('roles',u)||ROLE_DEFAULT[u]);
+// a crew rank of No. 18 with the MERT and reinsert column ticked gets that part of Night prep in their flight
+const myRank18=()=>state.viewAs?(state.viewAs.scopes||[]).some(x=>x.startsWith('crew:'))?'SAcr':null:(ME?.orbat||[]).find(p=>/No\. 18/.test(p.sq||''))?.rank||null;
+function rankMay(part){const r=myRank18();if(!r)return false;const i=RANKS['18'].findIndex(x=>x.split(',')[0]===r);return i>=0&&!!roles('18')[i]?.[PREP_COLS[part]]}
 /* Setup has two tabs: General, and Arsenal matching (who may fix the CEFO/Stores lines the matcher is unsure about) */
 // with "view as" the viewed post counts: Squadron HQ and above may fix (a member on the access list only as themselves)
 const amCanFix=()=>state.viewAs?isLead():!!AM.access?.can_fix;
@@ -1292,7 +1300,7 @@ function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=role
   <section><div class="head"><h2>Flight settings, No. 18</h2><span class="meta">Each Flight IC sets their own</span></div>
     <div class="card list">${['18A','18B','18C'].filter(f=>fullAccess()||scopes().has('fl:'+f)).map(f=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span class="t">${UNIT_LABEL[f]}, who does what in Night prep</span>
       <div class="fields g2" style="margin-top:8px">${SUBS.map(([k,l])=>`<label>${l}<select data-duty="${f}|${k}" ${canEdit('setting','duty|'+f)?'':'disabled'}>${dutyPosts(k).map(o=>`<option value="${o}" ${dutyOf(f)[k]===o?'selected':''}>${o==='Crew'?'Crew (any aircrew rank)':o}</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}
-      ${[['courses','Course postings forum','New course threads open here with the post filled in'],['reports','Patrol reports forum','The patrol report opens a new thread here']].map(([k,t,m])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="forum-${k}"><span class="t">${t}</span><span class="meta">${m}. The number in the forum link, e.g. forum-30.html is 30</span></label><input type="text" inputmode="numeric" id="forum-${k}" data-forum="${k}" value="${esc(forumFid(k))}" placeholder="Forum number" ${canEdit('setting','forum|'+k)?'':'disabled'}></div>`).join('')}
+      ${[['courses','Course postings forum','New course threads open here with the post filled in'],['reports','Patrol reports forum','The patrol report of an operation week opens a new thread here'],['training','Training reports forum','The training report of a PDT week opens a new thread here']].map(([k,t,m])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="forum-${k}"><span class="t">${t}</span><span class="meta">${m}. The number in the forum link, e.g. forum-30.html is 30</span></label><input type="text" inputmode="numeric" id="forum-${k}" data-forum="${k}" value="${esc(forumFid(k))}" placeholder="Forum number" ${canEdit('setting','forum|'+k)?'':'disabled'}></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="cefo-def"><span class="t">Default CEFO link</span><span class="meta">Prefills the mission summary</span></label><input type="url" id="cefo-def" value="${esc(entry('setting','cefo')||'')}" placeholder="Link to the current CEFO" ${canEdit('setting','cefo')?'':'disabled'}></div></div></section>
   <section><div class="head"><h2>Staffing, 662 and ALIC</h2><span class="meta">Set by the squadron lead. Applies to nights not staffed yet</span></div>
     <div class="card list">${['662','ALIC'].filter(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k])).map(k=>{const c=staffCfg(k),ed=canEdit('setting','staff|'+k)?'':'disabled';
@@ -1304,9 +1312,10 @@ function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=role
       <div class="row" style="grid-template-columns:minmax(0,1fr)"><span><span class="t">Entries: staffing, checklists, settings</span><span class="meta">Stored on the cockpit server</span></span></div></div></section>
   <section class="head" style="align-items:end;margin:0"><div><h2 style="font-size:20px;line-height:26px">Access by rank</h2><p class="sub">Each squadron HQ sets what its ranks can do. Ranks from SOP 9-7</p></div>
     <select id="roleunit" aria-label="Squadron">${[['18','No. 18 Squadron'],['662','No. 662 Squadron'],['ALIC','ALIC']].map(o=>`<option value="${o[0]}" ${o[0]===u?'selected':''}>${o[1]}</option>`).join('')}</select></section>
-  <section><div class="card"><div class="tbl"><table class="matrix"><thead><tr><th>Rank</th>${PERMS.map(p=>`<th>${p}</th>`).join('')}</tr></thead>
-    <tbody>${RANKS[u].map((r,ri)=>`<tr><td>${esc(r)}</td>${PERMS.map((p,pi)=>`<td><input type="checkbox" id="perm-${u}-${ri}-${pi}" aria-label="${esc(r)}, ${esc(p)}" data-perm="${ri}-${pi}" ${m[ri][pi]?'checked':''} ${canEdit('roles',u)?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="foot">Only the squadron HQ and JAC HQ can change this</div></div></section>`}
+  <section><div class="card"><div class="tbl"><table class="matrix"><thead><tr><th></th><th colspan="2"></th><th colspan="5" class="grp">Night prep</th><th colspan="3"></th></tr><tr><th>Rank</th>${PERMS.map(p=>`<th>${p}</th>`).join('')}</tr></thead>
+    <tbody>${RANKS[u].map((r,ri)=>`<tr><td>${esc(r)}</td>${PERMS.map((p,pi)=>{const lock=u==='18'&&CREW_ROW(r)&&pi>=2&&pi<=6&&pi!==5;
+      return `<td><input type="checkbox" id="perm-${u}-${ri}-${pi}" aria-label="${esc(r)}, ${esc(p)}" data-perm="${ri}-${pi}" ${m[ri][pi]?'checked':''} ${canEdit('roles',u)&&!lock?'':'disabled'} ${lock?'title="Aircrew ranks can be given the MERT and reinsert part only"':''}></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="foot">Only the squadron HQ and JAC HQ can change this. MERT and reinsert ticked for SAcr or A/SAcr: they get that part of Night prep in their own flight</div></div></section>`}
 
 document.getElementById('sync').addEventListener('click',()=>loadAll(true));
 /* ---------- CEFO loadout: a CEFO tab (JAC & 3 MED by default) as an ACE arsenal import ---------- */

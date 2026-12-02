@@ -155,7 +155,7 @@ def roles_for(rows: list[dict]) -> list[dict]:
             if not any(r["scope"] != "self" for r in roles):
                 if p["rank"] in CREW_RANKS and fc:
                     # crew ranks of a flight: the Flight IC can hand them the casualty and reinsert (MERT) reports
-                    roles.append({"scope": f"crew:{fc}", "title": f"No. 18 {fc[-1]} Flight aircrew"})
+                    roles.append({"scope": f"crew:{fc}", "title": f"No. 18 {fc[-1]} Flight aircrew", "rank": p["rank"]})
                 else:
                     roles.append({"scope": "self", "title": "No. 18 aircrew"})
         elif sq == "No. 662":
@@ -192,7 +192,8 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
     command = [s for s in scopes if s != "self" and not s.startswith("crew:")]
     if etype == "check" and key == "casualty" and not command:
         # aircrew send the casualty and reinsert report when their Flight IC gave that part to the crew
-        return any(duty_holder(s[5:], "casualty") == "Crew" for s in scopes if s.startswith("crew:"))
+        return any(duty_holder(s[5:], "casualty") == "Crew" for s in scopes if s.startswith("crew:")) or \
+            any(rank_may("18", r.get("rank", ""), "casualty") for r in roles if r["scope"].startswith("crew:"))
     if etype in ("staffing", "assign"):
         unit = key.split("|")[-1]
         if unit in ("662", "ALIC"):
@@ -214,6 +215,25 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
 
 
 SQ_OF_ROLEKEY = {"18": "No. 18", "662": "No. 662", "ALIC": "ALIC"}
+
+# Access by rank (Setup): rows as in the page's RANKS, columns as its PERMS. Older matrices had one Night prep column (6 columns)
+RANK_ROWS = {"18": ["Flt Lt", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr"]}
+PERM_COL = {"casualty": 5}
+
+
+def rank_may(unit: str, rank: str, part: str) -> bool:
+    """Whether the rank matrix of a squadron gives a rank this Night prep part (only the casualty and reinsert part is used for aircrew)."""
+    rows = RANK_ROWS.get(unit, [])
+    if rank not in rows:
+        return False
+    with db() as con:
+        row = con.execute("select payload from entries where type='roles' and key=? order by id desc limit 1", (unit,)).fetchone()
+    m = json.loads(row[0]) if row else None
+    if not isinstance(m, list):
+        return False
+    r = m[rows.index(rank)] if rows.index(rank) < len(m) else []
+    col = PERM_COL[part] if len(r) > 6 else 2
+    return bool(r[col]) if col < len(r) else False
 
 
 async def current(request: Request) -> dict | None:
