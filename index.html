@@ -694,7 +694,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
     t.push({u:'ME',mine:true,id:`cx-${c.id}-${per}`,title:c.title,ctx:`${c.required?'Required':'Asked of you'} · ${{night:'every op night',week:'every week',once:'once'}[c.every]}${c.note?' · '+c.note:''}`,due:null,act:'custom',cx:c})});
   // parts the Flight IC handed to another post show up for the holder of that post
   opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+10*DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],p=myPostIn(u);if(!p||p==='Flight IC'&&!state.viewAs)return;
-    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(du[k]!==p||p==='Flight IC')return;
+    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(du[k]!==p||p==='Flight IC'||pdtOff(d,k))return;
       const done=k==='staffing'?staffState(d,u)!=='none':k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
       if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,how:`Open Night prep for ${dayLabel(d)} and do the ${l.toLowerCase()} tab. The Flight IC handed this part to the ${p}`,act:'prep',pd:d,pk:k})})});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
@@ -927,7 +927,7 @@ function currentStaffing(d,u){const k=d+'|'+u;if(state.draft?.key===k)return sta
 function lastStaffing(d,u){const prev=Object.keys(entriesOf('staffing')).filter(k=>k.endsWith('|'+u)&&k.split('|')[0]<d).sort().pop();return prev?{key:prev,st:entry('staffing',prev)}:null}
 const fillNote=(who,u)=>{if(!who||who==='GAPPED'||inFlight(who,u))return'';const p=findPerson(who),home=p?homeFlight(p):null;
   return p?` (Fill in from ${home?FLIGHT_NAME[home]+' Flight':p.sq.replace(/^No\. /,'')})`:' (Fill in, outside JAC)'};
-const nightOrders=(d,u)=>u.startsWith('18')?(D.logi||[]).filter(o=>o.eta===d&&o.flight===FLIGHT_NAME[u]):[];
+const nightOrders=(d,u)=>u.startsWith('18')&&!pdtOff(d,'logistics')?(D.logi||[]).filter(o=>o.eta===d&&o.flight===FLIGHT_NAME[u]):[];
 const orderLine=o=>`${o.ref} - ${o.coy||'?'}: ${o.pcs&&o.pcs!=='1'?o.pcs+'x ':''}${(o.type||'order').toLowerCase()}${o.from?` from ${o.from}`:''} to ${o.to||'?'}${o.link?` (${o.link})`:''}`;
 function missionSummary(d,u,st){const is18=u.startsWith('18'),fl=FLIGHT_NAME[u],cfg=staffCfg(u),orders=nightOrders(d,u),L=[];
   const crews=st.crews.filter(c=>c.slots.some(s=>s.who)),letter=i=>String.fromCharCode(65+i);
@@ -958,6 +958,8 @@ const isIC=u=>fullAccess()||myPostIn(u)==='Flight IC';
 // 662 (Night IC) and ALIC (JTAC of the night) only staff and tick their checklist. Logistics, reports and casualty are No. 18 jobs
 const NON18_SUBS=['staffing','checklists'];
 const non18=()=>!fullAccess()&&!myFlight()&&['662','ALIC'].includes(myUnit());
+// no logistics and no casualty or reinsert reports in PDT
+const pdtOff=(d,k)=>weekOf(d)?.b.kind==='pdt'&&['logistics','casualty'].includes(k);
 function visibleSubs(d,u){if(non18())return SUBS.filter(([k])=>NON18_SUBS.includes(k));if(isIC(u))return SUBS;const p=myPostIn(u),du=dutyOf(u);return p?SUBS.filter(([k])=>du[k]===p):[]}
 function renderPrep(sub){
   sub=SUBS.some(s=>s[0]===sub)?sub:'staffing';
@@ -966,7 +968,7 @@ function renderPrep(sub){
   const d=state.night;
   if(!d)return pageHead('Night prep','No op nights in the next three weeks of the deployment cycle');
   const u=FLIGHT_OF_DAY[WD(d)],fl=FLIGHT_NAME[u];
-  const vs=visibleSubs(d,u);if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
+  const vs=visibleSubs(d,u).filter(([k])=>!pdtOff(d,k));if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
   if(!vs.some(x=>x[0]===sub))sub=vs[0][0];
   const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,casualty:prepCasualty,checklists:prepChecklists}[sub](d,u);
   return `
@@ -1005,7 +1007,7 @@ function prepStaffing(d,fu){
           <label>CEFO link<input type="url" id="f-cefo" value="${esc(st.cefo||entry('setting','cefo')||'')}" placeholder="Current CEFO" ${dis}></label>
           <label>Notes for the summary<input type="text" id="f-notes" value="${esc(st.notes)}" placeholder="Optional" ${dis}></label></div></div></div>
     <div style="display:grid;gap:24px;align-content:start">
-      ${is18?`<div><div class="head"><h2>Logistics this night</h2><a class="link" href="#prep-logistics">Receipts and order check</a></div>
+      ${is18&&!pdtOff(d,'logistics')?`<div><div class="head"><h2>Logistics this night</h2><a class="link" href="#prep-logistics">Receipts and order check</a></div>
         <div class="card list">${!ready('logi')?'<p class="empty" style="margin:0">Loading Requested Logistics</p>':orders.length?orders.map(o=>logiRow(o)).join(''):`<p class="empty" style="margin:0">No orders for ${esc(FLIGHT_NAME[u])} Flight on ${shortDate(d)}. The mission summary leaves logistics out</p>`}</div></div>`:''}
       <div><div class="head"><h2>Mission summary</h2><span class="meta">${orders.length?`${orders.length} logistics order${orders.length>1?'s':''} included`:''}</span></div>
       <div class="card out"><textarea id="ms" rows="24" readonly aria-label="Mission summary text">${esc(missionSummary(d,u,st))}</textarea>
@@ -1033,7 +1035,7 @@ function prepReports(d,u){
 
 function prepChecklists(d,u){
   const fl=FLIGHT_NAME[u],checks=entry('check',d)||{},canCheck=canEdit('check',d);
-  const col=(key,su,label,items)=>{const val=t=>checkVal(checks,key,t),dn=items.filter(val).length,ss=staffState(d,su);
+  const col=(key,su,label,items0)=>{const items=items0.filter(t=>!(t==='Logistics orders checked'&&pdtOff(d,'logistics'))),val=t=>checkVal(checks,key,t),dn=items.filter(val).length,ss=staffState(d,su);
     return `<div class="card col"><div class="ch"><div><h2>${esc(label)}</h2><span class="mono" style="color:var(--fg3)">${dn} of ${items.length}</span></div><div class="prog" aria-hidden="true"><i style="width:${Math.round(dn/items.length*100)}%"></i></div></div>
       ${items.map((it,i)=>{const id=`chk-${d}-${key}-${i}`,auto=AUTO_CHECKS.has(it);return `<div class="check"><input type="checkbox" id="${id}" data-check="${key}|${esc(it)}" ${val(it)?'checked':''} ${!canCheck?'disabled':''}><label for="${id}">${esc(it)}${auto?`<small>${val(it)?'':ss==='draft'?'Staffing is in the cockpit as a draft. ':ss==='none'?'Not staffed in the cockpit. Tick by hand if it was done elsewhere. ':''}Ticks itself when the mission summary is copied for Discord</small>`:''}</label></div>`}).join('')}</div>`};
   return `<section><div class="head"><h2>Checklists</h2><span class="meta">${canCheck?'Each unit ticks its own column: the No. 18 Flight IC, the 662 Night IC (CPG of the night), the ALIC JTAC of the night':'Read only for your post'}</span></div>
