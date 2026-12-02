@@ -797,10 +797,10 @@ const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
 const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
 function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
   return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(f.from)?'JAC':'',at:'JAC'})}">Log for me</button>`:''}`}
-function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName()));if(!f.length)return'';
-  return `<section><div class="head"><h2>Fill-ins</h2><a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a></div>
-    <p class="note-line lead">From the staffing of each night. Whoever filled in for another flight logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></p>
-    <div class="card list">${f.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`).join('')}</div></section>`}
+function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName()));if(!f.length&&!fullAccess())return'';
+  return `<section><div class="head"><h2>Fill-ins</h2><span>${canSubmit()?'<button class="btn" data-send="fill">Open the form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a></span></div>
+    <p class="note-line lead">From the staffing of each night. Whoever filled in for another flight logs it in the form</p>
+    <div class="card list">${f.length?'':'<p class="empty" style="margin:0">No fill-ins in the last 4 weeks</p>'}${f.map(x=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`).join('')}</div></section>`}
 function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=rosterDiff(),U=u=>UNIT_LABEL[u]||u;
   const line=x=>({rank:[x.name,U(x.unit),`${x.from||'no rank'} → ${x.to}`],add:[x.name,`Add to ${U(x.to)}`,x.rank],move:[x.name,`Move ${U(x.from)} → ${U(x.to)}`,x.rank],remove:[x.name,`Remove from ${U(x.unit)}`,`${x.rank}, not in the JAC ORBAT`]}[x.kind]);
   return `<section id="roster"><div class="head"><h2>Unit roster</h2><a class="link" href="${sheetUrl(SHEETS.roster)}" target="_blank" rel="noopener">Open ORBAT 2.0</a></div>
@@ -973,6 +973,18 @@ function checkOrder(text){const lines=String(text||'').split(/\n/).map(l=>l.trim
 function orderDecision(res){const over=res.filter(r=>r.excess>0);
   return over.length?`Action: Rejected\nReason: The request is over the authorised limits:\n${over.map(r=>`- ${r.cat}: ${r.used} requested, limit ${r.limit} (${r.excess} too many)`).join('\n')}\nPlease resubmit within the limits.`
     :'Action: Approved\nReason: All quantities are within authorised limits'}
+// Fills receipt fields from a pasted request. Understands "Label: value" lines and a grid like 123 456
+function parseRequest(t){const o={},get=(re)=>{for(const l of String(t||'').split(/\n/)){const m=l.match(/^\s*[-*•]?\s*([^:=]{2,40})\s*[:=]\s*(.+?)\s*$/);if(m&&re.test(m[1].trim()))return m[2].replace(/\[\/?[a-z]+[^\]]*\]/gi,'').trim()}return''};
+  o.consignee=get(/^(requested by|requester|requesting|name|callsign|consignee|for|recipient|member)/i);
+  o.grid=get(/^(grid|location|destination|drop|delivery (grid|location|point)|to)/i);
+  if(!o.grid){const m=String(t).match(/\b\d{3,4}\s*[-/. ]\s*\d{3,4}\b/);if(m)o.grid=m[0].trim()}
+  const ty=get(/^(type|package|delivery type|transport)/i).toUpperCase()||String(t).toUpperCase();
+  o.type=/R\s*&\s*R|RNR/.test(ty)?'R&R CONT.':/CONTAINER/.test(ty)?'CONTAINER':/VEHICLE/.test(ty)?'VEHICLE(S)':/AIRFRAME|HELI|AIRCRAFT/.test(ty)?'AIRFRAME(S)':/PALLET/.test(ty)?'PALLET':'';
+  const pc=get(/^(pieces|pcs|quantity|amount)/i).match(/(\d+)\s*(?:of|\/)\s*(\d+)/i);if(pc){o.pc=pc[1];o.pcs=pc[2]}
+  const fl=(get(/^(flight|delivery flight)/i)+' '+String(t).split(/\n/).slice(0,40).join(' ')).match(/\b(Alpha|Bravo|Charlie)\b/i);if(fl)o.flight=fl[1][0].toUpperCase()+fl[1].slice(1).toLowerCase();
+  const eta=get(/^(eta|est|date|delivery date|night|when)/i).match(/(\d{4}-\d{2}-\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+  if(eta)o.eta=eta[1]||`${eta[4]}-${eta[3].padStart(2,'0')}-${eta[2].padStart(2,'0')}`;
+  Object.keys(o).forEach(k=>{if(!o[k])delete o[k]});return o}
 function prepLogistics(d,u){
   const orders=(D.logi||[]);document.fonts?.load('700 20px Inconsolata').then(()=>document.fonts.load('400 20px Inconsolata')).then(updatePrev);getLogo();
   const step=state.rcStep||0,r=state.rc,res=checkOrder(state.orderText),pasted=(state.orderText||'').trim();
@@ -982,6 +994,7 @@ function prepLogistics(d,u){
   if(step===0)main=renderLogi(d);
   else if(step===1)main=`<section>${secHead('New receipt','<button class="btn" data-rcback>Back to orders</button>')}${steps(1)}
     <div class="staff">
+      <div class="card fields" style="border-top:0;margin-bottom:12px"><label>Paste the request, the fields below fill in. You can still edit them<textarea id="rc-paste" rows="4" placeholder="Paste the forum request here"></textarea></label><p class="note-line" id="rc-pasted" style="margin:0"></p></div>
       <div class="card fields g2" style="border-top:0">
         ${inp('ref','Reference')}${inp('shipper','Shipper')}<label class="full">Consignee, who is it for<input type="text" data-rc="consignee" list="rc-people" value="${esc(r.consignee)}" placeholder="Pick from the ORBAT or type"></label><datalist id="rc-people">${PEOPLE.map(p=>`<option value="${esc(pname(p))}">`).join('')}</datalist>
         ${inp('grid','To (grid)')}<label>Type<select data-rc="type">${['PALLET','CONTAINER','R&R CONT.','VEHICLE(S)','AIRFRAME(S)'].map(t=>`<option ${t===r.type?'selected':''}>${t}</option>`).join('')}</select></label>
@@ -1250,6 +1263,7 @@ document.addEventListener('input',e=>{const el=e.target,d=el.dataset;
   if(d.rc==='flight'){state.rc.flight=el.value;const ns=nightsFor(el.value);if(!ns.includes(state.rc.eta)&&ns[0]){state.rc.eta=ns[0];$('#rc-eta').value=ns[0]}
     $('#rc-nights').innerHTML=ns.map(s=>`<option value="${s}" label="${dayLabel(s)} · ${esc(el.value)} Flight">`).join('')}
   if(d.rc){state.rc[d.rc]=el.value;updatePrev();const post=$('#rc-post');if(post)post.value=forumLine(state.rc);return}
+  if(el.id==='rc-paste'){const f=parseRequest(el.value),k=Object.keys(f);if(k.length){Object.assign(state.rc,f);if(f.flight&&!f.eta)state.rc.eta=nightsFor(f.flight)[0]||state.rc.eta;state.rcPaste=el.value;state.rcMsg='Filled: '+k.join(', ');clearTimeout(state.pt);state.pt=setTimeout(()=>{route(true);const p=document.getElementById('rc-paste');if(p)p.value=state.rcPaste;const m=document.getElementById('rc-pasted');if(m)m.textContent=state.rcMsg},400)}else{const m=document.getElementById('rc-pasted');if(m)m.textContent='Nothing recognised, fill in by hand'}return}
   if(el.id==='order-text'){state.orderText=el.value;clearTimeout(state.ot);state.ot=setTimeout(()=>route(true),400);return}
   if(['f-warno','f-opo','f-cefo','f-notes'].includes(el.id)){draftFor()[el.id.slice(2)]=el.value;staffChanged(false)}
   else if(d.who){const[ci,si]=d.who.split('|').map(Number);draftFor().crews[ci].slots[si].who=el.value;staffChanged(false)}
