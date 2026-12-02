@@ -903,7 +903,7 @@ async def arsenal_review(request: Request):
                     if not (UNSURE(ln) or k in fixes):
                         continue
                     x = seen.setdefault(k, {"key": k, "text": ln["text"], "how": ln.get("how"), "note": ln.get("note"), "opts": [], "where": [], "fix": fixes.get(k)})
-                    for c in ln.get("opts", []):
+                    for c in ln.get("opts", []) + ln.get("alts", []):
                         if c not in [o["c"] for o in x["opts"]]:
                             e = raw["items"].get(c) or cat.get(c.lower()) or {}
                             x["opts"].append({"c": c, "n": e.get("n", c)})

@@ -166,6 +166,8 @@ def resolve_rule(text: str) -> dict | None:
                 out["note"] = r["note"]
             if r.get("unsure"):
                 out["unsure"] = True
+            if r.get("like"):
+                out["any"] = True  # any class of a family (vehicle identifiers): which one is not in the words
             missing = [c for c in r["pick"] + r.get("with", []) if c.lower() not in cat["by"]]
             if missing:
                 out["missing"] = missing
@@ -252,14 +254,36 @@ def parse_stores(text: str) -> list[dict]:
     return out
 
 
+def words(s: str) -> set[str]:
+    """All words, the ones in brackets too ('UAV Bag (AR-2) [NATO]'), plural s dropped."""
+    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in re.sub(r"[^a-z0-9]+", " ", s.lower()).split()}
+
+
+def one_class(ln: dict, cat: dict) -> dict:
+    """Stores leave nothing to choose: the class whose name fits the words of the line best, the rule's order on a tie.
+    A 'Choose:' line, a family like the vehicle identifiers, or a tie between exact names is left to Setup, Arsenal matching."""
+    opts = ln.get("opts", [])
+    any_of = ln.pop("any", False)
+    if len(opts) < 2:
+        return ln
+    want = words(ln["text"])
+    def score(c):
+        have = words(cat["by"].get(c.lower(), {}).get("n", c))
+        return len(want & have) / len(want | have) if want | have else 0
+    ranked = opts if any_of else sorted(opts, key=lambda c: -score(c))
+    if any_of or re.match(r"\s*choose\s*:|.*\s+or\s+", ln["text"], re.I) or (ln.get("how") == "name" and score(ranked[0]) == score(ranked[1])):
+        ln["unsure"] = True
+    return {**ln, "opts": ranked[:1], "alts": ranked[1:]}
+
+
 def build_stores(text: str) -> dict:
     cat = catalog()
     vehicles = parse_stores(text)
     used: set[str] = set()
     for v in vehicles:
-        v["lines"] = expand(v["lines"])
+        v["lines"] = [one_class(ln, cat) for ln in expand(v["lines"])]
         for ln in v["lines"]:
-            used |= {c.lower() for c in ln["opts"]}
+            used |= {c.lower() for c in ln["opts"] + ln.get("alts", [])}
     items = {c: item_view(cat["by"][c], set()) for c in used if c in cat["by"]}
     return {"vehicles": vehicles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["mtime"] or 0)}
 
