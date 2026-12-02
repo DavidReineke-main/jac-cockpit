@@ -1234,7 +1234,7 @@ function renderSetup(sub){if(MODE==='server'&&isMember()&&!AM.access&&!AM.aLoadi
   const am=sub==='arsenal'&&amCanFix(),tabs=amCanFix()?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['arsenal','Arsenal matching']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?'arsenal':'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
   return am?renderArsenalMatching(tabs):renderSetupGeneral(tabs)}
 const AM={access:null,aLoading:false,list:null,loading:false,err:null,pick:{},q:{},found:{},grantQ:''};
-async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal/access',{credentials:'same-origin'});AM.access=r.ok?await r.json():{uids:[],can_fix:false,can_grant:false}}catch(e){AM.access={uids:[],can_fix:false,can_grant:false}}AM.aLoading=false;if(state.view==='setup')route(true)}
+async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal/access',{credentials:'same-origin'});AM.access=r.ok?await r.json():{uids:[],can_fix:false,can_grant:false}}catch(e){AM.access={uids:[],can_fix:false,can_grant:false}}AM.aLoading=false;if(['setup','stores'].includes(state.view))route(true)}
 async function amLoad(){if(AM.loading)return;AM.loading=true;AM.err=null;busy(1);
   try{const r=await fetch('/api/arsenal/review',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);AM.list=await r.json()}
   catch(e){AM.err=String(e.message||e)}AM.loading=false;busy(-1);if(state.view==='setup')route(true)}
@@ -1434,7 +1434,7 @@ function storesState(){const s=storesStore(),vs=STORES.data.vehicles,gid=STORES.
   let k=s.veh[gid];if(!k||!vs.some((v,n)=>storesKey(v,n)===k))k=vs.length?storesKey(vs[0],0):'';s.cur=s.veh[gid]=k;if(s.empty==null)s.empty=true;return s}
 const storesVeh=s=>{const vs=STORES.data.vehicles,n=vs.findIndex((v,n)=>storesKey(v,n)===s.cur);return n<0?null:vs[n]};
 function storesPick(s,i,ln){return storesPickIn(s,s.cur,STORES.data.items,i,ln)}
-function storesPickIn(s,key,items,i,ln){const p=s.picks?.[key]?.[i];if(p&&(ln.opts.includes(p)||items[p]||STORES.extra[p]))return p;return ln.how==='skip'?null:ln.opts[0]||null}
+function storesPickIn(s,key,items,i,ln){const p=s.picks?.[key]?.[i];if(p&&(ln.opts.includes(p)||amCanFix()&&(items[p]||STORES.extra[p])))return p;return ln.how==='skip'?null:ln.opts[0]||null}
 /* RLC (Ratworks Royal Logistics Corps): its preset import reads 'RLC-presets!^name!class!amount!…' and replaces all presets of the player.
    So the export always carries every vehicle of every stores tab, with your picks and unticked lines */
 const rlcName=(tab,v)=>[tab.name.replace(/\s*stores\s*/i,' ').trim(),/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' - ').replace(/[!^]/g,'').replace(/\s+/g,' ').trim();
@@ -1460,19 +1460,20 @@ function storesBuild(v,s){const off=new Set(s.off[s.cur]||[]),it=c=>storesItem(c
   return{text:lines.join('\n'),mass,count:sum.size,left}}
 function renderStores(){
   if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
+  if(isMember()&&!AM.access&&!AM.aLoading)amAccess();
   if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus or presets for RLC')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
   const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
   const s=storesState(),v=storesVeh(s),k=s.cur,off=new Set(s.off[k]||[]),out=storesBuild(v,s),it=storesItem;
   const units=[...new Set(D2.vehicles.map(x=>x.unit))];
-  const row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1;
-    const sel=`<select data-stpick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}<option value="?">Other from the arsenal…</option></select>`;
+  const fx=amCanFix(),row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1;
+    const sel=`<select data-stpick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
     const q=STORES.q[k+'|'+i];
     return `<div class="row cefo-row ${off.has(i)||skip?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
       ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} aria-label="Load ${esc(ln.text)}">`}
       <span class="mono">${ln.qty}x</span>
       <span><span class="t">${esc(ln.text)}</span>${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
-      <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':!c?`<span class="st late">Not found in the arsenal</span> <button class="link" data-stfind="${i}">Search</button>`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
+      <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':!c?`<span class="st late">Not found in the arsenal</span>${fx?` <button class="link" data-stfind="${i}">Search</button>`:''}`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many&&fx?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
       ${q!=null?`<input type="search" data-stq="${i}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(STORES.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-stset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
   // lines under a heading in the sheet ('81mm (Smoke)') stay together
   const groups=[];v.lines.forEach((ln,i)=>{const g=ln.group||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,idx:[]});x.idx.push(i)});
