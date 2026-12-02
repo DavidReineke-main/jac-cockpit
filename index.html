@@ -525,6 +525,7 @@ const covers=u=>{const s=realScopes();return s.has('all')||(u.startsWith('18')?s
 const SQ_OF={'18':'No. 18','662':'No. 662','ALIC':'ALIC'};
 function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes(type))return false;const s=scopes();if(s.has('all'))return true;
   if(type==='staffing'){const u=key.split('|').pop();if(u==='662'||u==='ALIC')return s.has('sq:'+SQ_OF[u]);return s.has('fl:'+u)||s.has('sq:No. 18')}
+  if(type==='setting'&&key.startsWith('staff|'))return s.has('sq:'+SQ_OF[key.split('|')[1]]);
   if(type==='setting')return /^(cas|duty)\|/.test(key)?(s.has('fl:'+key.split('|')[1])&&myPostIn(key.split('|')[1])!=='Flight 2IC'||s.has('sq:No. 18')):s.has('sq:No. 18');
   if(type==='check')return[...s].some(x=>x!=='self');
   if(type==='roles')return s.has('sq:'+SQ_OF[key]);return false}
@@ -618,9 +619,11 @@ function reinsertStatus(u,date){if(!D.reinsert)return null;if(weekOf(date)?.b.ki
 /* No. 18 staffs Chinook crews, 662 Apache crews, ALIC its FAC and JTAC teams. Callsign and net can be changed per crew */
 const STAFF={
   '18':{roles:['Pilot','Co-Pilot','Loadmaster'],extra:['Shadow','WSOp','Shadow Pilot','Shadow Loadmaster','Door Gunner','Medic'],call:n=>`Vortex 1-${n}`,ch:n=>`LR Channel ${30+n}`,crew:'Crew',crews:2},
-  '662':{roles:['Pilot','CPG'],extra:['Shadow','Shadow Pilot','Shadow CPG'],call:n=>`Ugly 5-${n}`,ch:n=>`LR Channel ${40+n}`,crew:'Crew',crews:2},
+  '662':{roles:['Pilot','CPG'],extra:['Shadow','Shadow Pilot','Shadow CPG'],call:n=>n===1?'Hangman':`Hangman-${n}`,ch:n=>`LR Channel ${40+n}`,crew:'Crew',crews:1},
   'ALIC':{roles:['JTAC','FAC'],extra:['Signaller','Driver','Medic','Shadow'],call:n=>`Hammer 1-${n}`,ch:n=>`LR Channel ${50+n}`,crew:'Team',crews:1}};
-const staffCfg=u=>STAFF[u&&u.startsWith('18')?'18':u]||STAFF['18'];
+// 662 and ALIC set their own callsign and how many crews or teams a night starts with (Setup)
+const staffCfg=u=>{const k=u&&u.startsWith('18')?'18':u,base=STAFF[k]||STAFF['18'],o=k==='18'?null:entry('setting','staff|'+k);if(!o)return base;
+  const c=String(o.call||'').trim();return{...base,crews:Math.min(4,Math.max(1,+o.crews||base.crews)),call:c?(n=>n===1?c:`${c}-${n}`):base.call}};
 const BASE_ROLES=STAFF['18'].roles;
 const newCrew=(n,u='18A')=>{const c=staffCfg(u);return{call:c.call(n),ch:c.ch(n),slots:c.roles.map(role=>({role,who:''}))}};
 const CREW_DEFAULT=(u='18A')=>Array.from({length:staffCfg(u).crews},(_,i)=>newCrew(i+1,u));
@@ -1164,6 +1167,10 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
       <div class="fields g2" style="margin-top:8px">${SUBS.map(([k,l])=>`<label>${l}<select data-duty="${f}|${k}" ${canEdit('setting','duty|'+f)?'':'disabled'}>${DUTY_POSTS.map(o=>`<option ${dutyOf(f)[k]===o?'selected':''}>${o}</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}
       ${[['courses','Course postings forum','New course threads open here with the post filled in'],['reports','Patrol reports forum','The patrol report opens a new thread here']].map(([k,t,m])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="forum-${k}"><span class="t">${t}</span><span class="meta">${m}. The number in the forum link, e.g. forum-30.html is 30</span></label><input type="text" inputmode="numeric" id="forum-${k}" data-forum="${k}" value="${esc(forumFid(k))}" placeholder="Forum number" ${canEdit('setting','forum|'+k)?'':'disabled'}></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="cefo-def"><span class="t">Default CEFO link</span><span class="meta">Prefills the mission summary</span></label><input type="url" id="cefo-def" value="${esc(entry('setting','cefo')||'')}" placeholder="Link to the current CEFO" ${canEdit('setting','cefo')?'':'disabled'}></div></div></section>
+  <section><div class="head"><h2>Staffing, 662 and ALIC</h2><span class="meta">Set by the squadron lead. Applies to nights not staffed yet</span></div>
+    <div class="card list">${['662','ALIC'].filter(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k])).map(k=>{const c=staffCfg(k),ed=canEdit('setting','staff|'+k)?'':'disabled';
+      return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><span><span class="t">${esc(unitTitle(k))}</span><span class="meta">Further ${c.crew.toLowerCase()}s get -2, -3 after the callsign</span></span>
+        <div class="fields g2" style="padding:0;border:0"><label>Callsign<input type="text" data-staffcfg="${k}|call" value="${esc(c.call(1))}" ${ed}></label><label>${c.crew}s per night<input type="number" min="1" max="4" data-staffcfg="${k}|crews" value="${c.crews}" ${ed}></label></div></div>`}).join('')}</div></section>
   <section><div class="head"><h2>Data sources</h2><span class="meta">Read live in the background, refreshed every 10 minutes</span></div>
     <div class="card list">${Object.entries(SHEETS).map(([k,s])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(s.name)}</span><span class="meta">${D.errors[k]?'Could not be read':D[k]?`Read ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Loading'}</span></span><span class="right"><a class="link" href="${sheetUrl(s)}" target="_blank" rel="noopener">Open</a></span></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr)"><span><span class="t">Forum: attendance tracker, LOAs, patrol reports</span><span class="meta">Needs the forum reading account</span></span></div>
@@ -1404,6 +1411,7 @@ document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   else if(d.check){const i=d.check.indexOf('|'),key=d.check.slice(0,i),text=d.check.slice(i+1),c=JSON.parse(JSON.stringify(entry('check',state.night)||{}));c[key]=checkMap(c,key);c[key][text]=el.checked;if(await saveEntry('check',state.night,c))route(true);else el.checked=!el.checked}
   else if(d.duty){const[f,k]=d.duty.split('|');if(await saveEntry('setting','duty|'+f,{...(entry('setting','duty|'+f)||{}),[k]:el.value}))toast('Saved');route(true)}
   else if(d.forum){if(await saveEntry('setting','forum|'+d.forum,el.value.trim().replace(/\D/g,'')))toast('Saved')}
+  else if(d.staffcfg){const[k,f]=d.staffcfg.split('|'),cur={...(entry('setting','staff|'+k)||{call:staffCfg(k).call(1),crews:staffCfg(k).crews})};cur[f]=f==='crews'?Math.min(4,Math.max(1,+el.value||1)):el.value.trim();if(await saveEntry('setting','staff|'+k,cur))toast('Saved');route(true)}
   else if(el.id==='cefo-def'){if(await saveEntry('setting','cefo',el.value.trim()))toast('Saved')}
   else if(d.perm){const[r,p]=d.perm.split('-').map(Number),m=JSON.parse(JSON.stringify(roles(state.roleUnit)));m[r][p]=el.checked?1:0;if(!await saveEntry('roles',state.roleUnit,m))el.checked=!el.checked}
   else if(el.id==='course-pick'&&el.value){state.course=el.value;state.open=null;el.value='';renderSheet()}

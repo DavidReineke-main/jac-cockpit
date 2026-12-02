@@ -14,7 +14,7 @@ The Google Sheets stay the source of truth. The server reads them, members never
 | ORBAT (public) | Squadrons and flights, course progress towards the next rank, open posts, who can be promoted |
 | Admin | Deployment cycle, op-night board, tasks for your post, fill-ins, unit roster changes |
 | Night prep | The Flight IC's jobs as sub-tabs: **Staffing** for the No. 18 flight, 662 and ALIC (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
-| Setup | Deployment cycle, flight settings, data sources, access by rank |
+| Setup | Deployment cycle, flight settings, 662 and ALIC callsign and crews per night, data sources, access by rank |
 
 ## What it takes off the ICs
 
