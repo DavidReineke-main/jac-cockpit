@@ -621,7 +621,7 @@ function reinsertStatus(u,date){if(!D.reinsert)return null;if(weekOf(date)?.b.ki
 const STAFF={
   '18':{roles:['Pilot','Co-Pilot','Loadmaster'],extra:['Shadow','WSOp','Shadow Pilot','Shadow Loadmaster','Door Gunner','Medic'],call:n=>`Vortex 1-${n}`,ch:n=>`LR Channel ${30+n}`,crew:'Crew',crews:2},
   '662':{roles:['Pilot','CPG'],extra:['Shadow','Shadow Pilot','Shadow CPG'],call:n=>n===1?'Hangman':`Hangman-${n}`,ch:n=>'',crew:'Crew',crews:1},
-  'ALIC':{roles:['JTAC','FAC'],extra:['Signaller','Driver','Medic','Shadow'],call:n=>`Hammer 1-${n}`,ch:n=>'',crew:'Team',crews:1}};
+  'ALIC':{roles:['JTAC','FAC'],extra:['Signaller','Driver','Medic','Shadow'],call:n=>'',ch:n=>'',crew:'Team',crews:1}};
 // 662 and ALIC set their own callsign and how many crews or teams a night starts with (Setup)
 const staffCfg=u=>{const k=u&&u.startsWith('18')?'18':u,base=STAFF[k]||STAFF['18'],o=k==='18'?null:entry('setting','staff|'+k);if(!o)return base;
   const c=String(o.call||'').trim(),net=String(o.ch||'').trim();return{...base,crews:Math.min(4,Math.max(1,+o.crews||base.crews)),call:c?(n=>n===1?c:`${c}-${n}`):base.call,ch:net?(()=>net):base.ch}};
@@ -932,7 +932,7 @@ const orderLine=o=>`${o.ref} - ${o.coy||'?'}: ${o.pcs&&o.pcs!=='1'?o.pcs+'x ':''
 function missionSummary(d,u,st){const is18=u.startsWith('18'),fl=FLIGHT_NAME[u],cfg=staffCfg(u),orders=nightOrders(d,u),L=[];
   const crews=st.crews.filter(c=>c.slots.some(s=>s.who)),letter=i=>String.fromCharCode(65+i);
   L.push(is18?`@No. 18 ${fl} Flight`:u==='662'?'@No. 662 Squadron':'@ALIC','','Mission Summary',`Date: ${longDate(d)}`,`Sortie: ${is18?`${fl} Flight – No. 18`:unitTitle(u)}`,`Week: ${weekLabel(d)}`,'','Communications Plan');
-  crews.forEach((c,i)=>L.push(`${letter(i)} ${cfg.crew} Callsign: ${c.call}${c.ch?` Radio Net: ${c.ch}`:''}`));
+  crews.forEach((c,i)=>L.push(`${letter(i)} ${cfg.crew} ${c.call?`Callsign: ${c.call}`:'Callsign: TBC'}${c.ch?` Radio Net: ${c.ch}`:''}`));
   L.push('',`${cfg.crew} Details`);crews.forEach((c,i)=>{L.push(`${letter(i)} ${cfg.crew}`);c.slots.forEach(({role,who})=>{if(!who&&!cfg.roles.includes(role))return;
     const p=findPerson(who);L.push(`${role}: ${who?(p?pname(p):who):'GAPPED'}${fillNote(who,u)}`)});L.push('')});
   if(orders.length){L.push('Logistics');orders.forEach(o=>L.push(orderLine(o)));L.push('')}
@@ -998,7 +998,7 @@ function prepStaffing(d,fu){
   <section class="staff">
     <div><div class="head"><h2>Staffing, ${esc(title)}</h2><span class="meta" id="save-state">${edit?(state.saveMsg||(saved?`Saved ${new Date(saved.savedAt||Date.now()).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Saves as you type')):'Read only for your post'}</span></div>
       ${prev?`<div class="banner" style="margin-bottom:12px">No staffing yet. <button class="link" data-copyprev="${prev.key}">Start from ${esc(dayLabel(prev.key.split('|')[0]))}</button></div>`:''}
-      <div class="card">${st.crews.map((c,ci)=>`<div class="crew"><div class="ch2"><h3>${L(ci)} ${cfg.crew}</h3>${edit?`<span style="display:flex;gap:8px"><input type="text" data-call="${ci}" value="${esc(c.call)}" aria-label="Callsign" style="width:120px"><input type="text" data-ch="${ci}" value="${esc(c.ch)}" aria-label="Radio net" placeholder="Radio net" style="width:130px"></span>`:`<span class="mono" style="color:var(--fg3)">${esc(c.call)}${c.ch?` · ${esc(c.ch)}`:''}</span>`}</div>
+      <div class="card">${st.crews.map((c,ci)=>`<div class="crew"><div class="ch2"><h3>${L(ci)} ${cfg.crew}</h3>${edit?`<span style="display:flex;gap:8px"><input type="text" data-call="${ci}" value="${esc(c.call)}" placeholder="Callsign" aria-label="Callsign" style="width:120px"><input type="text" data-ch="${ci}" value="${esc(c.ch)}" aria-label="Radio net" placeholder="Radio net" style="width:130px"></span>`:`<span class="mono" style="color:var(--fg3)">${esc(c.call)}${c.ch?` · ${esc(c.ch)}`:''}</span>`}</div>
         ${c.slots.map((s,si)=>slotRow(ci,si,s)).join('')}
         ${edit?`<div><button class="link" data-addslot="${ci}">Add position</button> <span class="note-line">${esc(cfg.extra.slice(0,2).join(', '))} or your own</span></div>`:''}</div>`).join('')}
         ${edit?`<div class="crew" style="display:flex;gap:16px;flex-wrap:wrap">${st.crews.length<4?`<button class="link" data-addcrew>Add ${L(st.crews.length)} ${cfg.crew}</button>`:''}${st.crews.length>1?`<button class="link" data-delcrew>Remove ${L(st.crews.length-1)} ${cfg.crew}</button>`:''}</div>`:''}
@@ -1175,7 +1175,7 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
   <section><div class="head"><h2>Staffing, 662 and ALIC</h2><span class="meta">Set by the squadron lead. Applies to nights not staffed yet</span></div>
     <div class="card list">${['662','ALIC'].filter(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k])).map(k=>{const c=staffCfg(k),ed=canEdit('setting','staff|'+k)?'':'disabled';
       return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><span><span class="t">${esc(unitTitle(k))}</span><span class="meta">Further ${c.crew.toLowerCase()}s get -2, -3 after the callsign</span></span>
-        <div class="fields g2" style="padding:0;border:0"><label>Callsign<input type="text" data-staffcfg="${k}|call" value="${esc(c.call(1))}" ${ed}></label><label>${c.crew}s per night<input type="number" min="1" max="4" data-staffcfg="${k}|crews" value="${c.crews}" ${ed}></label><label class="full">LR channel<input type="text" data-staffcfg="${k}|ch" value="${esc(c.ch(1))}" placeholder="None yet, leave empty" ${ed}></label></div></div>`}).join('')}</div></section>
+        <div class="fields g2" style="padding:0;border:0"><label>Callsign<input type="text" data-staffcfg="${k}|call" value="${esc(c.call(1))}" placeholder="Not set yet" ${ed}></label><label>${c.crew}s per night<input type="number" min="1" max="4" data-staffcfg="${k}|crews" value="${c.crews}" ${ed}></label><label class="full">LR channel<input type="text" data-staffcfg="${k}|ch" value="${esc(c.ch(1))}" placeholder="None yet, leave empty" ${ed}></label></div></div>`}).join('')}</div></section>
   <section><div class="head"><h2>Data sources</h2><span class="meta">Read live in the background, refreshed every 10 minutes</span></div>
     <div class="card list">${Object.entries(SHEETS).map(([k,s])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(s.name)}</span><span class="meta">${D.errors[k]?'Could not be read':D[k]?`Read ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Loading'}</span></span><span class="right"><a class="link" href="${sheetUrl(s)}" target="_blank" rel="noopener">Open</a></span></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr)"><span><span class="t">Forum: attendance tracker, LOAs, patrol reports</span><span class="meta">Needs the forum reading account</span></span></div>
