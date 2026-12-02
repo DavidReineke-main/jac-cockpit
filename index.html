@@ -759,7 +759,7 @@ function renderOrbat(){
   const behind=P.filter(p=>{if(/Reserve/.test(p.sq))return false;const g=progress(p);return g.k&&((g.acting&&g.acting.length)||g.curMiss?.length)});
   const active=P.filter(p=>!/Reserve|ELOA/.test(p.sq)&&p.sq!=='JAC HQ').length;
   return `
-  ${pageHead('ORBAT',`Joint Aviation Command, ${active} active members. ${esc(weekLabel(NOW()))}`,`<div class="controls"><div class="seg" role="group" aria-label="Filter">${[['all','Everyone'],['gaps','Behind on courses'],['ready','Ready for promotion']].map(([k,l])=>`<button aria-pressed="${state.filter===k}" data-filter="${k}">${l}</button>`).join('')}</div><div class="seg" role="group" aria-label="View">${[['chart','Chart'],['list','List']].map(([k,l])=>`<button aria-pressed="${state.oview===k}" data-oview="${k}">${l}</button>`).join('')}</div></div>`)}
+  ${pageHead('ORBAT',`Joint Aviation Command, ${active} active members. ${esc(weekLabel(NOW()))}`,`<div class="controls"><div class="seg" role="group" aria-label="View">${[['chart','Chart'],['list','List']].map(([k,l])=>`<button aria-pressed="${state.oview===k}" data-oview="${k}">${l}</button>`).join('')}</div></div>`)}
   <div class="legend meta" style="margin:-8px 0 0"><span><i class="dot" style="background:var(--pos)"></i>Ready for promotion</span><span><i class="dot" style="background:var(--caution)"></i>Behind on courses for their rank</span><span><i class="dot" style="background:var(--accent)"></i>Post open in their line</span><span><i class="bar"></i>Courses done towards the next rank</span></div>
   <section class="orbat ${state.oview==='chart'?'chart':''}">
     <div class="units-col">
