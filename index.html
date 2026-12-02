@@ -271,7 +271,7 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 .orbat-cols span:last-child{text-align:right}
 @media (max-width:600px){.orbat-cols{grid-template-columns:minmax(0,1fr) 56px minmax(0,1.2fr) 112px}.orbat-cols span:nth-child(4){display:none}}
 .person.cmd .ps{color:var(--fg);font-weight:500}
-.person{display:grid;grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.5fr) 96px 136px;gap:12px;align-items:center;width:100%;padding:8px 16px;min-height:44px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);text-align:left;font:inherit;cursor:pointer;transition:background-color .15s var(--ease)}
+.person{display:grid;grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.5fr) 136px;gap:12px;align-items:center;width:100%;padding:8px 16px;min-height:44px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);text-align:left;font:inherit;cursor:pointer;transition:background-color .15s var(--ease)}
 .flight-label + .person{border-top:0}
 .person:hover{background:var(--raised)}
 .person .rk{font-family:var(--f-mono);font-size:12px;color:var(--fg2)}
@@ -784,14 +784,13 @@ const RANK_ORDER={'No. 18':['Wg Cdr','Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off 
 const isCmd=p=>/\b(IC|2IC|3IC|OC|In Command|Commander)\b/i.test(p.pos||'');
 const orbatSort=(list,sq)=>{const o=RANK_ORDER[baseSq({sq})]||RANK_ORDER[sq]||[],ix=p=>{const i=o.indexOf(p.rank);return i<0?99:i};
   return list.map((p,n)=>({p,n})).sort((a,b)=>(isCmd(b.p)-isCmd(a.p))||(ix(a.p)-ix(b.p))||(a.n-b.n)).map(x=>x.p)};
-const orbatCols='<div class="orbat-cols"><span>Position</span><span>Rank</span><span>Name</span><span></span><span>Courses</span></div>';
+const orbatCols='<div class="orbat-cols"><span>Position</span><span>Rank</span><span>Name</span><span>Courses</span></div>';
 function personRow(p){const g=progress(p);let txt='',cls='';
   if(!g.k)txt='';else if(g.unknown){txt='Rank not in SOP';cls='warn'}else if(g.acting&&g.acting.length){txt=`${g.acting.length} to SAcr`;cls='warn'}
   else if(g.curMiss.length){txt=`${g.curMiss.length} behind`;cls='warn'}else if(!g.next)txt='';
   else if(g.step==='direct'&&!/Reserve/.test(p.sq)){txt=g.ready?`Ready for ${g.next}`:`${g.nextMiss.length} to ${g.next}`;cls=g.ready?'ready':''}
   else if(g.step==='position'&&g.opening){txt=g.ready?`Can apply, ${g.post} open`:`${g.post} open`;cls='post'}
-  const meter=g.k&&!g.unknown&&g.next&&g.step==='direct'?`<div class="meter" title="${g.pct}% of ${g.next} courses"><i style="width:${g.pct}%"></i></div>`:'<div class="meter none"></div>';
-  return `<button class="person ${isCmd(p)?'cmd':''}" data-person="${p.id}"><span class="ps">${esc(p.pos||'')}</span><span class="rk">${esc(p.rank||'–')}</span><span class="nm">${esc(p.name)}</span>${meter}<span class="gap ${cls}" title="${esc(txt)}">${esc(txt)}</span></button>`}
+  return `<button class="person ${isCmd(p)?'cmd':''}" data-person="${p.id}"><span class="ps">${esc(p.pos||'')}</span><span class="rk">${esc(p.rank||'–')}</span><span class="nm">${esc(p.name)}</span><span class="gap ${cls}" title="${esc(txt)}">${esc(txt)}</span></button>`}
 function passes(p){const g=progress(p);if(state.filter==='gaps')return g.k&&!/Reserve/.test(p.sq)&&(g.unknown||(g.acting&&g.acting.length)||g.curMiss?.length);if(state.filter==='ready')return g.promotable;return true}
 function flightBlock(list){const m=new Map();list.forEach(p=>{const k=p.fl||'Unassigned';if(!m.has(k))m.set(k,[]);m.get(k).push(p)});
   return orbatCols+[...m].map(([fl,ps])=>{const night=(fl.match(/\((\w+)\)/)||[])[1];return `<div class="flight-label"><span>${esc(flName(fl))}</span><span>${night?esc(night)+' · ':''}${ps.length} ${ps.length===1?'member':'members'}</span></div>${orbatSort(ps,ps[0].sq).map(personRow).join('')}`}).join('')}
@@ -823,7 +822,7 @@ function renderOrbat(){
   const active=P.filter(p=>!/Reserve|ELOA/.test(p.sq)&&p.sq!=='JAC HQ').length;
   return `
   ${pageHead('ORBAT',`Joint Aviation Command, ${active} active members. ${esc(weekLabel(NOW()))}`,`<div class="controls"><div class="seg" role="group" aria-label="View">${[['chart','Chart'],['list','List']].map(([k,l])=>`<button aria-pressed="${state.oview===k}" data-oview="${k}">${l}</button>`).join('')}</div></div>`)}
-  <div class="legend meta" style="margin:-8px 0 0"><span><i class="dot" style="background:var(--pos)"></i>Ready for promotion</span><span><i class="dot" style="background:var(--caution)"></i>Behind on courses for their rank</span><span><i class="dot" style="background:var(--accent)"></i>Post open in their line</span><span><i class="bar"></i>Courses done towards the next rank</span></div>
+  <div class="legend meta" style="margin:-8px 0 0"><span><i class="dot" style="background:var(--pos)"></i>Ready for promotion</span><span><i class="dot" style="background:var(--caution)"></i>Behind on courses for their rank</span><span><i class="dot" style="background:var(--accent)"></i>Post open in their line</span></div>
   <section class="orbat ${state.oview==='chart'?'chart':''}">
     <div class="units-col">
       ${state.oview==='chart'?`<div class="card">${orbatTree(vis)}</div>`:''}
@@ -910,6 +909,7 @@ function cycleStrip(){const bl=cycleBlocks(),w=weekOf(NOW()),i=w?bl.findIndex(b=
 function nightCard(d){const over=deadline48(d)<NOW(),fl=FLIGHT_OF_DAY[WD(d)];
   const line=u=>{const s=uaStatus(u,d),r=u.startsWith('18')?reinsertStatus(u,d):null,miss=[];
     if(s==='missing'||s==='partial')miss.push('unit sheet');if(r?.need&&r.missing.length)miss.push('reinserts');
+    const fo=D.fillin?fillIns().filter(f=>f.date===d&&f.u===u&&fillStatus(f)==='missing').length:0;if(fo)miss.push(fo===1?'1 fill-in':fo+' fill-ins');
     const cls=!D.ua?'':miss.length?(over?'late':'open'):'ok';return `<div class="u ${cls}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]}</span><span>${!D.ua?'…':miss.length?esc(miss.join(', ')):'Done'}</span></div>`};
   return `<div class="card night"><div class="d"><b>${dayLabel(d)}</b>${isLead()?`<span class="meta">${esc(weekLabel(d))}</span>`:''}</div><div class="units">${[fl,'662','ALIC'].filter(inScope).map(line).join('')}</div></div>`}
 function renderAdmin(){
@@ -920,7 +920,7 @@ function renderAdmin(){
   return `
   ${pageHead(NOW().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),`${isLead()?esc(weekLabel(NOW()))+'. ':''}${open.length} open${isLead()?' across No. 18, 662 and ALIC':' for you'}`)}
   ${showSec('cycle')?`<section>${cycleStrip()}</section>`:''}
-  ${showSec('nights')?`<section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance and reinsert reports, 48h after each night</span></div>
+  ${showSec('nights')?`<section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance, reinsert reports and fill-ins, 48h after each night</span></div>
     ${failBlock('ua')}<div class="strip">${past.map(nightCard).join('')||'<p class="note-line">No op nights in the last three weeks</p>'}
     ${next.map((d,i)=>`<a class="card night ${i===0?'next':''}" href="#prep" data-gonight="${d}"><div class="d"><b>${dayLabel(d)}</b><span class="meta">${i===0?'Next':'Upcoming'}</span></div>
       <div class="units">${[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].map(u=>{const st=staffState(d,u);return `<div class="u ${st==='posted'?'ok':st==='draft'?'open':''}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]} staffing</span><span>${st==='posted'?'Posted':st==='draft'?'Draft':'Not set'}</span></div>`}).join('')}</div></a>`).join('')}</div>
@@ -946,11 +946,18 @@ const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
 const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
 function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
   return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:fillFrom(f.name),at:'JAC'})}">Log for me</button>`:''}`}
-function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName()));if(!f.length&&!fullAccess())return'';
+// the nights whose fill-ins you look after: a Flight IC their last op night, leads the last three
+function fillNights(){const past=opNights(iso(new Date(NOW().getTime()-28*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope));return past.slice(isLead()?-3:-1)}
+function fillRow(x){return `<div class="row fill-${fillStatus(x)||'wait'}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`}
+function renderFillIns(){const all=fillIns().filter(x=>x.date<=TODAY()&&x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName())).reverse();
+  if(!all.length&&!fullAccess())return'';const nights=fillNights();
+  const cur=all.filter(x=>fillStatus(x)!=='in'&&(nights.includes(x.date)||x.who===myName())),arch=all.filter(x=>!cur.includes(x));
+  const which=nights.length?nights.map(d=>dayLabel(d)).join(', '):'the last op night';
   return `<section><div class="head"><h2>Fill-ins</h2><span>${canSubmit()?'<button class="btn" data-send="fill">Open the form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a></span></div>
-    <p class="note-line lead">From the staffing of each night. Whoever filled in for another flight logs it in the form</p>
-    <div class="legend meta" style="margin:-4px 0 12px"><span><i style="background:var(--pos)"></i>In the responses sheet</span><span><i style="background:var(--neg)"></i>Not logged yet</span></div>
-    <div class="card list">${f.length?'':'<p class="empty" style="margin:0">No fill-ins in the last 4 weeks</p>'}${f.map(x=>`<div class="row fill-${fillStatus(x)||'wait'}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`).join('')}</div></section>`}
+    <p class="note-line lead">Fill-ins still to log from ${esc(which)}. Logged ones move to the archive</p>
+    <div class="card list">${!D.fillin?'<div class="skel" style="width:60%"></div>':cur.length?cur.map(fillRow).join(''):`<p class="empty" style="margin:0">All fill-ins of ${esc(which)} are logged</p>`}
+      ${state.fillArch?arch.map(fillRow).join(''):''}
+      ${arch.length?`<div class="more"><button class="link" data-fillarch>${state.fillArch?'Hide archive':`Archive (${arch.length})`}</button></div>`:''}</div></section>`}
 function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=rosterDiff(),U=u=>UNIT_LABEL[u]||u;
   const line=x=>({rank:[x.name,U(x.unit),`${x.from||'no rank'} → ${x.to}`],add:[x.name,`Add to ${U(x.to)}`,x.rank],move:[x.name,`Move ${U(x.from)} → ${U(x.to)}`,x.rank],remove:[x.name,`Remove from ${U(x.unit)}`,`${x.rank}, not in the JAC ORBAT`]}[x.kind]);
   return `<section id="roster"><div class="head"><h2>Unit roster</h2><a class="link" href="${sheetUrl(SHEETS.roster)}" target="_blank" rel="noopener">Open ORBAT 2.0</a></div>
@@ -1646,6 +1653,7 @@ document.addEventListener('click',async e=>{
       if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}sentLocally('casualty',fd);toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}catch(e){toast('Not sent: '+e.message);b.disabled=false}return}
   if(d.gotoprep){const[nd,sub]=d.gotoprep.split('|');state.night=nd;state.rc=null;state.rcStep=0;location.hash='#prep-'+sub;return}
   if('arch'in d){state.showArch=!state.showArch;route(true);return}
+  if('fillarch'in d){state.fillArch=!state.fillArch;route(true);return}
   if('rcnew'in d){const o=d.rcnew?(D.logi||[]).find(x=>x.ref===d.rcnew):null;state.rc=receiptFrom(o||null);state.rcStep=1;route(true);return}
   if('rcback'in d){state.rcStep=0;route(true);return}
   if('rcedit'in d){state.rcStep=1;route(true);return}
