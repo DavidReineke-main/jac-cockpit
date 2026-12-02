@@ -1347,7 +1347,7 @@ function renderCefo(){
         <details><summary class="meta">Show the import text</summary><textarea id="cefo-text" rows="6" readonly>${esc(out.text)}</textarea></details>
         <button class="link" data-cefreset>Reset my picks for this role</button></div></section></aside></div>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-cefrole],[data-cefocopy],[data-cefoload],[data-cefoset],[data-cefreset]');if(!b||!CEFO.data)return;const s=cefoState(),d=b.dataset;
-  if(d.cefrole){s.role=d.cefrole;cefoSave(s);route(true);return}
+  if(d.cefrole){s.role=s.roles[CEFO.data.tab.gid]=d.cefrole;cefoSave(s);route(true);return}
   if('cefoload'in d){CEFO.data=null;cefoLoad(true);route(true);return}
   if('cefreset'in d){delete s.picks[s.role];if(s.off)delete s.off[s.role];cefoSave(s);route(true);return}
   if(d.cefoset){const[i,c]=d.cefoset.split('|'),f=(CEFO.found[s.role+'|'+i]||[]).find(x=>x.c===c);if(f)CEFO.extra[c]=f;(s.picks[s.role]=s.picks[s.role]||{})[i]=c;
@@ -1380,7 +1380,18 @@ const storesItem=c=>STORES.data?.items[c]||STORES.extra[c]||null;
 function storesState(){const s=storesStore(),vs=STORES.data.vehicles,gid=STORES.data.tab.gid;s.veh=s.veh||{};s.picks=s.picks||{};s.off=s.off||{};
   let k=s.veh[gid];if(!k||!vs.some((v,n)=>storesKey(v,n)===k))k=vs.length?storesKey(vs[0],0):'';s.cur=s.veh[gid]=k;if(s.empty==null)s.empty=true;return s}
 const storesVeh=s=>{const vs=STORES.data.vehicles,n=vs.findIndex((v,n)=>storesKey(v,n)===s.cur);return n<0?null:vs[n]};
-function storesPick(s,i,ln){const p=s.picks[s.cur]?.[i];if(p&&(ln.opts.includes(p)||storesItem(p)))return p;return ln.how==='skip'?null:ln.opts[0]||null}
+function storesPick(s,i,ln){return storesPickIn(s,s.cur,STORES.data.items,i,ln)}
+function storesPickIn(s,key,items,i,ln){const p=s.picks?.[key]?.[i];if(p&&(ln.opts.includes(p)||items[p]||STORES.extra[p]))return p;return ln.how==='skip'?null:ln.opts[0]||null}
+/* RLC (Ratworks Royal Logistics Corps): its preset import reads 'RLC-presets!^name!class!amount!…' and replaces all presets of the player.
+   So the export always carries every vehicle of every stores tab, with your picks and unticked lines */
+const rlcName=(tab,v)=>[tab.name.replace(/\s*stores\s*/i,' ').trim(),/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' - ').replace(/[!^]/g,'').replace(/\s+/g,' ').trim();
+async function rlcExport(){const s=storesStore(),tabs=STORES.data.tabs||[STORES.data.tab],out=['RLC-presets'],names=new Set();let nv=0;
+  const all=await Promise.all(tabs.map(t=>t.gid===STORES.data.tab.gid?STORES.data:fetch('/api/stores?tab='+encodeURIComponent(t.gid)).then(r=>r.ok?r.json():null)));
+  all.forEach(d=>{if(!d)return;d.vehicles.forEach((v,n)=>{const key=d.tab.gid+'|'+n+'|'+v.unit+' / '+v.role,off=new Set(s.off?.[key]||[]),sum=new Map();
+    v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=storesPickIn(s,key,d.items,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
+    if(!sum.size)return;let nm=rlcName(d.tab,v),k=2;while(names.has(nm))nm=rlcName(d.tab,v)+' '+k++;names.add(nm);nv++;
+    out.push('^'+nm);sum.forEach((q,c)=>{if(!/[!^]/.test(c))out.push(c,String(q))})})});
+  return{text:out.join('!'),count:nv,tabs:all.filter(Boolean).length}}
 // SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
 const SQF_CMD=sl=>sl==='magazine'?'addMagazineCargoGlobal':['primary','handgun','launcher','binocular'].includes(sl)?'addWeaponCargoGlobal':sl==='backpack'?'addBackpackCargoGlobal':'addItemCargoGlobal';
 const sqfStr=t=>'"'+String(t).replace(/"/g,'""')+'"';
@@ -1396,7 +1407,7 @@ function storesBuild(v,s){const off=new Set(s.off[s.cur]||[]),it=c=>storesItem(c
   return{text:lines.join('\n'),mass,count:sum.size,left}}
 function renderStores(){
   if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
-  if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
+  if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus or presets for RLC')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
   const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
   const s=storesState(),v=storesVeh(s),k=s.cur,off=new Set(s.off[k]||[]),out=storesBuild(v,s),it=storesItem;
@@ -1424,8 +1435,14 @@ function renderStores(){
         <button class="btn primary" data-stcopy>Copy the script</button>
         <p class="note-line flush">Zeus: put Execute Code (ZEN) on the vehicle and paste. Debug console: look at the vehicle, paste and press Local Exec. Run it once, it adds to the cargo</p>
         <details><summary class="meta">Show the script</summary><textarea id="stores-text" class="stores-cmd" rows="10" readonly>${esc(out.text)}</textarea></details>
-        <button class="link" data-streset>Reset my picks for this vehicle</button></div></section></aside></div>`}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
+        <button class="link" data-streset>Reset my picks for this vehicle</button></div></section>
+      <section><div class="head"><h2>RLC presets</h2></div><div class="card" style="padding:16px;display:grid;gap:12px">
+        <span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as presets for the Royal Logistics Corps store, with your picks</span>
+        <button class="btn" data-strlc>Copy all for RLC</button>
+        <p class="note-line flush">In the RLC store: paste into the presets field and press Import. That replaces your saved RLC presets. Then pick the vehicle as inventory, the preset, and Append</p></div></section></aside></div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind],[data-strlc]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
+  if('strlc'in d){if(b.disabled)return;b.disabled=true;busy(1);try{const r=await rlcExport();try{await navigator.clipboard.writeText(r.text);toast(`Copied ${r.count} presets from ${r.tabs} tabs. RLC: paste, Import`)}catch(err){const ta=document.createElement('textarea');ta.value=r.text;ta.className='stores-cmd';ta.rows=4;ta.readOnly=true;b.after(ta);ta.focus();ta.select();toast('Selected, press Ctrl+C')}}
+    catch(err){toast('Could not read the stores tabs')}finally{b.disabled=false;busy(-1)}return}
   if(d.stveh){s.veh[STORES.data.tab.gid]=d.stveh;storesSave(s);route(true);return}
   if('stload'in d){STORES.data=null;storesLoad(true);route(true);return}
   if('streset'in d){delete s.picks[s.cur];delete s.off[s.cur];storesSave(s);route(true);return}
