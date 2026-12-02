@@ -821,8 +821,13 @@ def fix_access() -> list[str]:
     return [str(x) for x in v] if isinstance(v, list) else []
 
 
+def is_sqn_hq(roles: list[dict]) -> bool:
+    """Squadron HQ and above: JAC HQ (all) or a squadron lead (sq:...)."""
+    return any(r["scope"] == "all" or r["scope"].startswith("sq:") for r in roles)
+
+
 def can_fix(me: dict | None) -> bool:
-    return bool(me) and (is_hq(me.get("roles", [])) or str(me.get("forum_uid") or "") in fix_access())
+    return bool(me) and (is_sqn_hq(me.get("roles", [])) or str(me.get("forum_uid") or "") in fix_access())
 
 
 def fix_key(text: str) -> str:
