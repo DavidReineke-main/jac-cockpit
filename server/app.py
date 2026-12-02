@@ -146,7 +146,7 @@ def roles_for(rows: list[dict]) -> list[dict]:
             elif p["rank"] == "SSgt":
                 roles.append({"scope": "sq:No. 662", "title": "No. 662 Squadron 2IC"})
             elif p["rank"] == "Sgt":
-                roles.append({"scope": "sq:No. 662", "title": "No. 662 Flight IC"})
+                roles.append({"scope": "sq:No. 662", "title": "No. 662 Night IC"})
             else:
                 roles.append({"scope": "self", "title": "No. 662"})
         elif sq == "ALIC":
@@ -154,6 +154,9 @@ def roles_for(rows: list[dict]) -> list[dict]:
                 roles.append({"scope": "sq:ALIC", "title": "ALIC Squadron IC"})
             elif p["rank"] == "Cpl":
                 roles.append({"scope": "sq:ALIC", "title": "ALIC Squadron 2IC"})
+            elif p["pos"] == "JTAC" or p["rank"] == "LCpl":
+                # the JTAC of the night runs ALIC: staffing and checklist for ALIC
+                roles.append({"scope": "night:ALIC", "title": "ALIC JTAC"})
             else:
                 roles.append({"scope": "self", "title": "ALIC"})
     return roles
@@ -169,7 +172,7 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
     if etype in ("staffing", "assign"):
         unit = key.split("|")[-1]
         if unit in ("662", "ALIC"):
-            return "sq:" + SQ_OF_ROLEKEY[unit] in scopes
+            return "sq:" + SQ_OF_ROLEKEY[unit] in scopes or f"night:{unit}" in scopes
         return f"fl:{unit}" in scopes or "sq:No. 18" in scopes
     if etype == "setting":
         if key.startswith("staff|"):
@@ -408,7 +411,7 @@ def EMPTY_POLICY():
 
 
 def role_tier(scope: str) -> int:
-    return 4 if scope == "all" else 3 if scope.startswith("sq:") else 2 if scope.startswith("fl:") else 1
+    return 4 if scope == "all" else 3 if scope.startswith("sq:") else 2 if scope.startswith(("fl:", "night:")) else 1
 
 
 def covers(roles: list[dict], unit: str) -> bool:
@@ -417,7 +420,7 @@ def covers(roles: list[dict], unit: str) -> bool:
         return True
     if unit.startswith("18"):
         return "sq:No. 18" in sc or "fl:" + unit in sc
-    return "sq:" + unit in sc
+    return "sq:" + unit in sc or "night:" + unit in sc
 
 
 def can_set_policy(roles: list[dict], key: str) -> bool:
