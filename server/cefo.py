@@ -164,6 +164,8 @@ def resolve_rule(text: str) -> dict | None:
                 out["personal"] = True
             if r.get("note"):
                 out["note"] = r["note"]
+            if r.get("unsure"):
+                out["unsure"] = True
             missing = [c for c in r["pick"] + r.get("with", []) if c.lower() not in cat["by"]]
             if missing:
                 out["missing"] = missing

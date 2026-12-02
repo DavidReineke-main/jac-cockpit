@@ -343,7 +343,10 @@ async def add_entry(request: Request):
     etype, key, payload = body.get("type"), str(body.get("key", ""))[:100], body.get("payload")
     if etype not in ENTRY_TYPES or not key:
         raise HTTPException(400, "Unknown entry")
-    if not can_edit(me["roles"], etype, key):
+    if etype == "setting" and (key == "cefoaccess" or key.startswith("cefofix|")):
+        if not (can_fix(me) if key.startswith("cefofix|") else is_hq(me["roles"])):
+            raise HTTPException(403, "You do not have access to the arsenal matching")
+    elif not can_edit(me["roles"], etype, key):
         raise HTTPException(403, "Your post does not allow this change")
     if etype in me["policy"]["deny"]:
         raise HTTPException(403, "Your rules do not allow this change")
@@ -786,7 +789,7 @@ async def cefo_source(kind: str, tab: str) -> tuple[str, dict, list[dict]]:
     return key, {**pick, "default": pick is default}, mine
 
 
-async def cefo_answer(kind: str, tab: str, fresh: int):
+async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True):
     key, pick, tabs = await cefo_source(kind, tab)
     text = await sheet_csv(key, 20 if fresh else CACHE_SECONDS)
     stamp = (hashlib.sha1(text.encode()).hexdigest(), cefo_mod.CATALOG.stat().st_mtime if cefo_mod.CATALOG.exists() else 0,
@@ -797,7 +800,121 @@ async def cefo_answer(kind: str, tab: str, fresh: int):
         sid, gid = SHEETS[key]
         out["sheet"] = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={gid}"
         hit = _cefo_built[(kind, key)] = (stamp, out)
-    return JSONResponse({**hit[1], "tab": pick, "tabs": tabs}, headers={"Cache-Control": "no-store"})
+    out = apply_fixes(hit[1], all_fixes()) if fixed else hit[1]
+    return JSONResponse({**out, "tab": pick, "tabs": tabs}, headers={"Cache-Control": "no-store"})
+
+
+# ---------- arsenal matching: lines the matcher is unsure about, fixed for everyone ----------
+def is_hq(roles: list[dict]) -> bool:
+    return any(r["scope"] == "all" for r in roles)
+
+
+def latest_setting(key: str):
+    with db() as con:
+        row = con.execute("select payload from entries where type='setting' and key=? order by id desc limit 1", (key,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def fix_access() -> list[str]:
+    """Forum ids of the members JAC HQ gave access to the arsenal matching (JAC HQ always has it)."""
+    v = latest_setting("cefoaccess")
+    return [str(x) for x in v] if isinstance(v, list) else []
+
+
+def can_fix(me: dict | None) -> bool:
+    return bool(me) and (is_hq(me.get("roles", [])) or str(me.get("forum_uid") or "") in fix_access())
+
+
+def fix_key(text: str) -> str:
+    return "cefofix|" + hashlib.sha1(" ".join(text.lower().split()).encode()).hexdigest()[:16]
+
+
+def all_fixes() -> dict[str, dict]:
+    with db() as con:
+        rows = con.execute("select key, payload, ts, author_uid from entries where type='setting' and key like 'cefofix|%' order by id").fetchall()
+    out = {}
+    for k, pl, ts, au in rows:
+        v = json.loads(pl)
+        if isinstance(v, dict) and (v.get("opts") or v.get("skip")):
+            out[k] = {**v, "ts": ts, "by": au}
+        else:
+            out.pop(k, None)
+    return out
+
+
+def apply_fixes(out: dict, fixes: dict) -> dict:
+    """A fixed line takes the classes set in Setup; a fix to 'not an inventory item' leaves it out of scripts."""
+    if not fixes:
+        return out
+    cat = cefo_mod.catalog()["by"]
+    items = dict(out.get("items", {}))
+    wanted = {c.lower() for c in items} | {c.lower() for f in fixes.values() for c in f.get("opts", [])}
+    def fix_lines(lines):
+        res = []
+        for ln in lines:
+            f = fixes.get(fix_key(ln["text"]))
+            if f:
+                ln = {**ln, "how": "skip" if f.get("skip") else "fixed", "opts": [] if f.get("skip") else [c for c in f["opts"]], "fixed": True}
+                for c in ln["opts"]:
+                    e = cat.get(c.lower())
+                    if e and c not in items:
+                        items[c] = cefo_mod.item_view(e, wanted)
+            res.append(ln)
+        return res
+    key = "roles" if "roles" in out else "vehicles"
+    return {**out, key: [{**r, "lines": fix_lines(r["lines"])} for r in out.get(key, [])], "items": items}
+
+
+CHOICE = re.compile(r"^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*/\s*", re.I)
+
+
+def UNSURE(ln: dict) -> bool:
+    """A best-guess rule, a class missing from the arsenal, a match by similar words, or one name with several classes.
+    'Choose: A or B' lines are a choice for the player, not a doubt."""
+    if ln.get("unsure") or ln.get("missing") or ln.get("how") in ("guess", "none"):
+        return True
+    return ln.get("how") == "name" and len(ln.get("opts", [])) > 1 and not CHOICE.search(ln["text"])
+
+
+@app.get("/api/arsenal/review")
+async def arsenal_review(request: Request):
+    """Every line of every CEFO and Stores tab the matcher was unsure about, plus the ones already fixed."""
+    me = await require_member(request)
+    if not can_fix(me):
+        raise HTTPException(403, "You do not have access to the arsenal matching")
+    fixes, seen = all_fixes(), {}
+    cat = cefo_mod.catalog()["by"]
+    for kind in ("cefo", "stores"):
+        _, _, tabs = await cefo_source(kind, "")
+        for t in tabs:
+            try:
+                key, pick, _ = await cefo_source(kind, t["gid"])
+                raw = json.loads((await cefo_answer(kind, t["gid"], 0, fixed=False)).body)
+            except HTTPException:
+                continue
+            for r in raw.get("roles", raw.get("vehicles", [])):
+                for ln in r["lines"]:
+                    k = fix_key(ln["text"])
+                    if not (UNSURE(ln) or k in fixes):
+                        continue
+                    x = seen.setdefault(k, {"key": k, "text": ln["text"], "how": ln.get("how"), "note": ln.get("note"), "opts": [], "where": [], "fix": fixes.get(k)})
+                    for c in ln.get("opts", []):
+                        if c not in [o["c"] for o in x["opts"]]:
+                            e = raw["items"].get(c) or cat.get(c.lower()) or {}
+                            x["opts"].append({"c": c, "n": e.get("n", c)})
+                    w = f"{t['name']}: {r['unit']} / {r['role']}"
+                    if w not in x["where"]:
+                        x["where"].append(w)
+    for f in (x["fix"] for x in seen.values() if x["fix"]):
+        f["names"] = {c: (cat.get(c.lower()) or {}).get("n", c) for c in f.get("opts", [])}
+    order = {"none": 0, "guess": 1, "name": 2}
+    return sorted(seen.values(), key=lambda x: (bool(x["fix"]), order.get(x["how"], 3), x["text"].lower()))
+
+
+@app.get("/api/arsenal/access")
+async def arsenal_access(request: Request):
+    me = await require_member(request)
+    return {"uids": fix_access(), "can_fix": can_fix(me), "can_grant": is_hq(me["roles"])}
 
 
 @app.on_event("startup")

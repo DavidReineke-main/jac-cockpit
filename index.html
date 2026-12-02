@@ -1226,8 +1226,58 @@ const RANKS={'18':['Flt Lt, Squadron OC','Flt Lt, Flight IC','Fg Off, Flight 3IC
 const ROLE_DEFAULT={'18':[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0],[1,1,1,1,1,1],[1,1,1,1,0,1],[0,0,0,0,0,0],[0,0,0,0,0,0]],
   '662':[[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,1,1,1],[1,1,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]],'ALIC':[[1,1,1,1,1,1],[1,1,1,1,1,1],[0,0,1,0,0,0],[0,0,0,0,0,0],[0,0,0,0,0,0]]};
 const roles=u=>entry('roles',u)||ROLE_DEFAULT[u];
-function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=weekOf(NOW());
-  return pageHead('Setup','Maintained by JAC HQ and the squadron HQs. What you can change follows your post')+`
+/* Setup has two tabs: General, and Arsenal matching (who may fix the CEFO/Stores lines the matcher is unsure about) */
+function renderSetup(sub){if(MODE==='server'&&isMember()&&!AM.access&&!AM.aLoading)amAccess();
+  const am=sub==='arsenal'&&AM.access?.can_fix,tabs=AM.access?.can_fix?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['arsenal','Arsenal matching']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?'arsenal':'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
+  return am?renderArsenalMatching(tabs):renderSetupGeneral(tabs)}
+const AM={access:null,aLoading:false,list:null,loading:false,err:null,pick:{},q:{},found:{},grantQ:''};
+async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal/access',{credentials:'same-origin'});AM.access=r.ok?await r.json():{uids:[],can_fix:false,can_grant:false}}catch(e){AM.access={uids:[],can_fix:false,can_grant:false}}AM.aLoading=false;if(state.view==='setup')route(true)}
+async function amLoad(){if(AM.loading)return;AM.loading=true;AM.err=null;busy(1);
+  try{const r=await fetch('/api/arsenal/review',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);AM.list=await r.json()}
+  catch(e){AM.err=String(e.message||e)}AM.loading=false;busy(-1);if(state.view==='setup')route(true)}
+function renderArsenalMatching(tabs){
+  const head=pageHead('Setup','Lines of the CEFOs and stores the matcher is not sure about. What you fix here counts for everyone',tabs);
+  if(!AM.list){if(!AM.loading&&!AM.err)amLoad();return head+`<p class="empty ${AM.err?'':'loading'}">${AM.err?'Could not read: '+esc(AM.err):'Reading all CEFO and stores tabs…'}</p>`}
+  const open=AM.list.filter(x=>!x.fix),done=AM.list.filter(x=>x.fix);
+  const row=x=>{const k=x.key,q=AM.q[k],cur=AM.pick[k]??(x.fix?(x.fix.skip?'!skip':x.fix.opts[0]):x.opts[0]?.c||'');
+    const opts=[...x.opts,...(AM.extra?.[k]&&!x.opts.some(o=>o.c===AM.extra[k].c)?[AM.extra[k]]:[]),...(x.fix&&!x.fix.skip?x.fix.opts.filter(c=>!x.opts.some(o=>o.c===c)).map(c=>({c,n:x.fix.names?.[c]||c})):[])];
+    const where=x.where.length>2?esc(x.where.slice(0,2).join('; '))+` and ${x.where.length-2} more`:esc(x.where.join('; '));
+    const why=x.how==='none'?'Not found':x.how==='guess'?'Matched by similar words':x.how==='name'&&x.opts.length>1?'Several classes with this name':'Best guess';
+    return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)"><span><span class="t">${esc(x.text)}</span><span class="meta" title="${esc(x.where.join('\n'))}">${where}</span>
+      ${x.fix?`<span class="meta" style="color:var(--pos)">Fixed${x.fix.skip?': not an inventory item':`: ${esc(x.fix.opts.map(c=>x.fix.names?.[c]||c).join(', '))}`}</span>`:`<span class="meta" style="color:var(--caution)">${why}${x.note?'. '+esc(x.note):''}</span>`}</span>
+      <span style="display:grid;gap:8px"><span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select data-ampick="${k}" aria-label="Class for ${esc(x.text)}" style="flex:1 1 220px;min-width:0">${opts.map(o=>`<option value="${esc(o.c)}" ${o.c===cur?'selected':''}>${esc(o.n)} (${esc(o.c)})</option>`).join('')}<option value="!skip" ${cur==='!skip'?'selected':''}>Not an inventory item, leave it out</option><option value="?">Other from the arsenal…</option></select>
+        <button class="btn ${x.fix?'':'primary'}" data-amfix="${k}">${x.fix?'Change':'Fix for everyone'}</button>${x.fix?`<button class="link" data-amclear="${k}">Undo</button>`:''}</span>
+        ${q!=null?`<input type="search" data-amq="${k}" value="${esc(q)}" placeholder="Search the arsenal" style="width:100%">${(AM.found[k]||[]).map(f=>`<button class="link cefo-hit" data-amset="${k}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
+  const people=[...new Map(PEOPLE.filter(p=>p.uid).map(p=>[String(p.uid),p])).values()],uids=new Set(AM.access.uids),granted=people.filter(p=>uids.has(String(p.uid)));
+  const gq=AM.grantQ.trim().toLowerCase(),hits=gq.length>1?people.filter(p=>!uids.has(String(p.uid))&&(p.name+' '+(p.rank||'')).toLowerCase().includes(gq)).slice(0,8):[];
+  return head+`
+  <section><div class="head"><h2>To decide</h2><span class="meta">${open.length} open</span></div>
+    <div class="card list">${open.map(row).join('')||'<p class="empty" style="margin:0">Nothing open, every line is matched or fixed</p>'}</div></section>
+  ${done.length?`<section><div class="head"><h2>Fixed</h2><span class="meta">${done.length} lines, used by the CEFO and Stores pages for everyone</span></div><div class="card list">${done.map(row).join('')}</div></section>`:''}
+  <section><div class="head"><h2>Access</h2><span class="meta">Who may fix lines here. JAC HQ always may</span></div>
+    <div class="card list">${granted.map(p=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(pname(p))}</span><span class="meta">${esc(p.pos||'')}${p.pos&&p.sq?', ':''}${esc(p.sq||'')}</span></span><span class="right">${AM.access.can_grant?`<button class="link" data-amrevoke="${esc(p.uid)}">Remove</button>`:''}</span></div>`).join('')||'<p class="empty" style="margin:0">Only JAC HQ so far</p>'}
+      ${AM.access.can_grant?`<div class="row" style="grid-template-columns:minmax(0,1fr)"><input type="text" id="am-grant" data-amgrant value="${esc(AM.grantQ)}" placeholder="Add a member: type a name" aria-label="Add a member">
+        ${hits.map(p=>`<button class="link cefo-hit" data-amadd="${esc(p.uid)}">${esc(pname(p))} <span class="meta">${esc(p.sq||'')}</span></button>`).join('')}</div>`:''}</div></section>`}
+async function amSaveAccess(uids){if(await saveEntry('setting','cefoaccess',uids)){AM.access.uids=uids;AM.grantQ='';route(true)}}
+async function amFix(k,payload){const ok=await saveEntry('setting',k,payload);if(!ok)return;CEFO.data=null;STORES.data=null;delete AM.pick[k];delete AM.q[k];toast(payload?'Fixed for everyone':'Undone');await amLoad()}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-setuptab],[data-amfix],[data-amclear],[data-amset],[data-amadd],[data-amrevoke]');if(!b)return;const d=b.dataset;
+  if(d.setuptab!=null){location.hash=d.setuptab?'setup-'+d.setuptab:'setup';return}
+  if(d.amfix){const k=d.amfix,v=document.querySelector(`[data-ampick="${k}"]`)?.value;if(!v||v==='?')return;b.disabled=true;await amFix(k,v==='!skip'?{skip:true,text:AM.list.find(x=>x.key===k)?.text}:{opts:[v],text:AM.list.find(x=>x.key===k)?.text});return}
+  if(d.amclear){b.disabled=true;await amFix(d.amclear,null);return}
+  if(d.amset){const i=d.amset.lastIndexOf('|'),k=d.amset.slice(0,i),c=d.amset.slice(i+1),f=(AM.found[k]||[]).find(x=>x.c===c);AM.extra=AM.extra||{};if(f)AM.extra[k]=f;AM.pick[k]=c;delete AM.q[k];route(true);return}
+  if(d.amadd){await amSaveAccess([...new Set([...AM.access.uids,String(d.amadd)])]);return}
+  if(d.amrevoke){await amSaveAccess(AM.access.uids.filter(u=>u!==String(d.amrevoke)));return}});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches('[data-ampick]'))return;const k=t.dataset.ampick;
+  if(t.value==='?'){AM.q[k]='';route(true);setTimeout(()=>document.querySelector(`[data-amq="${k}"]`)?.focus(),0);return}AM.pick[k]=t.value});
+document.addEventListener('input',e=>{const t=e.target;
+  if(t.matches('[data-amgrant]')){AM.grantQ=t.value;route(true);return}
+  if(!t.matches('[data-amq]'))return;const k=t.dataset.amq;AM.q[k]=t.value;
+  clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){AM.found[k]=[];route(true);return}
+    const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);AM.found[k]=r.ok?(await r.json()).slice(0,12):[];
+    route(true);const n=document.querySelector(`[data-amq="${k}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
+function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=weekOf(NOW());
+  return pageHead('Setup','Maintained by JAC HQ and the squadron HQs. What you can change follows your post',tabs)+`
   <section><div class="head"><h2>Deployment cycle</h2><span class="meta">Week labels, op nights and deadlines come from here</span></div>
     <div class="card"><div class="tbl"><table><thead><tr><th>Type</th><th>Name</th><th>Weeks</th><th>Dates</th><th></th></tr></thead><tbody>
     ${bl.map((b,i)=>`<tr><td><select id="ck-${b.id}" data-cyc-kind="${i}" aria-label="Type" ${canEdit('cycle')?'':'disabled'}>${[['op','Operation'],['admin','Admin'],['pdt','PDT']].map(([k,l])=>`<option value="${k}" ${k===b.kind?'selected':''}>${l}</option>`).join('')}</select></td>
