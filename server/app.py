@@ -51,7 +51,6 @@ SHEETS = {
     "receipt": ("17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk", "739710028"),
     "limits": ("17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk", "1903594608"),
     "fillin": ("14LvYdQBTecAh_Gs2LRRQoQU78-PHooocRrLKSZ6YALw", "1763742951"),
-    "cefo": (cefo_mod.CEFO_SHEET, cefo_mod.CEFO_GID),
 }
 PUBLIC_SHEETS = {"orbat"}
 ENTRY_TYPES = {"staffing", "check", "setting", "cycle", "roles", "policy", "assign"}
@@ -728,46 +727,86 @@ async def get_receipt(rid: str, ext: str):
     return Response(row[1], media_type=row[0], headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
-# ---------- CEFO loadouts ----------
+# ---------- CEFO loadouts and vehicle stores ----------
 _cefo_built: dict = {}
+_cefo_tabs: dict = {"sid": None, "at": 0.0, "tabs": []}
 
 
-async def cefo_source() -> None:
-    """Follow the CEFO link from Setup: same spreadsheet id, the tab named like 'JAC & 3 MED CEFO' (never the Stores tabs)."""
+def cefo_sid() -> str:
+    """The spreadsheet behind the CEFO link in Setup, else the known one."""
     con = db()
     row = con.execute("select payload from entries where type='setting' and key='cefo' order by id desc limit 1").fetchone()
     con.close()
     url = json.loads(row[0]) if row else ""
     m = re.search(r"/d/([A-Za-z0-9_-]{20,})", url if isinstance(url, str) else "")
-    sid = m.group(1) if m else cefo_mod.CEFO_SHEET
-    if SHEETS["cefo"][0] == sid:
-        return
-    gid = cefo_mod.CEFO_GID
-    try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
-            h = (await c.get(f"https://docs.google.com/spreadsheets/d/{sid}/htmlview")).text
-        for name, g in re.findall(r'\{name: "([^"]+)", pageUrl: "[^"]*gid=(\d+)', h):
-            if cefo_mod.TAB_NAME.search(name.encode().decode("unicode_escape")):
-                gid = g
-                break
-    except httpx.HTTPError:
-        return
-    SHEETS["cefo"] = (sid, gid)
-    _cache.pop("cefo", None)
+    return m.group(1) if m else cefo_mod.CEFO_SHEET
+
+
+async def cefo_tabs() -> tuple[str, list[dict]]:
+    """The spreadsheet's tabs (name, gid) from its htmlview page, cached for 10 minutes."""
+    sid = cefo_sid()
+    if _cefo_tabs["sid"] != sid or time.time() - _cefo_tabs["at"] > 600:
+        tabs = []
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+                h = (await c.get(f"https://docs.google.com/spreadsheets/d/{sid}/htmlview")).text
+            for name, g in re.findall(r'\{name: "([^"]+)", pageUrl: "[^"]*gid=(\d+)', h):
+                name = name.replace("\\/", "/")
+                try:
+                    name = name.encode().decode("unicode_escape").encode("latin-1").decode("utf-8")
+                except UnicodeError:
+                    name = name.encode().decode("unicode_escape")
+                tabs.append({"gid": g, "name": " ".join(name.split())})
+        except httpx.HTTPError:
+            pass
+        if tabs or _cefo_tabs["sid"] != sid:
+            _cefo_tabs.update(sid=sid, at=time.time(), tabs=tabs)
+    return sid, _cefo_tabs["tabs"]
+
+
+async def cefo_source(kind: str, tab: str) -> tuple[str, dict, list[dict]]:
+    """Sheet key, chosen tab and all tabs of a kind: 'cefo' (names with CEFO) or 'stores' (names with STORES).
+    The default is the JAC & 3 MED tab of that kind; without a tab list only the known JAC tabs work."""
+    sid, tabs = await cefo_tabs()
+    rx = cefo_mod.TAB_KIND[kind]
+    mine = [t for t in tabs if rx.search(t["name"]) and not cefo_mod.TAB_SKIP.search(t["name"])]
+    if not mine and sid == cefo_mod.CEFO_SHEET:
+        mine = [{"gid": cefo_mod.DEFAULT_GID[kind], "name": cefo_mod.DEFAULT_NAME[kind]}]
+    if not mine:
+        raise HTTPException(502, "Could not read the CEFO tabs")
+    default = next((t for t in mine if cefo_mod.TAB_NAME.search(t["name"])), mine[0])
+    if tab and not any(t["gid"] == tab for t in mine):
+        raise HTTPException(404, "No such tab")
+    pick = next(t for t in mine if t["gid"] == tab) if tab else default
+    key = f"cefo:{pick['gid']}"
+    if SHEETS.get(key) != (sid, pick["gid"]):
+        SHEETS[key] = (sid, pick["gid"])
+        _cache.pop(key, None)
+    return key, {**pick, "default": pick is default}, mine
+
+
+async def cefo_answer(kind: str, tab: str, fresh: int):
+    key, pick, tabs = await cefo_source(kind, tab)
+    text = await sheet_csv(key, 20 if fresh else CACHE_SECONDS)
+    stamp = (hashlib.sha1(text.encode()).hexdigest(), cefo_mod.CATALOG.stat().st_mtime if cefo_mod.CATALOG.exists() else 0,
+             cefo_mod.ALIASES.stat().st_mtime)
+    hit = _cefo_built.get((kind, key))
+    if not hit or hit[0] != stamp:
+        out = cefo_mod.build(text) if kind == "cefo" else cefo_mod.build_stores(text)
+        sid, gid = SHEETS[key]
+        out["sheet"] = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={gid}"
+        hit = _cefo_built[(kind, key)] = (stamp, out)
+    return JSONResponse({**hit[1], "tab": pick, "tabs": tabs}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/cefo")
-async def cefo(fresh: int = 0):
-    await cefo_source()
-    text = await sheet_csv("cefo", 20 if fresh else CACHE_SECONDS)
-    key = (hashlib.sha1(text.encode()).hexdigest(), cefo_mod.CATALOG.stat().st_mtime if cefo_mod.CATALOG.exists() else 0,
-           cefo_mod.ALIASES.stat().st_mtime)
-    if _cefo_built.get("key") != key:
-        out = cefo_mod.build(text)
-        sid, gid = SHEETS["cefo"]
-        out["sheet"] = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={gid}"
-        _cefo_built.update(key=key, out=out)
-    return JSONResponse(_cefo_built["out"], headers={"Cache-Control": "no-store"})
+async def cefo(tab: str = "", fresh: int = 0):
+    return await cefo_answer("cefo", tab, fresh)
+
+
+@app.get("/api/stores")
+async def stores(tab: str = "", fresh: int = 0):
+    return await cefo_answer("stores", tab, fresh)
 
 
 @app.get("/api/arsenal/search")

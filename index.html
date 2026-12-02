@@ -172,6 +172,8 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 .cefo-row .meta{display:block}
 .cefo-hit{display:block;text-align:left;margin-top:4px}
 .cefo-box{display:grid;gap:4px}.cefo-box .head{display:flex;justify-content:space-between;font-size:13px;margin:0}
+.head-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tab-pick{display:grid;gap:2px}.tab-pick select{height:32px}
+.stores-cmd{font-family:var(--f-mono);font-size:12px}
 .cefo-bar{height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.cefo-bar i{display:block;height:100%;background:var(--pos)}.cefo-bar i.over{background:var(--neg)}
 .fields{padding:16px;display:grid;gap:12px;border-top:1px solid var(--line)}
 .fields label{display:grid;gap:4px;font-size:13px;color:var(--fg3)}
@@ -1223,15 +1225,22 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
     <div class="foot">Only the squadron HQ and JAC HQ can change this</div></div></section>`}
 
 document.getElementById('sync').addEventListener('click',()=>loadAll(true));
-/* ---------- CEFO loadout: the JAC & 3 MED CEFO as an ACE arsenal import ---------- */
-// /api/cefo reads the CEFO tab and matches every line to Arma classes (arsenal/cefo-aliases.json, else by display name)
+/* ---------- CEFO loadout: a CEFO tab (JAC & 3 MED by default) as an ACE arsenal import ---------- */
+// /api/cefo?tab=<gid> reads a CEFO tab and matches every line to Arma classes (arsenal/cefo-aliases.json, else by display name)
 const CEFO={data:null,loading:false,err:null,extra:{},q:{},found:{}};
-const cefoStore=()=>store('jac-cefo-v1')||{};
+const JAC_CEFO_GID='1293904544';
+// picks, unticked lines and the role are kept per tab: keys are '<gid>|<unit> / <role>'
+const cefoStore=()=>{const s=store('jac-cefo-v1')||{};if(!s.v){const p=k=>k.includes('|')?k:JAC_CEFO_GID+'|'+k,re=o=>Object.fromEntries(Object.entries(o||{}).map(([k,v])=>[p(k),v]));
+  s.picks=re(s.picks);s.off=re(s.off);if(s.role){s.roles={[JAC_CEFO_GID]:p(s.role)};delete s.role}s.v=2}return s};
 const cefoSave=s=>store('jac-cefo-v1',s);
-async function cefoLoad(fresh){if(CEFO.loading)return;CEFO.loading=true;CEFO.err=null;
-  try{const r=await fetch('/api/cefo'+(fresh?'?fresh=1':''),{cache:'no-store'});if(!r.ok)throw new Error(r.status);CEFO.data=await r.json()}
+async function cefoLoad(fresh){if(CEFO.loading)return;CEFO.loading=true;CEFO.err=null;const tab=cefoStore().tab||'';
+  try{const r=await fetch(`/api/cefo?tab=${encodeURIComponent(tab)}${fresh?'&fresh=1':''}`,{cache:'no-store'});
+    if(r.status===404&&tab){const s=cefoStore();delete s.tab;cefoSave(s);CEFO.loading=false;return cefoLoad(fresh)}
+    if(!r.ok)throw new Error(r.status);CEFO.data=await r.json()}
   catch(e){CEFO.err=String(e.message||e)}CEFO.loading=false;if(state.view==='cefo')route(true)}
-const cefoKey=r=>r.unit+' / '+r.role;
+const cefoKey=r=>(CEFO.data?.tab?.gid||'')+'|'+r.unit+' / '+r.role;
+// a small select for the other tabs of a kind; the JAC & 3 MED tab stays first
+const tabPick=(data,attr,label)=>data.tabs.length>1?`<label class="tab-pick"><span class="meta">${label}</span><select ${attr}>${[...data.tabs].sort((a,b)=>(b.gid===data.tab.gid&&data.tab.default)-(a.gid===data.tab.gid&&data.tab.default)||/JAC/.test(b.name)-/JAC/.test(a.name)).map(t=>`<option value="${esc(t.gid)}" ${t.gid===data.tab.gid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:'';
 const cefoItem=c=>CEFO.data?.items[c]||CEFO.extra[c]||null;
 // the role that fits the signed-in person: ALIC JTAC or FAC, No. 18 pilot or crew, 662 pilot or gunner
 function cefoGuessRole(roles){const rows=ME?.orbat||[];
@@ -1242,8 +1251,9 @@ function cefoGuessRole(roles){const rows=ME?.orbat||[];
     if(sq==='JAC HQ')return['No. 18','Pilot'];return null}).filter(Boolean);
   for(const[u,ro]of want){const r=roles.find(x=>x.unit.includes(u)&&x.role===ro);if(r)return cefoKey(r)}
   return cefoKey(roles[0])}
-function cefoState(){const s=cefoStore(),roles=CEFO.data.roles;
-  if(!s.role||!roles.some(r=>cefoKey(r)===s.role))s.role=cefoGuessRole(roles);s.picks=s.picks||{};return s}
+function cefoState(){const s=cefoStore(),roles=CEFO.data.roles,gid=CEFO.data.tab.gid;s.roles=s.roles||{};
+  let r=s.roles[gid];if(!r||!roles.some(x=>cefoKey(x)===r))r=CEFO.data.tab.default?cefoGuessRole(roles):cefoKey(roles[0]);
+  s.role=s.roles[gid]=r;s.picks=s.picks||{};return s}
 // a line's chosen class: what you picked, else the default; a personal helmet defaults to your own
 function cefoPick(s,role,i,ln){const k=cefoKey(role),p=s.picks[k]?.[i];if(p&&(ln.opts.includes(p)||cefoItem(p)))return p;
   if(ln.personal&&ME?.orbat?.[0]){const sur=(ME.orbat[0].name||'').split(/\s+/).pop().toLowerCase(),own=ln.opts.find(c=>(cefoItem(c)?.n||'').toLowerCase().endsWith(' '+sur));if(own)return own}
@@ -1278,7 +1288,7 @@ function cefoBuild(role,s){
 const CEFO_GROUPS=[['Weapon',['primary','handgun','launcher','muzzle','optic','pointer','bipod']],['Worn',['uniform','vest','backpack','headgear','facewear','nvg','binocular']],['Ammunition and grenades',['magazine']],['Kit',null]];
 function renderCefo(){
   if(MODE!=='server')return pageHead('CEFO loadout')+'<p class="empty">Only on the cockpit server</p>';
-  if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','JAC & 3 MED CEFO as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`}
+  if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','A CEFO column as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`}
   const s=cefoState(),roles=CEFO.data.roles,role=roles.find(r=>cefoKey(r)===s.role),k=cefoKey(role),off=new Set(s.off?.[k]||[]),out=cefoBuild(role,s);
   const units=[...new Set(roles.map(r=>r.unit))];
   const it=c=>cefoItem(c);
@@ -1295,7 +1305,7 @@ function renderCefo(){
     return idx.length?`<section><div class="head"><h2>${g}</h2></div><div class="card list">${idx.map(i=>row(role.lines[i],i)).join('')}</div></section>`:''}).join('');
   const bar=(name,b)=>b.c?`<div class="cefo-box"><div class="head"><span>${name}</span><span class="mono">${Math.round(b.used)} / ${b.cap}</span></div><div class="cefo-bar"><i style="width:${Math.min(100,b.cap?b.used/b.cap*100:0)}%" class="${b.used>b.cap?'over':''}"></i></div><span class="meta">${esc(it(b.c)?.n||b.c)}</span></div>`:`<div class="cefo-box"><span class="meta">No ${name.toLowerCase()}</span></div>`;
   const kg=KG(out.mass+(it(out.box.uniform.c)?.m||0)*0);
-  return `${pageHead('CEFO loadout',`From the ${esc(role.unit)} ${esc(role.role)} column of the <a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">JAC & 3 MED CEFO</a>. Pick what you take, copy, then Import in the ACE arsenal`,`<button class="btn" data-cefoload>Re-read the CEFO</button>`)}
+  return `${pageHead('CEFO loadout',`From the ${esc(role.unit)} ${esc(role.role)} column of the <a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">${esc(CEFO.data.tab.name)}</a>. Pick what you take, copy, then Import in the ACE arsenal`,`<div class="head-tools">${tabPick(CEFO.data,'data-ceftab','Other CEFO')}<button class="btn" data-cefoload>Re-read the CEFO</button></div>`)}
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${roles.filter(r=>r.unit===u).map(r=>`<button aria-pressed="${cefoKey(r)===k}" data-cefrole="${esc(cefoKey(r))}">${esc(r.role)}</button>`).join('')}</div></div>`).join('')}</div>
     <div class="cefo-grid"><div>${groups}</div>
       <aside class="cefo-side"><section><div class="head"><h2>Import</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
@@ -1312,7 +1322,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-cefr
   if(d.cefoset){const[i,c]=d.cefoset.split('|'),f=(CEFO.found[s.role+'|'+i]||[]).find(x=>x.c===c);if(f)CEFO.extra[c]=f;(s.picks[s.role]=s.picks[s.role]||{})[i]=c;
     s.extraItems=s.extraItems||{};if(f)s.extraItems[c]=f;delete CEFO.q[s.role+'|'+i];cefoSave(s);route(true);return}
   if('cefocopy'in d){const role=CEFO.data.roles.find(r=>cefoKey(r)===s.role),t=cefoBuild(role,s).text;try{await navigator.clipboard.writeText(t);toast('Copied. In the arsenal: Loadouts, Import')}catch(err){const ta=$('#cefo-text');ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
-document.addEventListener('change',e=>{const t=e.target;if(!CEFO.data||!t.matches('[data-cefopick],[data-cefotake]'))return;const s=cefoState();
+document.addEventListener('change',e=>{const t=e.target;if(!CEFO.data||!t.matches('[data-cefopick],[data-cefotake],[data-ceftab]'))return;const s=cefoState();
+  if(t.matches('[data-ceftab]')){s.tab=t.value;cefoSave(s);CEFO.data=null;CEFO.q={};CEFO.found={};cefoLoad();route(true);return}
   if(t.dataset.cefotake!=null){const i=+t.dataset.cefotake;s.off=s.off||{};const o=new Set(s.off[s.role]||[]);t.checked?o.delete(i):o.add(i);s.off[s.role]=[...o];cefoSave(s);route(true);return}
   const i=t.dataset.cefopick;if(t.value==='?'){CEFO.q[s.role+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-cefoq="${i}"]`)?.focus(),0);return}
   (s.picks[s.role]=s.picks[s.role]||{})[i]=t.value;cefoSave(s);route(true)});

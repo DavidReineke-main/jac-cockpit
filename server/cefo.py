@@ -1,4 +1,4 @@
-"""CEFO loadouts: the JAC & 3 MED CEFO tab read line by line and matched to Arma classes.
+"""CEFO loadouts and vehicle stores: the CEFO spreadsheet's tabs read line by line and matched to Arma classes.
 
 arsenal/catalog.json is built from the mod repo by tools/build_arsenal.py (every public arsenal item).
 arsenal/cefo-aliases.json says what the CEFO's words mean; whatever it does not cover is matched by
@@ -16,8 +16,12 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "arsenal" / "catalog.json"
 ALIASES = ROOT / "arsenal" / "cefo-aliases.json"
 CEFO_SHEET = "1DJ6_yLhpiLsliXvL1CsOXrYGPb3H5IaOqrPt-C05RAE"
-CEFO_GID = "1293904544"  # JAC & 3 MED CEFO; the Stores tabs are left out on purpose
-TAB_NAME = re.compile(r"JAC.*CEFO", re.I)
+CEFO_GID = "1293904544"  # JAC & 3 MED CEFO, the default
+TAB_NAME = re.compile(r"JAC", re.I)  # the default tab of each kind is the JAC & 3 MED one
+TAB_KIND = {"cefo": re.compile(r"CEFO", re.I), "stores": re.compile(r"STORES", re.I)}
+TAB_SKIP = re.compile(r"MASTER|STORES.*CEFO|CEFO.*STORES", re.I)
+DEFAULT_GID = {"cefo": CEFO_GID, "stores": "336011934"}
+DEFAULT_NAME = {"cefo": "JAC & 3 MED CEFO", "stores": "JAC & 3 MED STORES"}
 
 # offered when a CEFO column names no uniform, by unit
 FREE_UNIFORM = {
@@ -25,7 +29,9 @@ FREE_UNIFORM = {
     "No. 662": ["BZD_UBAC_AAC", "BZD_UBAC_Rolled_AAC", "UK3CB_BAF_U_CombatUniform_MTP"],
     "ALIC": ["BZD_UBAC_RAFR", "BZD_UBAC_Rolled_RAFR", "BZD_UBAC_RAFR_JTAC", "BZD_UBAC_RAFR_FAC"],
     "Medical": ["BZD_UBAC_RAMS", "BZD_UBAC_Rolled_RAMS", "mpx_mtp_ramc_uniform"],
-    "": ["UK3CB_BAF_U_CombatUniform_MTP"],
+    "SCOTS DG": ["BZD_UBAC_SDG", "BZD_UBAC_Rolled_SDG", "UK3CB_BAF_U_CombatUniform_MTP"],
+    "RYORKS": ["BZD_UBAC_RYorks", "BZD_UBAC_Rolled_RYorks", "UK3CB_BAF_U_CombatUniform_MTP"],
+    "": ["UK3CB_BAF_U_CombatUniform_MTP", "UK3CB_BAF_U_CombatUniform_MTP_RM", "BZD_UBAC", "BZD_UBAC_Rolled"],
 }
 _cat: dict = {"mtime": None}
 _rules: dict = {"mtime": None}
@@ -38,11 +44,29 @@ def catalog() -> dict:
         by = {}
         for e in items:
             by.setdefault(e["c"].lower(), e)
+        full: dict[str, list] = {}
         names: dict[str, list] = {}
         for e in items:
+            full.setdefault(norm(e["n"], True), []).append(e)
+            if e.get("short"):
+                full.setdefault(norm(e["short"], True), []).append(e)
             names.setdefault(norm(e["n"]), []).append(e)
-        _cat.update(mtime=m, items=items, by=by, names=names)
+        for d in (full, names):
+            for k in d:
+                d[k] = sorted({id(e): e for e in d[k]}.values(), key=prefer)
+        _cat.update(mtime=m, items=items, by=by, full=full, names=names)
     return _cat
+
+
+OURS = re.compile(r"^(UK3CB_BAF_|BZD_|4IB_|ACE_|kat_|mpx_|RW_|STBX_|AMOP_|FISH_|Rev_|ACRE_|tsp_|LNX_)", re.I)
+OTHER_SIDE = re.compile(r"^(\w+_)?[OI]_|_(O|I|ind|opf)_|^(CUP_|rhs|UK3CB_(?!BAF_))", re.I)
+
+
+def prefer(e: dict) -> tuple:
+    """Among items of the same name: our own mods first, other factions and CUP/RHS last; the base weapon before its variants."""
+    c = e["c"]
+    side = 0 if OURS.match(c) else 2 if OTHER_SIDE.search(c) else 1
+    return (side, e.get("base", c) != c, len(c), c.lower())
 
 
 def rules() -> list:
@@ -57,8 +81,9 @@ def rules() -> list:
     return _rules["list"]
 
 
-def norm(s: str) -> str:
-    s = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", s.lower())
+def norm(s: str, keep_brackets: bool = False) -> str:
+    """Lower case words, plural s dropped. Faction tags [BAF] always go; (…) only goes unless keep_brackets."""
+    s = re.sub(r"\[[^\]]*\]" if keep_brackets else r"\[[^\]]*\]|\([^)]*\)", " ", s.lower())
     s = re.sub(r"[^a-z0-9]+", " ", s)
     return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in s.split())
 
@@ -72,66 +97,169 @@ def split_line(raw: str) -> tuple[int, str]:
     return (int(m.group(1)), raw[m.end():].strip()) if m else (1, raw.strip())
 
 
-def guess(text: str) -> list[str]:
-    """Classes for a line no rule covers: exact display name first, then word overlap."""
+def guess(text: str) -> tuple[list[str], str]:
+    """Classes for a line no rule covers: the exact display name (with, then without the bracket), else word overlap.
+    Returns the classes and 'name' (exact) or 'guess'."""
     cat = catalog()
-    parts = [p for p in re.split(r"\s+or\s+|\s*/\s*", text, flags=re.I) if p.strip()]
-    out: list[str] = []
-    for p in parts:
-        n = norm(p)
-        hits = cat["names"].get(n, [])
-        if not hits and n:
-            words = set(n.split())
-            scored = []
-            for k, es in cat["names"].items():
-                kw = set(k.split())
-                common = len(words & kw)
-                if common and common >= max(1, len(words) - 1):
-                    scored.append((common / len(words | kw), es))
-            scored.sort(key=lambda x: -x[0])
-            hits = [e for _, es in scored[:4] for e in es]
-        out += [e["c"] for e in hits[:6]]
-    return list(dict.fromkeys(out))
+    for key, table in ((norm(text, True), "full"), (norm(text), "names")):
+        hits = cat[table].get(key) if key else None
+        if hits:
+            return [e["c"] for e in hits[:6]], "name"
+    words = set(norm(text, True).split())
+    if not words:
+        return [], "none"
+    scored = []
+    for k, es in cat["full"].items():
+        kw = set(k.split())
+        common = len(words & kw)
+        if common and common >= max(1, len(words) - 1):
+            scored.append((-common / len(words | kw), prefer(es[0]), es))
+    scored.sort(key=lambda x: (x[0], x[1]))
+    out = list(dict.fromkeys(e["c"] for _, _, es in scored[:4] for e in es[:3]))[:6]
+    return out, "guess" if out else "none"
+
+
+CHOOSE = re.compile(r"^\s*choose\s*:\s*", re.I)
 
 
 def resolve(text: str) -> dict:
+    """'Choose: A or B' / 'A/B': every alternative on its own if each one is known; else a rule for the whole line;
+    else the alternatives as far as they match; else by name."""
+    text = CHOOSE.sub("", text)
+    parts = [p.strip() for p in re.split(r"\s+or\s+|(?<!\bw)\s*/\s*", text, flags=re.I) if p.strip()]
+    each = []
+    if len(parts) > 1:
+        for p in parts:
+            h = resolve_rule(p)
+            if not h:
+                g, how = guess(p)
+                h = {"opts": g, "how": how}
+            each.append(h)
+    def union(hs):
+        opts = list(dict.fromkeys(c for h in hs for c in h["opts"]))
+        hows = {h["how"] for h in hs}
+        return {"opts": opts, "how": "guess" if hows & {"guess", "none"} else "name" if "name" in hows else "rule"}
+    if each and all(h["how"] in ("rule", "name") and h["opts"] for h in each):
+        return union(each)
+    hit = resolve_rule(text)
+    if hit:
+        return hit
+    if each and any(h["opts"] for h in each):
+        return union(each)
+    g, how = guess(text)
+    return {"opts": g, "how": how}
+
+
+def resolve_rule(text: str) -> dict | None:
     cat = catalog()
     for r in rules():
         if r["rx"].search(text):
             opts = [c for c in r["pick"] if c.lower() in cat["by"]]
             if r.get("like"):
                 opts += [e["c"] for e in cat["items"] if e["s"] == r["like"]["slot"] and r["like_rx"].search(e["c"]) and e["c"] not in opts]
-            out = {"opts": [cat["by"][c.lower()]["c"] for c in opts], "how": "rule"}
+            out = {"opts": [cat["by"][c.lower()]["c"] for c in opts], "how": "skip" if r.get("skip") else "rule"}
+            if r.get("with"):
+                out["with"] = [cat["by"][c.lower()]["c"] for c in r["with"] if c.lower() in cat["by"]]
             if r.get("personal"):
                 out["personal"] = True
             if r.get("note"):
                 out["note"] = r["note"]
-            missing = [c for c in r["pick"] if c.lower() not in cat["by"]]
+            missing = [c for c in r["pick"] + r.get("with", []) if c.lower() not in cat["by"]]
             if missing:
                 out["missing"] = missing
             return out
-    g = guess(text)
-    return {"opts": g, "how": "guess" if g else "none"}
+    return None
+
+
+NOT_ITEM = re.compile(r"^(total weight|weight\b|auxiliar(y|ies)$|optional$|notes?:?$)", re.I)
+
+
+def expand(lines: list[dict]) -> list[dict]:
+    """Resolve every line; a rule's 'with' classes (a weapon's light or suppressor) become lines of their own."""
+    out = []
+    for ln in lines:
+        ln.update(resolve(ln["text"]))
+        out.append(ln)
+        for c in ln.pop("with", []):
+            out.append({"qty": 1, "text": f"{catalog()['by'][c.lower()]['n']} (with {ln['text']})", "opts": [c], "how": "rule"})
+    return out
 
 
 def parse_cefo(text: str) -> list[dict]:
+    """Columns under a header row. The role is in the row below, or in the header cell after a line break ('SCOTS DG\\nSniper')."""
     rows = list(csv.reader(io.StringIO(text)))
-    head = next((i for i, r in enumerate(rows) if sum(bool(re.search(r"squadron|regiment|company|troop|platoon|battery", c, re.I)) for c in r) >= 2), None)
+    head = next((i for i, r in enumerate(rows) if sum(1 for c in r if c.strip()) >= 2 and not any(QTY.match(c) for c in r if c.strip())), None)
     if head is None or head + 1 >= len(rows):
         return []
     units, names = rows[head], rows[head + 1]
+    second = any(QTY.match(c) for c in names if c.strip()) is False and any(c.strip() for c in names)
     roles = []
     for c, unit in enumerate(units):
-        role = names[c].strip() if c < len(names) else ""
-        if not unit.strip() or not role:
+        unit = unit.strip()
+        if not unit:
             continue
+        role = names[c].strip() if second and c < len(names) else ""
+        if not role:
+            bits = [b.strip() for b in unit.splitlines() if b.strip()]
+            unit, role = (bits[0], " ".join(bits[1:])) if len(bits) > 1 else (unit, unit)
+        unit = " ".join(unit.split())
         lines = []
-        for r in rows[head + 2:]:
+        for r in rows[head + (2 if second else 1):]:
             if c < len(r) and r[c].strip():
                 qty, t = split_line(r[c])
-                lines.append({"qty": qty, "text": t})
+                if not NOT_ITEM.search(t):
+                    lines.append({"qty": qty, "text": t})
         roles.append({"unit": unit.strip(), "role": role, "lines": lines})
     return roles
+
+
+BULLET = re.compile(r"^\s*[-•*]\s*")
+
+
+def parse_stores(text: str) -> list[dict]:
+    """A Stores tab: a unit row ('Stores', 'No. 18 Squadron'), the vehicle row below it, then '20x L68 Green Smoke Grenade'
+    lines. Columns without a vehicle are notes and the changelog. A line without a count starts a group ('81mm (Smoke)')."""
+    rows = list(csv.reader(io.StringIO(text)))
+    head = next((i for i, r in enumerate(rows) if any(c.strip() for c in r)), None)
+    if head is None or head + 1 >= len(rows):
+        return []
+    units, vehicles = rows[head], rows[head + 1]
+    cols = [c for c, v in enumerate(vehicles) if v.strip()]
+    out = []
+    for c in cols:
+        unit = ""
+        for d in (0, 1, -1, 2, -2):
+            k = c + d
+            if 0 <= k < len(units) and units[k].strip() and (d == 0 or k not in cols):
+                unit = units[k]
+                break
+        lines, group = [], ""
+        for r in rows[head + 2:]:
+            cell = r[c] if c < len(r) else ""
+            raw = BULLET.sub("", cell)
+            if not raw.strip():
+                continue
+            if not QTY.match(raw) and not BULLET.match(cell):
+                group = " ".join(raw.split())
+                continue
+            qty, t = split_line(raw)
+            if t and not NOT_ITEM.search(t):
+                lines.append({"qty": qty, "text": t, **({"group": group} if group else {})})
+        if lines:
+            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines})
+    return out
+
+
+def build_stores(text: str) -> dict:
+    cat = catalog()
+    vehicles = parse_stores(text)
+    used: set[str] = set()
+    for v in vehicles:
+        v["lines"] = expand(v["lines"])
+        for ln in v["lines"]:
+            used |= {c.lower() for c in ln["opts"]}
+    items = {c: item_view(cat["by"][c], set()) for c in used if c in cat["by"]}
+    return {"vehicles": vehicles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["mtime"] or 0)}
 
 
 def item_view(e: dict, wanted: set[str]) -> dict:
@@ -152,8 +280,8 @@ def build(text: str) -> dict:
     roles = parse_cefo(text)
     used: set[str] = set()
     for role in roles:
+        role["lines"] = expand(role["lines"])
         for ln in role["lines"]:
-            ln.update(resolve(ln["text"]))
             used |= {c.lower() for c in ln["opts"]}
     for role in roles:
         # "Uniform/Vest/Backpack can be chosen from available Arsenal items": a column without one gets a free pick
