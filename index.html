@@ -632,7 +632,9 @@ const inFlight=(v,u)=>rowsOf(v).some(p=>unitOf(p)===u);
 function homeFlight(p){const u=unitOf(p);return u&&u.startsWith('18')?u:null}
 const nameKey=n=>(n||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const sameName=(a,b)=>{a=nameKey(a);b=nameKey(b);return !!a&&!!b&&(a===b||(a.length>3&&b.includes(a))||(b.length>3&&a.includes(b)))};
-const fillStatus=f=>D.fillin?(D.fillin.some(r=>r.date===f.date&&sameName(r.name,f.name))?'in':'missing'):null;
+const fillStatus=f=>D.fillin?(D.fillin.some(r=>r.date===f.date&&sameName(r.name,f.name))?'in':fillNear(f)?'date':'missing'):null;
+// logged by the same person a day before or after the night (Sat/Sun mix-up), but under another date: probably the wrong date in the form
+const fillNear=f=>(D.fillin||[]).find(r=>r.date!==f.date&&sameName(r.name,f.name)&&Math.abs(mon(r.date)-mon(f.date))<=DAY)||null;
 function fillIns(){const out=[];Object.entries(entriesOf('staffing')).forEach(([key,st])=>{const[date,u]=key.split('|');if(!st)return;
   st.crews.forEach(c=>c.slots.forEach(({role,who})=>{if(!who||who==='GAPPED')return;const p=findPerson(who);
     const home=p?homeFlight(p):null;if(!inFlight(who,u))out.push({date,u,call:c.call,slot:role,name:p?p.name:who,who:p?pname(p):who,from:p?(home?UNIT_LABEL[home]:p.sq):'outside the JAC ORBAT'})}))});
@@ -680,7 +682,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
       const v=D.ua.hq[wk]||[];if(v.some(x=>!x))t.push({u:'HQ',id:`uahq-${iso(s)}`,title:`Enter JAC HQ attendance for week ${wk}`,ctx:`Unit Attendance · JAC HQ · week ending ${shortDate(s)}`,how:`JAC tab, the JAC HQ rows at the top, week ${wk}: ${v.filter(x=>!x).length} of ${v.length} HQ members have no entry`,due:new Date(s.getTime()+2*DAY),act:'ua'})}}
   if(D.reinsert)opNights(from,iso(new Date(NOW().getTime()-DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],r=reinsertStatus(u,d);
     if(r?.need&&r.missing.length)t.push({u,id:`rein-${d}-${u}`,title:`Get the reinsert report for ${r.missing.join(', ')}`,ctx:`Casualty and reinsert form · ${UNIT_LABEL[u]} · ${dayLabel(d)}`,how:`The loadmaster of each crewed callsign files one report in the casualty and reinsert form. The ${casOwner(u)} makes sure it is in within 48h`,due:deadline48(d),act:'cas',cas:{date:d,missing:r.missing}})});
-  fillIns().filter(f=>f.date<=today&&f.date>=from&&fillStatus(f)!=='in').forEach(f=>t.push({u:f.u,who:f.who,id:`fill-${f.date}-${f.u}-${f.who}`,title:`Log the fill-in: ${f.who} for ${UNIT_LABEL[f.u]}`,ctx:`Fill-in form · ${dayLabel(f.date)} · from ${f.from}`,how:`${f.who} flew ${f.slot} on ${f.call}. They fill in the fill-in form with date, flight and position, so it counts for their attendance`,due:deadline48(f.date),act:'fill',fill:f}));
+  fillIns().filter(f=>f.date<=today&&f.date>=from&&fillStatus(f)!=='in').forEach(f=>t.push({u:f.u,who:f.who,id:`fill-${f.date}-${f.u}-${f.who}`,title:`Log the fill-in: ${f.who} for ${UNIT_LABEL[f.u]}`,ctx:`Fill-in form · ${dayLabel(f.date)} · from ${f.from}`,how:fillNear(f)?`${f.who} flew ${f.slot} on ${f.call} on ${shortDate(f.date)}, but the form entry has ${shortDate(fillNear(f).date)}. Check which night is right: fix the staffing or log it again with the right date`:`${f.who} flew ${f.slot} on ${f.call}. They fill in the fill-in form with date, flight and position, so it counts for their attendance`,due:deadline48(f.date),act:'fill',fill:f}));
   if(D.logi)D.logi.filter(o=>!o.status&&o.eta&&o.eta<today).forEach(o=>t.push({u:{Alpha:'18A',Bravo:'18B',Charlie:'18C'}[o.flight]||'HQ',id:'logi-'+o.ref,title:`Close logistics order ${o.ref}`,ctx:`Requested Logistics · ${o.flight||'no flight'} · ETA ${shortDate(o.eta)}`,how:`${o.coy||'Company'} ${(o.type||'order').toLowerCase()} to ${o.to||'?'}: the ETA has passed and Status is empty. Set it to Completed or Rejected`,due:null,act:'logi'}));
   const rd=rosterDiff();if(rd.length){const n=k=>rd.filter(x=>x.kind===k).length,parts=[['add','to add'],['move','to move'],['remove','to remove'],['rank','rank changes']].filter(([k])=>n(k)).map(([k,l])=>`${n(k)} ${l}`);
     t.push({u:'HQ',id:'roster-'+rd.length,title:`Update the unit roster: ${rd.length} change${rd.length>1?'s':''}`,ctx:'ORBAT 2.0 · feeds the Unit Attendance names',how:`${parts.join(', ')}. Unit Attendance takes its names from ORBAT 2.0, so it has to match the course tracker. Details under Unit roster below`,due:null,act:'roster'})}
@@ -707,8 +709,8 @@ function dueText(t){if(!t.due)return'No deadline';const h=Math.round((t.due-NOW(
 const isOver=t=>t.due&&t.due<NOW();
 
 /* ---------- views ---------- */
-const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],loa:['LOA check',renderLoa],setup:['Setup',renderSetup],rules:['Rules',renderRules]};
-const shownViews=()=>Object.entries(VIEWS).filter(([k])=>k==='rules'?(realTop()>=2&&!state.viewAs):!pol().hide.includes(k));
+const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],setup:['Setup',renderSetup]};
+const shownViews=()=>Object.entries(VIEWS).filter(([k])=>!pol().hide.includes(k));
 function renderTabs(cur){const over=(isMember()?myTasks():[]).filter(t=>!state.done.has(t.id)).length;
   $('#tabs').innerHTML=shownViews().map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} open">${over}</span>`:''}</a>`).join('')}
 const loadingBlock=what=>`<div class="card"><p class="empty" style="margin:0">Loading ${esc(what)} from the sheet</p><div class="skel" style="width:60%"></div><div class="skel" style="width:40%"></div></div>`;
@@ -881,8 +883,8 @@ function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,
 const canSubmit=()=>MODE==='server'&&canEdit('check','submit')&&!pol().deny.includes('submit');
 const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
 const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
-function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
-  return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(f.from)?'JAC':'',at:'JAC'})}">Log for me</button>`:''}`}
+function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing'&&st!=='date')return'';
+  return `${st==='date'?`<span class="st open" title="In the sheet with date ${shortDate(fillNear(f).date)}, not ${shortDate(f.date)}">Logged for ${shortDate(fillNear(f).date)}</span>`:'<span class="st late">Not logged</span>'}${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(f.from)?'JAC':'',at:'JAC'})}">Log for me</button>`:''}`}
 function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName()));if(!f.length&&!fullAccess())return'';
   return `<section><div class="head"><h2>Fill-ins</h2><span>${canSubmit()?'<button class="btn" data-send="fill">Open the form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a></span></div>
     <p class="note-line lead">From the staffing of each night. Whoever filled in for another flight logs it in the form</p>
@@ -1139,12 +1141,6 @@ function renderLogi(d){if(!ready('logi'))return failBlock('logi');const fl=FLIGH
     <p class="note-line lead">Orders due this night go into the mission summary. Make a receipt for each one</p>
     <div class="card list">${due.length?due.map(o=>logiRow(o,true)).join(''):`<p class="empty" style="margin:0">No orders due on ${shortDate(d)}. Orders show up once they are in Requested Logistics with this flight and ETA</p>`}</div>
     ${due.length||!recent.length?'':`<p class="note-line" style="margin:16px 0 8px">Last orders ${esc(fl)} flew</p><div class="card list">${recent.map(o=>logiRow(o,true)).join('')}</div>`}</section>`}
-
-/* ===== LOA check (needs the forum) ===== */
-function renderLoa(){return pageHead('LOA check','LOA threads from the flight forums against what was entered in the attendance tracker. Excused needs an LOA posted at least 3 hours before the night')+`
-  <div class="banner">This check needs read access to the forum, which a static page cannot have. It comes with the hosted backend. <a class="link" href="https://4thib.co.uk/forum-30.html" target="_blank" rel="noopener">Open the No. 18 forums</a></div>
-  <section><div class="head"><h2>What it will flag</h2></div><div class="card list">
-    ${[['Excused without an LOA','Attendance says Excused, no LOA thread exists'],['Excused, but LOA under 3h before','Should count as Absent'],['Absent, but LOA was on time','Should count as Excused'],['LOA posted, night ahead','Shown so the Flight IC can plan the staffing']].map(([a,b])=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span><span class="t">${a}</span><span class="meta">${b}</span></span></div>`).join('')}</div></section>`}
 
 /* ===== Setup ===== */
 const PERMS=['Attendance','LOA check','Night prep','Fill-ins','Sign off','Assign tasks'];
