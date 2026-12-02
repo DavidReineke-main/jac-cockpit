@@ -536,7 +536,7 @@ function canManage(p){if(!isMember())return false;const s=scopes();if(s.has('all
 const myName=()=>ME?.orbat?.[0]?pname(ME.orbat[0]):'';
 const myFlight=()=>[...scopes()].find(x=>x.startsWith('fl:'))?.slice(3)||null;
 // The unit whose staffing the signed-in person usually does: their flight, or 662 / ALIC
-const myUnit=()=>{const s=scopes();if(myFlight())return myFlight();if(s.has('sq:No. 662'))return'662';if(s.has('sq:ALIC')||s.has('night:ALIC'))return'ALIC';return null};
+const myUnit=()=>{const s=scopes();if(myFlight())return myFlight();if(s.has('sq:No. 662'))return'662';if(s.has('night:662'))return'662';if(s.has('sq:ALIC')||s.has('night:ALIC'))return'ALIC';return null};
 
 /* ---------- deployment cycle (shared entry "cycle") ---------- */
 const CYCLE_DEFAULT={anchor:'2026-08-31',blocks:[
@@ -1036,7 +1036,7 @@ function prepChecklists(d,u){
   const col=(key,su,label,items)=>{const val=t=>checkVal(checks,key,t),dn=items.filter(val).length,ss=staffState(d,su);
     return `<div class="card col"><div class="ch"><div><h2>${esc(label)}</h2><span class="mono" style="color:var(--fg3)">${dn} of ${items.length}</span></div><div class="prog" aria-hidden="true"><i style="width:${Math.round(dn/items.length*100)}%"></i></div></div>
       ${items.map((it,i)=>{const id=`chk-${d}-${key}-${i}`,auto=AUTO_CHECKS.has(it);return `<div class="check"><input type="checkbox" id="${id}" data-check="${key}|${esc(it)}" ${val(it)?'checked':''} ${!canCheck?'disabled':''}><label for="${id}">${esc(it)}${auto?`<small>${val(it)?'':ss==='draft'?'Staffing is in the cockpit as a draft. ':ss==='none'?'Not staffed in the cockpit. Tick by hand if it was done elsewhere. ':''}Ticks itself when the mission summary is copied for Discord</small>`:''}</label></div>`}).join('')}</div>`};
-  return `<section><div class="head"><h2>Checklists</h2><span class="meta">${canCheck?'Each unit ticks its own column: the No. 18 Flight IC, the 662 Night IC, the ALIC JTAC of the night':'Read only for your post'}</span></div>
+  return `<section><div class="head"><h2>Checklists</h2><span class="meta">${canCheck?'Each unit ticks its own column: the No. 18 Flight IC, the 662 Night IC (CPG of the night), the ALIC JTAC of the night':'Read only for your post'}</span></div>
     <div class="cols">${inScope(u)?col('18',u,`${fl} Flight`,CHECKS['18']):''}${fullAccess()||inScope('662')?col('662','662','662',CHECKS['662']):''}${fullAccess()||inScope('ALIC')?col('ALIC','ALIC','ALIC',CHECKS.ALIC):''}</div></section>`}
 
 /* ---------- Logistics: orders for the night, receipt creator, order limit check ---------- */
@@ -1265,14 +1265,16 @@ function asOption(tier,unit){const sq=unit&&!unit.startsWith('18')?unit:'No. 18'
   if(tier==='fl')return{tier,label:`${UNIT_TITLE[fl]} IC`,scopes:['fl:'+fl],units:[fl,'No. 18'],post:'Flight IC'};
   if(tier==='fl2')return{tier,label:`${UNIT_TITLE[fl]} 2IC`,scopes:['fl:'+fl],units:[fl,'No. 18'],post:'Flight 2IC'};
   if(tier==='jtac')return{tier,label:'ALIC JTAC of the night',scopes:['night:ALIC'],units:['ALIC']};
+  if(tier==='cpg')return{tier,label:'662 Night IC (CPG of the night)',scopes:['night:662'],units:['No. 662']};
   return{tier,label:`Aircrew, ${UNIT_TITLE[unit||'No. 18']}`,scopes:['self'],units:unit?(unit.startsWith('18')?[unit,'No. 18']:[unit]):['No. 18']}}
 function viewOptions(){if(!isMember()||realTop()<2)return[];const top=realTop(),o=[];
   if(top>=4)['No. 18','No. 662','ALIC'].forEach(u=>o.push(asOption('sq',u)));
   if(top>=3)['18A','18B','18C'].filter(covers).forEach(u=>{o.push(asOption('fl',u));o.push(asOption('fl2',u))});
+  if(top>=3&&covers('No. 662'))o.push(asOption('cpg','662'));
   if(top>=3&&covers('ALIC'))o.push(asOption('jtac','ALIC'));
   ['18A','18B','18C','No. 662','ALIC'].filter(covers).forEach(u=>o.push(asOption('self',u)));return o}
 async function setViewAs(o){if(!o){state.viewAs=null;state.viewPol=null;renderAcct();route();return}
-  const r=await fetch(`/api/policy/preview?tier=${o.tier==='fl2'?'fl':o.tier==='jtac'?'self':o.tier}&units=${encodeURIComponent(o.units.join(','))}`,{credentials:'same-origin'});
+  const r=await fetch(`/api/policy/preview?tier=${o.tier==='fl2'?'fl':['jtac','cpg'].includes(o.tier)?'self':o.tier}&units=${encodeURIComponent(o.units.join(','))}`,{credentials:'same-origin'});
   if(!r.ok){toast('Could not load that view');return}
   state.viewPol=await r.json();state.viewAs=o;renderAcct();route()}
 const viewBanner=()=>state.viewAs?`<div class="banner viewing">Viewing as <b>${esc(state.viewAs.label)}</b>. This is a preview, nothing you do here is saved or sent <button class="link" data-viewexit>Back to my view</button></div>`:(pol().note&&isMember()?`<div class="banner">${esc(pol().note)}</div>`:'');

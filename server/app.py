@@ -147,6 +147,9 @@ def roles_for(rows: list[dict]) -> list[dict]:
                 roles.append({"scope": "sq:No. 662", "title": "No. 662 Squadron 2IC"})
             elif p["rank"] == "Sgt":
                 roles.append({"scope": "sq:No. 662", "title": "No. 662 Night IC"})
+            elif re.search(r"gunner|cpg", p["pos"] or "", re.I):
+                # the CPG of the night is the 662 Night IC: staffing and checklist for 662
+                roles.append({"scope": "night:662", "title": "No. 662 Night IC (CPG)"})
             else:
                 roles.append({"scope": "self", "title": "No. 662"})
         elif sq == "ALIC":

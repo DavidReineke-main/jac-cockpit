@@ -13,7 +13,7 @@ The Google Sheets stay the source of truth. The server reads them, members never
 |---|---|
 | ORBAT (public) | Squadrons and flights, course progress towards the next rank, open posts, who can be promoted |
 | Admin | Deployment cycle, op-night board, tasks for your post, fill-ins, unit roster changes |
-| Night prep | No. 18 Flight IC jobs as sub-tabs (662 Night ICs and the ALIC JTAC of the night get Staffing and Checklists only): **Staffing** for the No. 18 flight, 662 and ALIC (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
+| Night prep | No. 18 Flight IC jobs as sub-tabs (the 662 Night IC, i.e. the CPG of the night, and the ALIC JTAC of the night get Staffing and Checklists only): **Staffing** for the No. 18 flight, 662 and ALIC (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
 | Setup | Deployment cycle, flight settings, 662 and ALIC callsign and crews per night, data sources, access by rank |
 
 ## What it takes off the ICs
