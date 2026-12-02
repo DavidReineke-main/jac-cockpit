@@ -746,7 +746,7 @@ function dueText(t){if(!t.due)return'No deadline';const h=Math.round((t.due-NOW(
 const isOver=t=>t.due&&t.due<NOW();
 
 /* ---------- views ---------- */
-const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],cefo:['CEFO',renderCefo],setup:['Setup',renderSetup]};
+const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],cefo:['CEFO',renderCefo],stores:['Stores',renderStores],setup:['Setup',renderSetup]};
 const shownViews=()=>Object.entries(VIEWS).filter(([k])=>!pol().hide.includes(k));
 function renderTabs(cur){const over=(isMember()?myTasks():[]).filter(t=>!state.done.has(t.id)).length;
   $('#tabs').innerHTML=shownViews().map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} open">${over}</span>`:''}</a>`).join('')}
@@ -1333,6 +1333,86 @@ document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-cefo
     const id=t.dataset.cefoq;route(true);const n=document.querySelector(`[data-cefoq="${id}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
 // classes picked from the whole arsenal stay known after a reload
 (()=>{const s=cefoStore();Object.assign(CEFO.extra,s.extraItems||{})})();
+/* ---------- Stores: a vehicle's inventory from a Stores tab as an SQF snippet for Zeus or the debug console ---------- */
+// /api/stores?tab=<gid> reads a Stores tab (JAC & 3 MED by default) and matches every line like the CEFO does
+const STORES={data:null,loading:false,err:null,extra:{},q:{},found:{}};
+// the tab, the vehicle per tab, picks and unticked lines per vehicle ('<gid>|<n>|<unit> / <vehicle>'), the empty option
+const storesStore=()=>store('jac-stores-v1')||{};
+const storesSave=s=>store('jac-stores-v1',s);
+async function storesLoad(fresh){if(STORES.loading)return;STORES.loading=true;STORES.err=null;const tab=storesStore().tab||'';
+  try{const r=await fetch(`/api/stores?tab=${encodeURIComponent(tab)}${fresh?'&fresh=1':''}`,{cache:'no-store'});
+    if(r.status===404&&tab){const s=storesStore();delete s.tab;storesSave(s);STORES.loading=false;return storesLoad(fresh)}
+    if(!r.ok)throw new Error(r.status);STORES.data=await r.json()}
+  catch(e){STORES.err=String(e.message||e)}STORES.loading=false;if(state.view==='stores')route(true)}
+const storesKey=(v,n)=>(STORES.data?.tab?.gid||'')+'|'+n+'|'+v.unit+' / '+v.role;
+const storesItem=c=>STORES.data?.items[c]||STORES.extra[c]||null;
+function storesState(){const s=storesStore(),vs=STORES.data.vehicles,gid=STORES.data.tab.gid;s.veh=s.veh||{};s.picks=s.picks||{};s.off=s.off||{};
+  let k=s.veh[gid];if(!k||!vs.some((v,n)=>storesKey(v,n)===k))k=vs.length?storesKey(vs[0],0):'';s.cur=s.veh[gid]=k;if(s.empty==null)s.empty=true;return s}
+const storesVeh=s=>{const vs=STORES.data.vehicles,n=vs.findIndex((v,n)=>storesKey(v,n)===s.cur);return n<0?null:vs[n]};
+function storesPick(s,i,ln){const p=s.picks[s.cur]?.[i];if(p&&(ln.opts.includes(p)||storesItem(p)))return p;return ln.how==='skip'?null:ln.opts[0]||null}
+// SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
+const SQF_CMD=sl=>sl==='magazine'?'addMagazineCargoGlobal':['primary','handgun','launcher','binocular'].includes(sl)?'addWeaponCargoGlobal':sl==='backpack'?'addBackpackCargoGlobal':'addItemCargoGlobal';
+const sqfStr=t=>'"'+String(t).replace(/"/g,'""')+'"';
+function storesBuild(v,s){const off=new Set(s.off[s.cur]||[]),it=c=>storesItem(c)||{c,n:c,s:'item',m:0};
+  const take=[],left=[];v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=storesPick(s,i,ln);if(c)take.push({c,n:ln.qty||1,e:it(c)});else left.push(ln)});
+  const sum=new Map();take.forEach(t=>{const x=sum.get(t.c);if(x)x.n+=t.n;else sum.set(t.c,{...t})});
+  const mass=[...sum.values()].reduce((a,t)=>a+(t.e.m||0)*t.n,0);
+  const lines=['private _v = if (!isNil "_this" && {_this isEqualType []} && {count _this > 1} && {!isNull (_this select 1)}) then {_this select 1} else {cursorObject};',
+    'if (isNull _v) exitWith {hint "Look at the vehicle"};'];
+  if(s.empty)lines.push('clearItemCargoGlobal _v; clearMagazineCargoGlobal _v; clearWeaponCargoGlobal _v; clearBackpackCargoGlobal _v;');
+  sum.forEach(t=>lines.push(`_v ${SQF_CMD(t.e.s)} [${sqfStr(t.c)}, ${t.n}];`));
+  lines.push(`hint ${sqfStr('Stores loaded: '+v.role)};`);
+  return{text:lines.join('\n'),mass,count:sum.size,left}}
+function renderStores(){
+  if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
+  if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`}
+  const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
+  if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
+  const s=storesState(),v=storesVeh(s),k=s.cur,off=new Set(s.off[k]||[]),out=storesBuild(v,s),it=storesItem;
+  const units=[...new Set(D2.vehicles.map(x=>x.unit))];
+  const row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1;
+    const sel=`<select data-stpick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}<option value="?">Other from the arsenal…</option></select>`;
+    const q=STORES.q[k+'|'+i];
+    return `<div class="row cefo-row ${off.has(i)||skip?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
+      ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} aria-label="Load ${esc(ln.text)}">`}
+      <span class="mono">${ln.qty}x</span>
+      <span><span class="t">${esc(ln.text)}</span>${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
+      <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':!c?`<span class="st late">Not found in the arsenal</span> <button class="link" data-stfind="${i}">Search</button>`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
+      ${q!=null?`<input type="search" data-stq="${i}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(STORES.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-stset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
+  // lines under a heading in the sheet ('81mm (Smoke)') stay together
+  const groups=[];v.lines.forEach((ln,i)=>{const g=ln.group||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,idx:[]});x.idx.push(i)});
+  const list=groups.map(({g,idx})=>`<section>${g?`<div class="head"><h2>${esc(g)}</h2></div>`:''}<div class="card list">${idx.map(i=>row(v.lines[i],i)).join('')}</div></section>`).join('');
+  const kg=KG(out.mass);
+  return `${pageHead('Stores',`The ${esc(v.role)}${v.unit&&!/^stores$/i.test(v.unit)?` (${esc(v.unit)})`:''} column of the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>. Untick what stays out, copy, run it on the vehicle`,tools)}
+    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>`<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="cefo-grid"><div>${list}</div>
+      <aside class="cefo-side"><section><div class="head"><h2>Script</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
+        <span class="meta">${out.count} different items for the ${esc(v.role)}</span>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-stempty ${s.empty?'checked':''}> Empty it first</label>
+        ${out.left.length?`<div class="note-line flush">Not in the script, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}
+        <button class="btn primary" data-stcopy>Copy the script</button>
+        <p class="note-line flush">Zeus: put Execute Code (ZEN) on the vehicle and paste. Debug console: look at the vehicle, paste and press Local Exec. Run it once, it adds to the cargo</p>
+        <details><summary class="meta">Show the script</summary><textarea id="stores-text" class="stores-cmd" rows="10" readonly>${esc(out.text)}</textarea></details>
+        <button class="link" data-streset>Reset my picks for this vehicle</button></div></section></aside></div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
+  if(d.stveh){s.veh[STORES.data.tab.gid]=d.stveh;storesSave(s);route(true);return}
+  if('stload'in d){STORES.data=null;storesLoad(true);route(true);return}
+  if('streset'in d){delete s.picks[s.cur];delete s.off[s.cur];storesSave(s);route(true);return}
+  if(d.stfind){STORES.q[s.cur+'|'+d.stfind]='';route(true);setTimeout(()=>document.querySelector(`[data-stq="${d.stfind}"]`)?.focus(),0);return}
+  if(d.stset){const[i,c]=d.stset.split('|'),f=(STORES.found[s.cur+'|'+i]||[]).find(x=>x.c===c);if(f){STORES.extra[c]=f;s.extraItems=s.extraItems||{};s.extraItems[c]=f}
+    (s.picks[s.cur]=s.picks[s.cur]||{})[i]=c;delete STORES.q[s.cur+'|'+i];storesSave(s);route(true);return}
+  if('stcopy'in d){const t=storesBuild(storesVeh(s),s).text;try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into Execute Code on the vehicle')}catch(err){const ta=$('#stores-text');ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
+document.addEventListener('change',e=>{const t=e.target;if(!STORES.data||!t.matches('[data-stpick],[data-sttake],[data-sttab],[data-stempty]'))return;const s=storesState();
+  if(t.matches('[data-sttab]')){s.tab=t.value;storesSave(s);STORES.data=null;STORES.q={};STORES.found={};storesLoad();route(true);return}
+  if(t.matches('[data-stempty]')){s.empty=t.checked;storesSave(s);route(true);return}
+  if(t.dataset.sttake!=null){const i=+t.dataset.sttake,o=new Set(s.off[s.cur]||[]);t.checked?o.delete(i):o.add(i);s.off[s.cur]=[...o];storesSave(s);route(true);return}
+  const i=t.dataset.stpick;if(t.value==='?'){STORES.q[s.cur+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-stq="${i}"]`)?.focus(),0);return}
+  (s.picks[s.cur]=s.picks[s.cur]||{})[i]=t.value;storesSave(s);route(true)});
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-stq]')||!STORES.data)return;const s=storesState(),key=s.cur+'|'+t.dataset.stq;STORES.q[key]=t.value;
+  clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){STORES.found[key]=[];route(true);return}
+    const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);STORES.found[key]=r.ok?(await r.json()).slice(0,12):[];
+    const id=t.dataset.stq;route(true);const n=document.querySelector(`[data-stq="${id}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
+(()=>{const s=storesStore();Object.assign(STORES.extra,s.extraItems||{})})();
 
 /* ---------- day / night ---------- */
 const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
@@ -1460,7 +1540,7 @@ async function mountGoogle(){const el=$('#gbtn');if(!el)return;
 function afterSignIn(){renderAcct();if(isMember()){state.link=null;loadAll()}route()}
 
 /* ---------- router and events ---------- */
-const OPEN_VIEWS=new Set(['orbat','cefo']);
+const OPEN_VIEWS=new Set(['orbat','cefo','stores']);
 function route(soft){let[k,sub]=location.hash.slice(1).split('-');if(!VIEWS[k]||!shownViews().some(v=>v[0]===k))k='orbat';state.view=k;
   const y=window.scrollY,active=document.activeElement?.id;renderTabs(k);
   $('#view').innerHTML=viewBanner()+(OPEN_VIEWS.has(k)||isMember()?VIEWS[k][1](sub):renderGate(k));renderSheet();

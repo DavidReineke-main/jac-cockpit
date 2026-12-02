@@ -14,6 +14,8 @@ The Google Sheets stay the source of truth. The server reads them, members never
 | ORBAT (public) | Squadrons and flights, course progress towards the next rank, open posts, who can be promoted |
 | Admin | Deployment cycle, op-night board, tasks for your post, fill-ins, unit roster changes |
 | Night prep | No. 18 Flight IC jobs as sub-tabs (the 662 Night IC, i.e. the CPG of the night, and the ALIC JTAC of the night get Staffing and Checklists only): **Staffing** for the No. 18 flight, 662 and ALIC (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
+| CEFO (public) | A role's column of a CEFO tab (JAC & 3 MED by default, the other CEFO tabs in a small select) matched to Arma classes; pick options, untick lines, copy an ACE arsenal import. Role preselected from your ORBAT post |
+| Stores (public) | A vehicle's column of a Stores tab (JAC & 3 MED STORES by default) matched the same way; untick lines, copy an SQF script that fills the vehicle (ZEN Execute Code on the vehicle, or Local Exec in the debug console while looking at it). Crates, mortar rounds and other non-inventory lines are listed to load by hand |
 | Setup | Deployment cycle, flight settings, 662 and ALIC callsign and crews per night, data sources, access by rank |
 
 ## What it takes off the ICs
@@ -50,6 +52,10 @@ SESSION_SECRET=dev COOKIE_SECURE=0 DEV_LOGIN=1 .venv/bin/uvicorn server.app:app 
 ```
 
 Open http://localhost:8080/auth/dev?uid=4792 to act as a forum user, then http://localhost:8080/. Deployment on a VPS: [docs/DEPLOY.md](docs/DEPLOY.md). Plans: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## CEFO and Stores matching
+
+`/api/cefo?tab=<gid>` and `/api/stores?tab=<gid>` read the tabs of the CEFO spreadsheet (tab list from its htmlview, names with CEFO or STORES; the MASTER sheet is ignored). Every line is matched against `arsenal/catalog.json` (built by `tools/build_arsenal.py`, rebuilt automatically when the mod repo changes): first the rules in `arsenal/cefo-aliases.json` (`match` regex, `pick` classes, optional `like`, `with`, `personal`, `note`, `skip` for crates and other non-inventory lines), else by display name, preferring our own mods' classes. Add a rule there when a line comes out as "Matched by name, check it" or "Not found".
 
 ## Not built yet
 
