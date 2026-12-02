@@ -29,6 +29,7 @@ from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 from starlette.middleware.sessions import SessionMiddleware
 
+from . import cefo as cefo_mod
 from .forum import new_code, profile_contains
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +50,7 @@ SHEETS = {
     "receipt": ("17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk", "739710028"),
     "limits": ("17yeIDGcKKAs13syNLe6sg5K-bp4pAMTe-urv2u-vutk", "1903594608"),
     "fillin": ("14LvYdQBTecAh_Gs2LRRQoQU78-PHooocRrLKSZ6YALw", "1763742951"),
+    "cefo": (cefo_mod.CEFO_SHEET, cefo_mod.CEFO_GID),
 }
 PUBLIC_SHEETS = {"orbat"}
 ENTRY_TYPES = {"staffing", "check", "setting", "cycle", "roles", "policy", "assign"}
@@ -118,6 +120,17 @@ def flight_code(p):
     return "18" + m.group(1) if m else None
 
 
+CREW_RANKS = {"SuT", "A/SAcr", "SAcr", "FSAcr", "MAcr"}
+
+
+def duty_holder(flight: str, part: str) -> str:
+    con = db()
+    row = con.execute("select payload from entries where type='setting' and key=? order by id desc limit 1", (f"duty|{flight}",)).fetchone()
+    con.close()
+    d = json.loads(row[0]) if row else {}
+    return (d or {}).get(part, "")
+
+
 def roles_for(rows: list[dict]) -> list[dict]:
     """One person can hold several rows (e.g. JAC 2IC and a pilot in C Flight)."""
     roles = []
@@ -139,7 +152,11 @@ def roles_for(rows: list[dict]) -> list[dict]:
             if p["rank"] == "FSAcr" and fc:
                 roles.append({"scope": f"fl:{fc}", "title": f"No. 18 {fc[-1]} Flight 2IC"})
             if not any(r["scope"] != "self" for r in roles):
-                roles.append({"scope": "self", "title": "No. 18 aircrew"})
+                if p["rank"] in CREW_RANKS and fc:
+                    # crew ranks of a flight: the Flight IC can hand them the casualty and reinsert (MERT) reports
+                    roles.append({"scope": f"crew:{fc}", "title": f"No. 18 {fc[-1]} Flight aircrew"})
+                else:
+                    roles.append({"scope": "self", "title": "No. 18 aircrew"})
         elif sq == "No. 662":
             if p["rank"] in ("Lt", "2Lt"):
                 roles.append({"scope": "sq:No. 662", "title": "No. 662 Squadron IC"})
@@ -171,7 +188,10 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
         return can_set_policy(roles, key)
     if "all" in scopes:
         return True
-    command = [s for s in scopes if s != "self"]
+    command = [s for s in scopes if s != "self" and not s.startswith("crew:")]
+    if etype == "check" and key == "casualty" and not command:
+        # aircrew send the casualty and reinsert report when their Flight IC gave that part to the crew
+        return any(duty_holder(s[5:], "casualty") == "Crew" for s in scopes if s.startswith("crew:"))
     if etype in ("staffing", "assign"):
         unit = key.split("|")[-1]
         if unit in ("662", "ALIC"):
@@ -686,6 +706,55 @@ async def get_receipt(rid: str, ext: str):
     if not row or RECEIPT_TYPES[row[0]][1] != ext:
         raise HTTPException(404)
     return Response(row[1], media_type=row[0], headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+# ---------- CEFO loadouts ----------
+_cefo_built: dict = {}
+
+
+async def cefo_source() -> None:
+    """Follow the CEFO link from Setup: same spreadsheet id, the tab named like 'JAC & 3 MED CEFO' (never the Stores tabs)."""
+    con = db()
+    row = con.execute("select payload from entries where type='setting' and key='cefo' order by id desc limit 1").fetchone()
+    con.close()
+    url = json.loads(row[0]) if row else ""
+    m = re.search(r"/d/([A-Za-z0-9_-]{20,})", url if isinstance(url, str) else "")
+    sid = m.group(1) if m else cefo_mod.CEFO_SHEET
+    if SHEETS["cefo"][0] == sid:
+        return
+    gid = cefo_mod.CEFO_GID
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+            h = (await c.get(f"https://docs.google.com/spreadsheets/d/{sid}/htmlview")).text
+        for name, g in re.findall(r'\{name: "([^"]+)", pageUrl: "[^"]*gid=(\d+)', h):
+            if cefo_mod.TAB_NAME.search(name.encode().decode("unicode_escape")):
+                gid = g
+                break
+    except httpx.HTTPError:
+        return
+    SHEETS["cefo"] = (sid, gid)
+    _cache.pop("cefo", None)
+
+
+@app.get("/api/cefo")
+async def cefo(fresh: int = 0):
+    await cefo_source()
+    text = await sheet_csv("cefo", 20 if fresh else CACHE_SECONDS)
+    key = (hashlib.sha1(text.encode()).hexdigest(), cefo_mod.CATALOG.stat().st_mtime if cefo_mod.CATALOG.exists() else 0,
+           cefo_mod.ALIASES.stat().st_mtime)
+    if _cefo_built.get("key") != key:
+        out = cefo_mod.build(text)
+        sid, gid = SHEETS["cefo"]
+        out["sheet"] = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={gid}"
+        _cefo_built.update(key=key, out=out)
+    return JSONResponse(_cefo_built["out"], headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/arsenal/search")
+async def arsenal_search(slot: str = "", q: str = ""):
+    if len(q.strip()) < 2:
+        return []
+    return cefo_mod.search(slot, q[:60])
 
 
 @app.get("/")

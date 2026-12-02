@@ -535,7 +535,7 @@ function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes
   if(type==='staffing'){const u=key.split('|').pop();if(u==='662'||u==='ALIC')return s.has('sq:'+SQ_OF[u])||s.has('night:'+u);return s.has('fl:'+u)||s.has('sq:No. 18')}
   if(type==='setting'&&key.startsWith('staff|'))return s.has('sq:'+SQ_OF[key.split('|')[1]]);
   if(type==='setting')return /^(cas|duty)\|/.test(key)?(s.has('fl:'+key.split('|')[1])&&myPostIn(key.split('|')[1])!=='Flight 2IC'||s.has('sq:No. 18')):s.has('sq:No. 18');
-  if(type==='check')return[...s].some(x=>x!=='self');
+  if(type==='check')return[...s].some(x=>x!=='self'&&!x.startsWith('crew:'))||key==='casualty'&&[...s].some(x=>x.startsWith('crew:')&&dutyOf(x.slice(5)).casualty==='Crew');
   if(type==='roles')return s.has('sq:'+SQ_OF[key]);return false}
 function inScope(u){const s=scopes();if(s.has('all'))return true;if(!u)return false;
   if(u.startsWith('18'))return s.has('sq:No. 18')||s.has('fl:'+u);return s.has('sq:'+(SQ_OF[u]||u))||s.has('night:'+u)}
@@ -922,7 +922,7 @@ const colOf=u=>u.startsWith('18')?'18':u;
 function checkVal(checks,col,text){const v=checks?.[col];if(!v)return false;if(Array.isArray(v)){const i=(OLD_CHECKS[col]||[]).indexOf(text);return i>=0&&!!v[i]}return!!v[text]}
 function checkMap(checks,col){const v=checks?.[col];if(!v)return{};if(!Array.isArray(v))return{...v};const m={};(OLD_CHECKS[col]||[]).forEach((t,i)=>{if(v[i])m[t]=true});return m}
 // a flight only sees its own nights; HQ and squadron leads see all
-function prepNights(){const own=d=>fullAccess()||!myFlight()||scopes().has('fl:'+FLIGHT_OF_DAY[WD(d)]);
+function prepNights(){const mf=myFlight()||myCrewFlight(),own=d=>fullAccess()||!mf||FLIGHT_OF_DAY[WD(d)]===mf||scopes().has('fl:'+FLIGHT_OF_DAY[WD(d)]);
   const past=opNights(iso(new Date(NOW().getTime()-24*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(own).slice(-2),next=opNights(TODAY(),iso(new Date(NOW().getTime()+42*DAY))).filter(own).slice(0,3);return[...past,...next]}
 /* Which unit's staffing is open: picked in the tab, else your own 662 / ALIC, else the flight of the night */
 function staffUnitFor(d){if(non18())return myUnit();const opts=[FLIGHT_OF_DAY[WD(d)],'662','ALIC'];if(opts.includes(state.staffUnit))return state.staffUnit;const mu=myUnit();return mu==='662'||mu==='ALIC'?mu:opts[0]}
@@ -960,11 +960,14 @@ function reportText(d,u,st){const pdt=weekOf(d)?.b.kind==='pdt',fl=FLIGHT_NAME[u
 /* Night prep holds the Flight IC's jobs, one sub-tab each */
 const SUBS=[['staffing','Staffing'],['logistics','Logistics'],['reports','Report'],['casualty','Casualty and reinsert'],['checklists','Checklists']];
 const DUTY_POSTS=['Flight IC','Flight 2IC'];
+// the casualty and reinsert (MERT) reports can also go to the crew: every aircrew rank of the flight
+const dutyPosts=k=>k==='casualty'?[...DUTY_POSTS,'Crew']:DUTY_POSTS;
 const dutyOf=u=>{const d=entry('setting','duty|'+u)||{};return Object.fromEntries(SUBS.map(([k])=>[k,d[k]||(k==='casualty'?(entry('setting','cas|'+u)||'Flight 2IC'):'Flight IC')]))};
 const fullAccess=()=>{const s=scopes();return s.has('all')||s.has('sq:No. 18')};
 // the post you hold in that flight: from the ORBAT role title, or the previewed post
-function myPostIn(u){if(state.viewAs)return scopes().has('fl:'+u)?state.viewAs.post:null;
-  const r=(ME?.roles||[]).find(x=>x.scope==='fl:'+u);return r?(/Flight 2IC$/.test(r.title)?'Flight 2IC':'Flight IC'):null}
+function myPostIn(u){if(state.viewAs)return scopes().has('fl:'+u)?state.viewAs.post:scopes().has('crew:'+u)?'Crew':null;
+  const r=(ME?.roles||[]).find(x=>x.scope==='fl:'+u);return r?(/Flight 2IC$/.test(r.title)?'Flight 2IC':'Flight IC'):scopes().has('crew:'+u)?'Crew':null}
+const myCrewFlight=()=>[...scopes()].find(x=>x.startsWith('crew:'))?.slice(5)||null;
 const isIC=u=>fullAccess()||myPostIn(u)==='Flight IC';
 // every post sees only the parts the Flight IC gave to it in Setup; the IC sees all
 // 662 (Night IC) and ALIC (JTAC of the night) only staff and tick their checklist. Logistics, reports and casualty are No. 18 jobs
@@ -1029,7 +1032,7 @@ function prepStaffing(d,fu){
 function prepCasualty(d,u){
   const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',past=d<=TODAY(),owner=casOwner(u);
   const calls=st.crews.filter(c=>c.slots.some(s=>s.who&&s.who!=='GAPPED')).map(c=>c.call),got=(D.reinsert||[]).filter(x=>x.date===d),list=calls.length?calls:['Vortex 1-1','Vortex 1-2'];
-  const ok=canSubmit()||canForm(),nums=`<label class="meta">Reinserts <input type="number" min="0" max="99" data-casf="reinserts" style="width:64px"></label> <label class="meta">Extracted <input type="number" min="0" max="99" data-casf="extracted" style="width:64px"></label>`;
+  const ok=canSubmit()||canForm()&&canEdit('check','casualty'),nums=`<label class="meta">Reinserts <input type="number" min="0" max="99" data-casf="reinserts" style="width:64px"></label> <label class="meta">Extracted <input type="number" min="0" max="99" data-casf="extracted" style="width:64px"></label>`;
   return `<section><div class="head"><h2>Casualty and reinsert reports</h2><a class="link" href="${LINKS.casualtyForm}" target="_blank" rel="noopener">Open the form</a></div>
     <p class="note-line lead">One entry per callsign, sent straight to the Extracted Casualties Report form for ${shortDate(d)}. The ${esc(owner)} makes sure, set in Setup</p>
     <div class="card list">${list.map(c=>{const x=got.find(g=>g.call===c);
@@ -1181,7 +1184,7 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
     </tbody></table></div><div class="foot" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label for="anchor">Cycle starts Monday</label><input type="date" id="anchor" value="${CYCLE().anchor}" ${canEdit('cycle')?'':'disabled'}><span>To shift an admin week, change its weeks. Everything after it moves along</span></div></div></section>
   <section><div class="head"><h2>Flight settings, No. 18</h2><span class="meta">Each Flight IC sets their own</span></div>
     <div class="card list">${['18A','18B','18C'].filter(f=>fullAccess()||scopes().has('fl:'+f)).map(f=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span class="t">${UNIT_LABEL[f]}, who does what in Night prep</span>
-      <div class="fields g2" style="margin-top:8px">${SUBS.map(([k,l])=>`<label>${l}<select data-duty="${f}|${k}" ${canEdit('setting','duty|'+f)?'':'disabled'}>${DUTY_POSTS.map(o=>`<option ${dutyOf(f)[k]===o?'selected':''}>${o}</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}
+      <div class="fields g2" style="margin-top:8px">${SUBS.map(([k,l])=>`<label>${l}<select data-duty="${f}|${k}" ${canEdit('setting','duty|'+f)?'':'disabled'}>${dutyPosts(k).map(o=>`<option value="${o}" ${dutyOf(f)[k]===o?'selected':''}>${o==='Crew'?'Crew (any aircrew rank)':o}</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}
       ${[['courses','Course postings forum','New course threads open here with the post filled in'],['reports','Patrol reports forum','The patrol report opens a new thread here']].map(([k,t,m])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="forum-${k}"><span class="t">${t}</span><span class="meta">${m}. The number in the forum link, e.g. forum-30.html is 30</span></label><input type="text" inputmode="numeric" id="forum-${k}" data-forum="${k}" value="${esc(forumFid(k))}" placeholder="Forum number" ${canEdit('setting','forum|'+k)?'':'disabled'}></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="cefo-def"><span class="t">Default CEFO link</span><span class="meta">Prefills the mission summary</span></label><input type="url" id="cefo-def" value="${esc(entry('setting','cefo')||'')}" placeholder="Link to the current CEFO" ${canEdit('setting','cefo')?'':'disabled'}></div></div></section>
   <section><div class="head"><h2>Staffing, 662 and ALIC</h2><span class="meta">Set by the squadron lead. Applies to nights not staffed yet</span></div>
@@ -1286,7 +1289,7 @@ function asOption(tier,unit){const sq=unit&&!unit.startsWith('18')?unit:'No. 18'
   if(tier==='fl2')return{tier,label:`${UNIT_TITLE[fl]} 2IC`,scopes:['fl:'+fl],units:[fl,'No. 18'],post:'Flight 2IC'};
   if(tier==='jtac')return{tier,label:'ALIC JTAC of the night',scopes:['night:ALIC'],units:['ALIC']};
   if(tier==='cpg')return{tier,label:'662 Night IC (CPG of the night)',scopes:['night:662'],units:['No. 662']};
-  return{tier,label:`Aircrew, ${UNIT_TITLE[unit||'No. 18']}`,scopes:['self'],units:unit?(unit.startsWith('18')?[unit,'No. 18']:[unit]):['No. 18']}}
+  return{tier,label:`Aircrew, ${UNIT_TITLE[unit||'No. 18']}`,scopes:unit&&unit.startsWith('18')?['crew:'+unit]:['self'],units:unit?(unit.startsWith('18')?[unit,'No. 18']:[unit]):['No. 18']}}
 function viewOptions(){if(!isMember()||realTop()<2)return[];const top=realTop(),o=[];
   if(top>=4)['No. 18','No. 662','ALIC'].forEach(u=>o.push(asOption('sq',u)));
   if(top>=3)['18A','18B','18C'].filter(covers).forEach(u=>{o.push(asOption('fl',u));o.push(asOption('fl2',u))});

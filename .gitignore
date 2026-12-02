@@ -6,3 +6,5 @@ __pycache__/
 .claude/
 .venv/
 *.db
+# built from the mod repo by tools/build_arsenal.py
+arsenal/catalog.json
