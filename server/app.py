@@ -11,6 +11,7 @@ Run:  uvicorn server.app:app --host 127.0.0.1 --port 8080
 """
 from __future__ import annotations
 
+import asyncio
 import csv
 import hashlib
 import io
@@ -797,6 +798,19 @@ async def cefo_answer(kind: str, tab: str, fresh: int):
         out["sheet"] = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={gid}"
         hit = _cefo_built[(kind, key)] = (stamp, out)
     return JSONResponse({**hit[1], "tab": pick, "tabs": tabs}, headers={"Cache-Control": "no-store"})
+
+
+@app.on_event("startup")
+async def warm_cefo():
+    """Read the arsenal catalog and the default CEFO and Stores tabs right after a restart, so the first visitor does not wait."""
+    async def go():
+        try:
+            await asyncio.to_thread(cefo_mod.catalog)
+            await cefo()
+            await stores()
+        except Exception:  # noqa: BLE001 - warming is best effort
+            pass
+    asyncio.create_task(go())
 
 
 @app.get("/api/cefo")

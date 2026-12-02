@@ -42,21 +42,42 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 @media (min-width:720px){.wrap{padding-left:max(32px,env(safe-area-inset-left,0px));padding-right:max(32px,env(safe-area-inset-right,0px))}}
 
 header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-.bar{display:flex;align-items:center;gap:24px;height:56px}
+.bar{display:flex;align-items:center;gap:8px 24px;min-height:56px}
+@media (max-width:1060px) and (min-width:901px){.bar{column-gap:12px}nav.tabs a{padding:0 9px}}
 .logo{font-size:16px;font-weight:500;white-space:nowrap}
 .logo span{color:var(--fg3);font-weight:400}
-nav.tabs{display:flex;gap:4px;overflow-x:auto;margin-right:auto;scrollbar-width:none}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;margin-right:auto;scrollbar-width:none;flex:none;max-width:100%}
+/* the menu always shows in full; the account area is two small buttons with pop-overs */
+.pillbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--card);color:var(--fg);font:inherit;font-size:13px;cursor:pointer;max-width:9.5em}
+.pillbtn .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pillbtn .car{font-size:10px;color:var(--fg3);flex:none}
+.pillbtn.on{border-color:var(--accent);color:var(--accent)}
+.pillbtn.me{border-color:transparent;background:none;max-width:11em;min-width:4em;flex:0 1 auto}.pillbtn.me:hover{background:var(--raised)}
+.pop{position:absolute;top:calc(100% + 8px);right:0;max-height:calc(100vh - 90px);overflow-y:auto;z-index:20;min-width:240px;max-width:320px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;display:grid;gap:2px;white-space:normal}
+.pop button.opt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+.pop button.opt:hover{background:var(--raised)}
+.pop button.opt[aria-checked="true"]::after{content:"✓";margin-left:auto;color:var(--accent)}
+.pop .pwho{padding:10px 10px 8px;display:flex;flex-direction:column;gap:2px}.pop .pwho b{font-weight:500}
+.pop .sep{height:1px;background:var(--line);margin:4px 0}
+.pop .head{padding:6px 10px 2px;font-size:12px;color:var(--fg3);text-transform:uppercase;letter-spacing:.04em}
+.loadbar{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden}
+.loadbar::before{content:"";position:absolute;inset:0;width:30%;background:var(--accent);animation:loadslide 1s ease-in-out infinite}
+@keyframes loadslide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+.empty.loading::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line-strong);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.logo{flex:none}
 nav.tabs a{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:8px;color:var(--fg2);text-decoration:none;white-space:nowrap;transition:background-color .15s var(--ease),color .15s var(--ease)}
 nav.tabs a:hover{background:var(--raised);color:var(--fg)}
 nav.tabs a[aria-current="page"]{background:var(--raised);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
 nav.tabs .n{font-family:var(--f-mono);font-size:12px;color:var(--neg)}
-.sync{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;cursor:pointer;flex:none}
+.logo{display:flex;align-items:center;gap:6px}
+.sync{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;flex:none;margin-left:2px}
 .sync:hover{background:var(--raised)}
 .sync i{transition:transform .2s var(--ease)} .sync:hover i{transform:scale(1.4)}
 .sync.busy i{animation:syncpulse 1s ease-in-out infinite} @keyframes syncpulse{50%{opacity:.35}}
-.sync i{width:8px;height:8px;border-radius:50%;background:var(--pos)}
+.sync i{width:6px;height:6px;border-radius:50%;background:var(--pos)}
 .sync.busy i{background:var(--caution)} .sync.err i{background:var(--neg)}
-@media (max-width:760px){.bar{height:auto;flex-wrap:wrap;gap:8px 16px;padding-block:12px}.sync{margin-left:auto}nav.tabs{order:3;width:100%;margin-right:0}}
+@media (max-width:900px){.bar{height:auto;flex-wrap:wrap;gap:8px 16px;padding-block:12px}nav.tabs{order:3;width:100%;margin-right:0;flex-wrap:wrap;overflow:visible}.acct{min-height:0}}
 
 a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
@@ -297,7 +318,10 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .skel{height:12px;border-radius:6px;background:var(--raised);margin:16px}
 
 /* account and sign-in */
-.acct{display:flex;align-items:center;gap:12px;font-size:13px;white-space:nowrap}
+.acct{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;min-width:0;flex:0 1 auto;position:relative;margin-left:auto}
+.acct a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.acct>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.acct button{flex:none}
 .acct span{color:var(--fg2)}
 .gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;max-width:880px}
 @media (max-width:760px){.gate{grid-template-columns:minmax(0,1fr)}}
@@ -308,7 +332,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .gate label{display:grid;gap:4px;font-size:13px;color:var(--fg3)}
 .gate input{width:100%}
 .gate .err{color:var(--neg);font-size:13px}
-@media (max-width:760px){.acct{order:2}}
+@media (max-width:900px){.acct{order:2;margin-left:auto}#theme{order:2}nav.tabs{margin-left:-12px}}
 
 .subtabs{display:flex;gap:24px;box-shadow:inset 0 -1px 0 var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin-top:-16px}
 .subtabs::-webkit-scrollbar{display:none}
@@ -353,7 +377,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;z-index:40}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* dialog for sending to the forms */
-#acct{display:flex;gap:12px;align-items:center}.viewas{height:30px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px;max-width:200px}
+#acct{display:flex;gap:12px;align-items:center;min-width:0}.viewas{height:30px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;font-size:13px;max-width:200px}
 .banner.viewing{margin-bottom:16px;background:color-mix(in srgb,var(--caution) 14%,var(--card));color:var(--fg)}
 .rules-for{display:grid;gap:4px;font-size:12px;color:var(--fg3)}.rules-for select{height:34px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;font-size:14px}
 .chk{display:flex!important;gap:8px;align-items:center;font-size:14px;color:var(--fg)}.chk input{width:auto}
@@ -369,12 +393,12 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 <body>
 <header class="top">
   <div class="wrap bar">
-    <div class="logo">JAC Cockpit <span>4th IB</span></div>
+    <div class="logo">JAC Cockpit <span>4th IB</span><button class="sync busy" id="sync" type="button" title="Loading sheets" aria-label="Loading sheets"><i aria-hidden="true"></i></button></div>
     <nav class="tabs" id="tabs" aria-label="Views"></nav>
-    <button class="sync busy" id="sync" type="button" title="Loading sheets" aria-label="Loading sheets"><i aria-hidden="true"></i></button>
     <div class="acct" id="acct"></div>
     <button class="btn theme" id="theme" type="button"></button>
   </div>
+  <div class="loadbar" id="loadbar" hidden></div>
 </header>
 <div class="wrap"><main id="view"></main></div>
 <div class="toast" id="toast" hidden role="status"></div>
@@ -504,7 +528,7 @@ let PEOPLE=[];
 function applyData(){PEOPLE=(D.orbat?.people||[]).map((p,i)=>({...p,id:'p'+i,done:new Set(p.done)}))}
 // The ORBAT is public. Everything else is read through the server for signed-in members only.
 const sourceUrl=k=>MODE==='server'?`/api/sheet/${k}`:csvUrl(SHEETS[k]);
-async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;try{
+async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;busy(1);try{
   setSync('busy','Loading sheets');
   const keys=isMember()?Object.keys(SHEETS):['orbat'];
   const jobs=keys.map(async k=>{const r=await fetch(sourceUrl(k)+(fresh&&MODE==='server'?'?fresh=1':''),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error(r.status);D[k]=PARSERS[k](parseCSV(await r.text()));delete D.errors[k]});
@@ -515,7 +539,7 @@ async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;try{
   store('jac-cache-v1',isMember()?{orbat:D.orbat,ua:D.ua,roster:D.roster,logi:D.logi,reinsert:D.reinsert,fillin:D.fillin,receipt:D.receipt,limits:D.limits,read:D.read}:{orbat:D.orbat,read:D.read});
   const bad=Object.keys(D.errors).length;
   setSync(bad?'err':'',bad?`${bad} source${bad>1?'s':''} failed, ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:`Updated ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`);
-  }finally{loadAll.busy=false}route(true);
+  }finally{loadAll.busy=false;busy(-1)}route(true);
 }
 function setSync(cls,txt){const el=$('#sync');el.className='sync '+cls;const t=cls==='busy'?txt:`${txt}. Click to refresh`;el.title=t;el.setAttribute('aria-label',t)}
 const ready=k=>!!D[k];
@@ -1233,11 +1257,11 @@ const JAC_CEFO_GID='1293904544';
 const cefoStore=()=>{const s=store('jac-cefo-v1')||{};if(!s.v){const p=k=>k.includes('|')?k:JAC_CEFO_GID+'|'+k,re=o=>Object.fromEntries(Object.entries(o||{}).map(([k,v])=>[p(k),v]));
   s.picks=re(s.picks);s.off=re(s.off);if(s.role){s.roles={[JAC_CEFO_GID]:p(s.role)};delete s.role}s.v=2}return s};
 const cefoSave=s=>store('jac-cefo-v1',s);
-async function cefoLoad(fresh){if(CEFO.loading)return;CEFO.loading=true;CEFO.err=null;const tab=cefoStore().tab||'';
+async function cefoLoad(fresh){if(CEFO.loading)return;CEFO.loading=true;CEFO.err=null;busy(1);const tab=cefoStore().tab||'';
   try{const r=await fetch(`/api/cefo?tab=${encodeURIComponent(tab)}${fresh?'&fresh=1':''}`,{cache:'no-store'});
-    if(r.status===404&&tab){const s=cefoStore();delete s.tab;cefoSave(s);CEFO.loading=false;return cefoLoad(fresh)}
+    if(r.status===404&&tab){const s=cefoStore();delete s.tab;cefoSave(s);CEFO.loading=false;busy(-1);return cefoLoad(fresh)}
     if(!r.ok)throw new Error(r.status);CEFO.data=await r.json()}
-  catch(e){CEFO.err=String(e.message||e)}CEFO.loading=false;if(state.view==='cefo')route(true)}
+  catch(e){CEFO.err=String(e.message||e)}CEFO.loading=false;busy(-1);if(state.view==='cefo')route(true)}
 const cefoKey=r=>(CEFO.data?.tab?.gid||'')+'|'+r.unit+' / '+r.role;
 // a small select for the other tabs of a kind; the JAC & 3 MED tab stays first
 const tabPick=(data,attr,label)=>data.tabs.length>1?`<label class="tab-pick"><span class="meta">${label}</span><select ${attr}>${[...data.tabs].sort((a,b)=>(b.gid===data.tab.gid&&data.tab.default)-(a.gid===data.tab.gid&&data.tab.default)||/JAC/.test(b.name)-/JAC/.test(a.name)).map(t=>`<option value="${esc(t.gid)}" ${t.gid===data.tab.gid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:'';
@@ -1288,7 +1312,7 @@ function cefoBuild(role,s){
 const CEFO_GROUPS=[['Weapon',['primary','handgun','launcher','muzzle','optic','pointer','bipod']],['Worn',['uniform','vest','backpack','headgear','facewear','nvg','binocular']],['Ammunition and grenades',['magazine']],['Kit',null]];
 function renderCefo(){
   if(MODE!=='server')return pageHead('CEFO loadout')+'<p class="empty">Only on the cockpit server</p>';
-  if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','A CEFO column as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`}
+  if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','A CEFO column as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`.replace('class="empty"',CEFO.err?'class="empty"':'class="empty loading"')}
   const s=cefoState(),roles=CEFO.data.roles,role=roles.find(r=>cefoKey(r)===s.role),k=cefoKey(role),off=new Set(s.off?.[k]||[]),out=cefoBuild(role,s);
   const units=[...new Set(roles.map(r=>r.unit))];
   const it=c=>cefoItem(c);
@@ -1339,11 +1363,11 @@ const STORES={data:null,loading:false,err:null,extra:{},q:{},found:{}};
 // the tab, the vehicle per tab, picks and unticked lines per vehicle ('<gid>|<n>|<unit> / <vehicle>'), the empty option
 const storesStore=()=>store('jac-stores-v1')||{};
 const storesSave=s=>store('jac-stores-v1',s);
-async function storesLoad(fresh){if(STORES.loading)return;STORES.loading=true;STORES.err=null;const tab=storesStore().tab||'';
+async function storesLoad(fresh){if(STORES.loading)return;STORES.loading=true;STORES.err=null;busy(1);const tab=storesStore().tab||'';
   try{const r=await fetch(`/api/stores?tab=${encodeURIComponent(tab)}${fresh?'&fresh=1':''}`,{cache:'no-store'});
-    if(r.status===404&&tab){const s=storesStore();delete s.tab;storesSave(s);STORES.loading=false;return storesLoad(fresh)}
+    if(r.status===404&&tab){const s=storesStore();delete s.tab;storesSave(s);STORES.loading=false;busy(-1);return storesLoad(fresh)}
     if(!r.ok)throw new Error(r.status);STORES.data=await r.json()}
-  catch(e){STORES.err=String(e.message||e)}STORES.loading=false;if(state.view==='stores')route(true)}
+  catch(e){STORES.err=String(e.message||e)}STORES.loading=false;busy(-1);if(state.view==='stores')route(true)}
 const storesKey=(v,n)=>(STORES.data?.tab?.gid||'')+'|'+n+'|'+v.unit+' / '+v.role;
 const storesItem=c=>STORES.data?.items[c]||STORES.extra[c]||null;
 function storesState(){const s=storesStore(),vs=STORES.data.vehicles,gid=STORES.data.tab.gid;s.veh=s.veh||{};s.picks=s.picks||{};s.off=s.off||{};
@@ -1365,7 +1389,7 @@ function storesBuild(v,s){const off=new Set(s.off[s.cur]||[]),it=c=>storesItem(c
   return{text:lines.join('\n'),mass,count:sum.size,left}}
 function renderStores(){
   if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
-  if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`}
+  if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
   const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
   const s=storesState(),v=storesVeh(s),k=s.cur,off=new Set(s.off[k]||[]),out=storesBuild(v,s),it=storesItem;
@@ -1488,11 +1512,24 @@ async function rulesAction(d,b){const R=state.rules,p=R?.draft;
     try{const r=await fetch('/api/policy/draft',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,current:p})});const j=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(j.detail||r.status);R.draft=j;R.msg='Draft ready. Check it below, then save'}catch(e){R.msg=e.message}R.busy=false;route(true);return true}
   return false}
-function renderAcct(){const el=$('#acct');if(MODE!=='server'){el.innerHTML=SERVER_URL?`<a class="link" href="${esc(SERVER_URL)}">Sign in</a>`:'';return}
-  if(!ME){el.innerHTML='<a class="link" href="#admin">Sign in</a>';return}
-  const title=(ME.roles||[]).find(r=>r.scope!=='self')?.title||(ME.roles||[])[0]?.title||'';
-  const vo=viewOptions();
-  el.innerHTML=`${vo.length?`<select id="viewas" aria-label="View as" class="viewas"><option value="">My view</option>${vo.map((o,i)=>`<option value="${i}" ${state.viewAs?.label===o.label?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`:''}<span>${esc(myName()||ME.name||ME.email)}${title?` · ${esc(title)}`:''}</span><button class="link" data-logout>Sign out</button>`}
+function renderAcct(){const el=$('#acct');if(MODE!=='server'){el.innerHTML=SERVER_URL?`<a class="btn" href="${esc(SERVER_URL)}">Sign in</a>`:'';return}
+  if(!ME){el.innerHTML='<a class="btn primary" href="#admin">Sign in</a>';return}
+  const title=(ME.roles||[]).find(r=>r.scope!=='self')?.title||(ME.roles||[])[0]?.title||'',name=myName()||ME.name||ME.email,vo=viewOptions(),open=state.pop;
+  const va=vo.length?`<button class="pillbtn ${state.viewAs?'on':''}" data-pop="va" aria-haspopup="true" aria-expanded="${open==='va'}" title="View as: ${esc(state.viewAs?.label||'My view')}"><span class="lbl">${esc(state.viewAs?.label||'My view')}</span><span class="car">▾</span></button>`:'';
+  const me=`<button class="pillbtn me" data-pop="me" aria-haspopup="true" aria-expanded="${open==='me'}" title="${esc(name)}"><span class="lbl">${esc(name)}</span><span class="car">▾</span></button>`;
+  const pop=open==='va'&&vo.length?`<div class="pop" role="menu"><div class="head">View as</div><button class="opt" role="menuitemradio" aria-checked="${!state.viewAs}" data-va="">My view</button>${vo.map((o,i)=>`<button class="opt" role="menuitemradio" aria-checked="${state.viewAs?.label===o.label}" data-va="${i}">${esc(o.label)}</button>`).join('')}</div>`
+    :open==='me'?`<div class="pop" role="menu"><div class="pwho"><b>${esc(name)}</b>${title?`<span class="meta">${esc(title)}</span>`:''}${ME.email?`<span class="meta">${esc(ME.email)}</span>`:''}</div>
+      ${(ME.roles||[]).length>1?`<div class="sep"></div><div class="head">Posts</div>${ME.roles.map(r=>`<div class="meta" style="padding:2px 10px">${esc(r.title)}</div>`).join('')}`:''}
+      <div class="sep"></div><button class="opt" role="menuitem" data-logout>Sign out</button></div>`:'';
+  el.innerHTML=va+me+pop}
+// pop-overs in the header close on a click elsewhere or Escape
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pop],[data-va]');
+  if(b?.dataset.pop!=null){state.pop=state.pop===b.dataset.pop?null:b.dataset.pop;renderAcct();return}
+  if(b?.dataset.va!=null){const v=b.dataset.va;state.pop=null;setViewAs(v===''?null:viewOptions()[+v]);renderAcct();return}
+  if(state.pop&&!e.target.closest('.pop')){state.pop=null;renderAcct()}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.pop){state.pop=null;renderAcct()}});
+/* Loading: a bar under the header while anything is read, so a click that waits on the server shows that it does */
+const busy=(()=>{let n=0;return d=>{n=Math.max(0,n+d);const b=document.getElementById('loadbar');if(b)b.hidden=!n}})();
 /* ---------- "view as": what a lower post sees, from the rules above it ---------- */
 const UNIT_TITLE={'18A':'Alpha Flight','18B':'Bravo Flight','18C':'Charlie Flight','No. 18':'No. 18','No. 662':'No. 662','ALIC':'ALIC'};
 function asOption(tier,unit){const sq=unit&&!unit.startsWith('18')?unit:'No. 18',fl=unit&&unit.startsWith('18')?unit:'18A';
@@ -1676,6 +1713,7 @@ async function boot(){
 }
 boot();
 setInterval(()=>{if(document.visibilityState==='visible')loadAll()},10*60*1000);
+if(MODE==='server')setTimeout(()=>{if(!CEFO.data)cefoLoad();if(!STORES.data)storesLoad()},3000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D.read&&Date.now()-new Date(D.read)>5*60*1000)loadAll()});
 </script>
 </body>
