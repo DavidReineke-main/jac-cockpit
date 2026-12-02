@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -379,6 +380,9 @@ FORM_CHOICES = {
 }
 
 
+_submit_lock = threading.Lock()
+
+
 @app.post("/api/submit/{form}")
 async def submit_form(form: str, request: Request):
     me = await require_member(request)
@@ -407,17 +411,33 @@ async def submit_form(form: str, request: Request):
         if not v or len(v) > 60 or (form == "casualty" and not v.isdigit()):
             raise HTTPException(400, f"Invalid {key}")
         data[f"entry.{fid}"] = v
-    fingerprint = form + "|" + json.dumps(sorted(data.items()))
-    with db() as con:
-        if con.execute("select 1 from entries where type='submit' and key=?", (fingerprint,)).fetchone():
-            raise HTTPException(409, "This was already sent from the cockpit")
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
-        r = await c.post(spec["url"], data=data)
-    if r.status_code != 200:
-        raise HTTPException(502, "Google did not accept the form")
+    if form == "fill":
+        # one fill-in per person and night, whatever units were picked
+        fingerprint = "fill|" + squash(str(body.get("name", ""))).lower() + "|" + d.date().isoformat()
+    else:
+        fingerprint = form + "|" + json.dumps(sorted(data.items()))
     ts = datetime.now(timezone.utc).isoformat()
-    with db() as con:
-        con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)", (ts, "submit", fingerprint, json.dumps(body), me["forum_uid"]))
+    # the row is claimed before Google is asked, so a double click or two people at once cannot send it twice
+    with _submit_lock:
+        with db() as con:
+            if con.execute("select 1 from entries where type='submit' and key=?", (fingerprint,)).fetchone():
+                raise HTTPException(409, "This was already sent from the cockpit")
+            con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)", (ts, "submit", fingerprint, json.dumps(body), me["forum_uid"]))
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+            r = await c.post(spec["url"], data=data)
+        ok = r.status_code == 200
+    except httpx.HTTPError:
+        ok = False
+    if not ok:
+        with db() as con:
+            con.execute("delete from entries where type='submit' and key=?", (fingerprint,))
+        raise HTTPException(502, "Google did not accept the form")
+    if form == "fill":
+        # remember where this person comes from, for the next time (reserves and outsiders are not in our ORBAT)
+        with db() as con:
+            con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)",
+                        (ts, "setting", "fillfrom|" + squash(str(body.get("name", ""))).lower(), json.dumps(str(body.get("from", ""))), me["forum_uid"]))
     return {"ts": ts}
 
 

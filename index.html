@@ -662,6 +662,9 @@ const saveDone=()=>store('jac-done-v1',[...state.done]);
 /* ---------- send to the Google Forms for the member ---------- */
 const CALLS=['Vortex 1-1','Vortex 1-2'];
 const FORM_UNITS={from:['JAC','1 Platoon','2 Platoon','3 Platoon','4 Platoon','5 Platoon','6 Platoon','7 Platoon','1 Troop','9 Platoon','3 MED','12 MI','Coy HQ/BGHQ','ARC 1/ELOA'],at:['JAC','1 Platoon','2 Platoon','3 Platoon','4 Platoon','5 Platoon','6 Platoon','7 Platoon','1 Troop','9 Platoon','3 MED','Coy HQ/BGHQ','J2 (32 MI)','12 MI']};
+/* Where a fill-in comes from: our own active members are JAC; for reserves and outsiders the cockpit remembers what was sent last time */
+function fillFrom(name){const p=findPerson(name||'');if(p&&!/Reserve$|^ELOA/.test(p.sq)&&/^(No\. 18|No\. 662|ALIC|JAC HQ)$/.test(p.sq))return'JAC';
+  const k=squash(p?p.name:name||'').toLowerCase();return entry('setting','fillfrom|'+k)||entry('setting','fillfrom|'+squash(name||'').toLowerCase())||''}
 const DAYNAME=d=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(d+'T12:00:00Z').getUTCDay()];
 function openSend(kind,p){const dlg=$('#dlg'),opts=(a,v,ph)=>`${ph?'<option value="">Choose</option>':''}${a.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}`;
   const f=kind==='fill'?`<h2>Log a fill-in</h2><p class="note-line">Sent to the Fill in Submission form. It shows up in the sheet within seconds</p>
@@ -672,16 +675,20 @@ function openSend(kind,p){const dlg=$('#dlg'),opts=(a,v,ph)=>`${ph?'<option valu
     <label>Callsign<select name="call" required>${opts(CALLS,p.call,true)}</select></label>
     <label>Reinsert number<input type="number" name="reinserts" min="0" max="99" required></label><label>Extracted casualty number<input type="number" name="extracted" min="0" max="99" required></label>`;
   dlg.innerHTML=`<form method="dialog" id="sendf" data-kind="${kind}">${f}<p class="err" id="senderr" hidden></p><div class="acts"><button type="button" class="btn" data-dlg-close>Cancel</button><button class="btn primary" id="sendgo">Send</button></div></form>`;
-  dlg.showModal()}
+  dlg.showModal();
+  if(kind==='fill'){const n=dlg.querySelector('[name=name]'),fr=dlg.querySelector('[name=from]');n.addEventListener('change',()=>{const v=fillFrom(n.value);if(v&&!fr.value)fr.value=v})}}
 async function doSend(form){if(state.viewAs){toast('Preview only, nothing is sent');return}
+  if(form.dataset.busy)return;
   if(form.dataset.kind==='cform')return doCForm(form);const kind=form.dataset.kind,fd=Object.fromEntries(new FormData(form)),btn=$('#sendgo'),err=$('#senderr');
   if(kind==='casualty')fd.day=DAYNAME(fd.date);
-  if(!confirm(kind==='fill'?`Send to the Fill in Submission form?\n\n${fd.name}, ${fd.date}\nFrom: ${fd.from}\nFilled in at: ${fd.at}`:`Send to the Extracted Casualties Report form?\n\n${fd.date} (${fd.day}), ${fd.call}\nReinserts: ${fd.reinserts}, extracted casualties: ${fd.extracted}`))return;
-  btn.disabled=true;err.hidden=true;
+  if(kind!=='fill'&&!confirm(`Send to the Extracted Casualties Report form?\n\n${fd.date} (${fd.day}), ${fd.call}\nReinserts: ${fd.reinserts}, extracted casualties: ${fd.extracted}`))return;
+  // one send at a time: the button stays off until the answer, the server refuses a second fill-in for the same person and night
+  form.dataset.busy='1';btn.disabled=true;err.hidden=true;
   try{const r=await fetch('/api/submit/'+(kind==='fill'?'fill':'casualty'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(fd)});
     if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}
+    if(kind==='fill')ENTRY_LIST.push({ts:new Date().toISOString(),type:'setting',key:'fillfrom|'+squash(fd.name).toLowerCase(),payload:fd.from});
     $('#dlg').close();toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}
-  catch(e){err.textContent='Not sent: '+e.message;err.hidden=false;btn.disabled=false}}
+  catch(e){err.textContent='Not sent: '+e.message;err.hidden=false;btn.disabled=false;delete form.dataset.busy}}
 
 /* ---------- tasks ---------- */
 /* Each task says what to do (title), where it comes from (ctx) and how to close it (how) */
@@ -888,7 +895,7 @@ function renderAdmin(){
   ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}`}
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
-    fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(t.fill.from)?'JAC':'',at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
+    fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
     roster:'<button class="link" data-scroll="roster">Review</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
@@ -898,7 +905,7 @@ const canSubmit=()=>MODE==='server'&&canEdit('check','submit')&&!pol().deny.incl
 const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
 const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
 function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
-  return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:/JAC|No\. 18|662|ALIC|18[ABC]/.test(f.from)?'JAC':'',at:'JAC'})}">Log for me</button>`:''}`}
+  return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:fillFrom(f.name),at:'JAC'})}">Log for me</button>`:''}`}
 function renderFillIns(){const f=fillIns().filter(x=>x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName()));if(!f.length&&!fullAccess())return'';
   return `<section><div class="head"><h2>Fill-ins</h2><span>${canSubmit()?'<button class="btn" data-send="fill">Open the form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a></span></div>
     <p class="note-line lead">From the staffing of each night. Whoever filled in for another flight logs it in the form</p>

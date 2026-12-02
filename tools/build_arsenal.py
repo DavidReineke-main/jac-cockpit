@@ -603,7 +603,10 @@ def main():
         for k in [k for k, v in e.items() if v in ("", [], None)]:
             del e[k]
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"items": items}, separators=(",", ":"), ensure_ascii=False))
+    tmp = OUT.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"items": items}, separators=(",", ":"), ensure_ascii=False))
+    tmp.chmod(0o644)
+    tmp.replace(OUT)  # the cockpit reads the new catalog on its next CEFO request
     by = {}
     for e in items:
         by[e["s"]] = by.get(e["s"], 0) + 1
