@@ -13,13 +13,15 @@ The Google Sheets stay the source of truth. The server reads them, members never
 |---|---|
 | ORBAT (public) | Squadrons and flights, course progress towards the next rank, open posts, who can be promoted |
 | Admin | Deployment cycle, op-night board, tasks for your post, fill-ins, unit roster changes |
-| Night prep | The Flight IC's jobs as sub-tabs: **Staffing** (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
+| Night prep | The Flight IC's jobs as sub-tabs: **Staffing** for the No. 18 flight, 662 and ALIC (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
 | LOA check | Waits for the forum reading account |
 | Setup | Deployment cycle, flight settings, data sources, access by rank |
 
 ## What it takes off the ICs
 
-- **Mission summary** written from the staffing, with comms plan, crew, fill-ins and the logistics orders due that night.
+- **Mission summary** written from the staffing, with comms plan, crew, fill-ins and, if there are any, the logistics orders due that night. Copying it for Discord ticks the staffing in the checklist.
+- **Needs you** says what to do, where, and how, colour-coded by deadline.
+- **Courses**: rank requirements per rank in the member sheet, who is missing a course, and a course post with the sign-up form link, opened as a new forum thread with query parameters.
 - **Staffing** saves as you type, suggests JAC members but takes any name, extra positions such as Shadow or WSOp, and can start from last week's crew.
 - **Fill-ins** are spotted from the staffing and listed with a reminder to log them.
 - **Receipts** are filled from the order in Requested Logistics (shipper, consignee, grid, pieces, type, weight, size, ETA), saved as an image for Lightshot, with the forum reply ready to paste.

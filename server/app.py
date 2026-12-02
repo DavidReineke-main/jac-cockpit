@@ -163,6 +163,8 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
     command = [s for s in scopes if s != "self"]
     if etype == "staffing":
         unit = key.split("|")[-1]
+        if unit in ("662", "ALIC"):
+            return "sq:" + SQ_OF_ROLEKEY[unit] in scopes
         return f"fl:{unit}" in scopes or "sq:No. 18" in scopes
     if etype == "setting":
         if key.startswith("cas|"):
