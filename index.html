@@ -294,8 +294,10 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .gate .err{color:var(--neg);font-size:13px}
 @media (max-width:760px){.acct{order:2}}
 
-.subtabs{display:flex;gap:24px;border-bottom:1px solid var(--line);overflow-x:auto;margin-top:-16px}
-.subtabs a{display:flex;align-items:center;gap:8px;padding:8px 0;color:var(--fg2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.subtabs{display:flex;gap:24px;box-shadow:inset 0 -1px 0 var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;margin-top:-16px}
+.subtabs::-webkit-scrollbar{display:none}
+.btn.theme{width:32px;padding:0;font-size:15px;line-height:1;flex:none}
+.subtabs a{display:flex;align-items:center;gap:8px;padding:8px 0;color:var(--fg2);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
 .subtabs a:hover{color:var(--fg)}
 .subtabs a[aria-current="page"]{color:var(--fg);border-color:var(--accent)}
 .subtabs .dot{width:6px;height:6px;border-radius:50%;background:var(--caution)}
@@ -346,6 +348,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .dlg input,.dlg select{height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
 .dlg .acts{display:flex;justify-content:flex-end;gap:8px}
 </style>
+<script>try{const t=localStorage.getItem('jac-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <header class="top">
@@ -354,6 +357,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
     <nav class="tabs" id="tabs" aria-label="Views"></nav>
     <div class="sync busy" id="sync" role="status"><i aria-hidden="true"></i><span>Loading sheets</span></div>
     <div class="acct" id="acct"></div>
+    <button class="btn theme" id="theme" type="button"></button>
   </div>
 </header>
 <div class="wrap"><main id="view"></main></div>
@@ -1191,6 +1195,11 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
     <tbody>${RANKS[u].map((r,ri)=>`<tr><td>${esc(r)}</td>${PERMS.map((p,pi)=>`<td><input type="checkbox" id="perm-${u}-${ri}-${pi}" aria-label="${esc(r)}, ${esc(p)}" data-perm="${ri}-${pi}" ${m[ri][pi]?'checked':''} ${canEdit('roles',u)?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="foot">Only the squadron HQ and JAC HQ can change this</div></div></section>`}
 
+/* ---------- day / night ---------- */
+const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+function paintThemeBtn(){const b=document.getElementById('theme'),dark=curTheme()==='dark';b.textContent=dark?'☀':'☾';b.title=b.ariaLabel=dark?'Switch to day mode':'Switch to night mode'}
+document.getElementById('theme').addEventListener('click',()=>{const t=curTheme()==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('jac-theme',t)}catch(e){}paintThemeBtn()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',paintThemeBtn);paintThemeBtn();
 /* ---------- router and events ---------- */
 /* ---------- sign-in ---------- */
 /* ---------- Rules: what the posts below you may do and must do ---------- */
