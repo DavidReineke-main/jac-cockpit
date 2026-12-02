@@ -1234,7 +1234,7 @@ function renderSetup(sub){if(MODE==='server'&&isMember()&&!AM.access&&!AM.aLoadi
   const am=sub==='arsenal'&&amCanFix(),tabs=amCanFix()?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['arsenal','Arsenal matching']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?'arsenal':'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
   return am?renderArsenalMatching(tabs):renderSetupGeneral(tabs)}
 const AM={access:null,aLoading:false,list:null,loading:false,err:null,pick:{},q:{},found:{},grantQ:''};
-async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal/access',{credentials:'same-origin'});AM.access=r.ok?await r.json():{uids:[],can_fix:false,can_grant:false}}catch(e){AM.access={uids:[],can_fix:false,can_grant:false}}AM.aLoading=false;if(['setup','stores'].includes(state.view))route(true)}
+async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal/access',{credentials:'same-origin'});AM.access=r.ok?await r.json():{uids:[],can_fix:false,can_grant:false}}catch(e){AM.access={uids:[],can_fix:false,can_grant:false}}AM.aLoading=false;if(['setup','stores','cefo'].includes(state.view))route(true)}
 async function amLoad(){if(AM.loading)return;AM.loading=true;AM.err=null;busy(1);
   try{const r=await fetch('/api/arsenal/review',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);AM.list=await r.json()}
   catch(e){AM.err=String(e.message||e)}AM.loading=false;busy(-1);if(state.view==='setup')route(true)}
@@ -1339,7 +1339,7 @@ function cefoState(){const s=cefoStore(),roles=CEFO.data.roles,gid=CEFO.data.tab
   let r=s.roles[gid];if(!r||!roles.some(x=>cefoKey(x)===r))r=CEFO.data.tab.default?cefoGuessRole(roles):cefoKey(roles[0]);
   s.role=s.roles[gid]=r;s.picks=s.picks||{};return s}
 // a line's chosen class: what you picked, else the default; a personal helmet defaults to your own
-function cefoPick(s,role,i,ln){const k=cefoKey(role),p=s.picks[k]?.[i];if(p&&(ln.opts.includes(p)||cefoItem(p)))return p;
+function cefoPick(s,role,i,ln){const k=cefoKey(role),p=s.picks[k]?.[i];if(p&&(ln.opts.includes(p)||amCanFix()&&cefoItem(p)))return p;
   if(ln.personal&&ME?.orbat?.[0]){const sur=(ME.orbat[0].name||'').split(/\s+/).pop().toLowerCase(),own=ln.opts.find(c=>(cefoItem(c)?.n||'').toLowerCase().endsWith(' '+sur));if(own)return own}
   return ln.opts[0]||null}
 const KG=m=>m*0.0453592;
@@ -1372,12 +1372,13 @@ function cefoBuild(role,s){
 const CEFO_GROUPS=[['Weapon',['primary','handgun','launcher','muzzle','optic','pointer','bipod']],['Worn',['uniform','vest','backpack','headgear','facewear','nvg','binocular']],['Ammunition and grenades',['magazine']],['Kit',null]];
 function renderCefo(){
   if(MODE!=='server')return pageHead('CEFO loadout')+'<p class="empty">Only on the cockpit server</p>';
+  if(isMember()&&!AM.access&&!AM.aLoading)amAccess();
   if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','A CEFO column as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`.replace('class="empty"',CEFO.err?'class="empty"':'class="empty loading"')}
   const s=cefoState(),roles=CEFO.data.roles,role=roles.find(r=>cefoKey(r)===s.role),k=cefoKey(role),off=new Set(s.off?.[k]||[]),out=cefoBuild(role,s);
   const units=[...new Set(roles.map(r=>r.unit))];
   const it=c=>cefoItem(c);
-  const row=(ln,i)=>{const c=cefoPick(s,role,i,ln),e=c?it(c):null,many=ln.opts.length>1||['uniform','vest','backpack','headgear'].includes(e?.s);
-    const sel=many?`<select data-cefopick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${['uniform','vest','backpack','headgear'].includes(e?.s)?'<option value="?">Other from the arsenal…</option>':''}</select>`:'';
+  const fx=amCanFix(),row=(ln,i)=>{const c=cefoPick(s,role,i,ln),e=c?it(c):null,many=ln.opts.length>1||fx&&['uniform','vest','backpack','headgear'].includes(e?.s);
+    const sel=many?`<select data-cefopick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx&&['uniform','vest','backpack','headgear'].includes(e?.s)?'<option value="?">Other from the arsenal…</option>':''}</select>`:'';
     const q=CEFO.q[k+'|'+i];
     return `<div class="row cefo-row ${off.has(i)?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
       <input type="checkbox" data-cefotake="${i}" ${off.has(i)?'':'checked'} aria-label="Take ${esc(ln.text)}">
