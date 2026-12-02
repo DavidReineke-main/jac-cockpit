@@ -50,8 +50,11 @@ nav.tabs a{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;bo
 nav.tabs a:hover{background:var(--raised);color:var(--fg)}
 nav.tabs a[aria-current="page"]{background:var(--raised);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line)}
 nav.tabs .n{font-family:var(--f-mono);font-size:12px;color:var(--neg)}
-.sync{font-size:12px;color:var(--fg3);white-space:nowrap;display:flex;align-items:center;gap:8px}
-.sync i{width:6px;height:6px;border-radius:50%;background:var(--pos)}
+.sync{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;cursor:pointer;flex:none}
+.sync:hover{background:var(--raised)}
+.sync i{transition:transform .2s var(--ease)} .sync:hover i{transform:scale(1.4)}
+.sync.busy i{animation:syncpulse 1s ease-in-out infinite} @keyframes syncpulse{50%{opacity:.35}}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--pos)}
 .sync.busy i{background:var(--caution)} .sync.err i{background:var(--neg)}
 @media (max-width:760px){.bar{height:auto;flex-wrap:wrap;gap:8px 16px;padding-block:12px}.sync{margin-left:auto}nav.tabs{order:3;width:100%;margin-right:0}}
 
@@ -355,7 +358,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
   <div class="wrap bar">
     <div class="logo">JAC Cockpit <span>4th IB</span></div>
     <nav class="tabs" id="tabs" aria-label="Views"></nav>
-    <div class="sync busy" id="sync" role="status"><i aria-hidden="true"></i><span>Loading sheets</span></div>
+    <button class="sync busy" id="sync" type="button" title="Loading sheets" aria-label="Loading sheets"><i aria-hidden="true"></i></button>
     <div class="acct" id="acct"></div>
     <button class="btn theme" id="theme" type="button"></button>
   </div>
@@ -488,10 +491,10 @@ let PEOPLE=[];
 function applyData(){PEOPLE=(D.orbat?.people||[]).map((p,i)=>({...p,id:'p'+i,done:new Set(p.done)}))}
 // The ORBAT is public. Everything else is read through the server for signed-in members only.
 const sourceUrl=k=>MODE==='server'?`/api/sheet/${k}`:csvUrl(SHEETS[k]);
-async function loadAll(){
+async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;try{
   setSync('busy','Loading sheets');
   const keys=isMember()?Object.keys(SHEETS):['orbat'];
-  const jobs=keys.map(async k=>{const r=await fetch(sourceUrl(k),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error(r.status);D[k]=PARSERS[k](parseCSV(await r.text()));delete D.errors[k]});
+  const jobs=keys.map(async k=>{const r=await fetch(sourceUrl(k)+(fresh&&MODE==='server'?'?fresh=1':''),{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw new Error(r.status);D[k]=PARSERS[k](parseCSV(await r.text()));delete D.errors[k]});
   if(isMember())jobs.push(fetch('/api/entries',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{ENTRY_LIST=j}));
   const res=await Promise.allSettled(jobs);
   res.forEach((r,i)=>{if(r.status==='rejected'){const k=keys[i]||'entries';D.errors[k]=String(r.reason?.message||r.reason)}});
@@ -499,9 +502,9 @@ async function loadAll(){
   store('jac-cache-v1',isMember()?{orbat:D.orbat,ua:D.ua,roster:D.roster,logi:D.logi,reinsert:D.reinsert,fillin:D.fillin,receipt:D.receipt,limits:D.limits,read:D.read}:{orbat:D.orbat,read:D.read});
   const bad=Object.keys(D.errors).length;
   setSync(bad?'err':'',bad?`${bad} source${bad>1?'s':''} failed, ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:`Updated ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`);
-  route(true);
+  }finally{loadAll.busy=false}route(true);
 }
-function setSync(cls,txt){const el=$('#sync');el.className='sync '+cls;el.querySelector('span').textContent=txt}
+function setSync(cls,txt){const el=$('#sync');el.className='sync '+cls;const t=cls==='busy'?txt:`${txt}. Click to refresh`;el.title=t;el.setAttribute('aria-label',t)}
 const ready=k=>!!D[k];
 
 /* ---------- entries: staffing, checklists, settings, cycle ---------- */
@@ -1195,6 +1198,7 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
     <tbody>${RANKS[u].map((r,ri)=>`<tr><td>${esc(r)}</td>${PERMS.map((p,pi)=>`<td><input type="checkbox" id="perm-${u}-${ri}-${pi}" aria-label="${esc(r)}, ${esc(p)}" data-perm="${ri}-${pi}" ${m[ri][pi]?'checked':''} ${canEdit('roles',u)?'':'disabled'}></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="foot">Only the squadron HQ and JAC HQ can change this</div></div></section>`}
 
+document.getElementById('sync').addEventListener('click',()=>loadAll(true));
 /* ---------- day / night ---------- */
 const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 function paintThemeBtn(){const b=document.getElementById('theme'),dark=curTheme()==='dark';b.textContent=dark?'☀':'☾';b.title=b.ariaLabel=dark?'Switch to day mode':'Switch to night mode'}

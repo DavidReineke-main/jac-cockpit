@@ -72,9 +72,9 @@ def db():
 _cache: dict[str, tuple[float, str]] = {}
 
 
-async def sheet_csv(name: str) -> str:
+async def sheet_csv(name: str, max_age: int = CACHE_SECONDS) -> str:
     hit = _cache.get(name)
-    if hit and time.time() - hit[0] < CACHE_SECONDS:
+    if hit and time.time() - hit[0] < max_age:
         return hit[1]
     sid, gid = SHEETS[name]
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
@@ -298,12 +298,13 @@ async def me(request: Request):
 
 # ---------- data ----------
 @app.get("/api/sheet/{name}")
-async def sheet(name: str, request: Request):
+async def sheet(name: str, request: Request, fresh: int = 0):
     if name not in SHEETS:
         raise HTTPException(404)
     if name not in PUBLIC_SHEETS:
         await require_member(request)
-    return PlainTextResponse(await sheet_csv(name), media_type="text/csv", headers={"Cache-Control": "no-store"})
+    # fresh=1: the refresh button asks Google again, at most every 20 seconds per sheet
+    return PlainTextResponse(await sheet_csv(name, 20 if fresh else CACHE_SECONDS), media_type="text/csv", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/entries")
