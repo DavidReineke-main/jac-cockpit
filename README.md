@@ -72,3 +72,12 @@ The interface was cleaned up with the [unslop](https://github.com/heydamir/unslo
 ## Receipts and night assignments
 - Logistics: list of current orders, "Make new receipt" opens a two-step flow (details, then the receipt as an image hosted here plus the ready forum reply). The label copies the Receipt tab of the logistics sheet. Nothing is written to the sheet.
 - Night prep: the Flight IC sets per flight, under Setup, Flight settings, which post (Flight IC or Flight 2IC) handles each part (staffing, logistics, report, casualty and reinsert, checklists), stored as setting `duty|<unit>`. The IC sees all parts, the 2IC only theirs; delegated parts show up as tasks in Admin. Casualty and reinsert entries are sent inline to the Google Form.
+
+## Staffing: positions by rank, Night IC and 2IC
+
+Setup, Positions by rank (`setting` `posranks|18|662|ALIC`, set by the squadron HQ): which ranks may be put in a position of the staffing, fill-ins too. The page only offers those names and refuses others; the server rejects a staffing that breaks it (422). Positions added by hand are free; names outside the ORBAT have no rank and pass.
+
+No. 18 staffing names a Night IC and a Night 2IC (`ic`, `ic2` in the staffing entry). For that night only they hold that post for its admin: checklists, report, casualty and reinsert (MERT), receipts, sending forms for that date. Not the staffing, not any setting. The server adds a role `act:<flight>:<date>` from the staffing of the last 10 and next 21 days.
+
+Access by rank: Night prep is split into its parts. MERT and reinsert ticked for SAcr or A/SAcr gives them that part in their own flight (page and server).
+

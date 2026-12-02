@@ -21,7 +21,7 @@ import re
 import sqlite3
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -189,7 +189,11 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
         return can_set_policy(roles, key)
     if "all" in scopes:
         return True
-    command = [s for s in scopes if s != "self" and not s.startswith("crew:")]
+    command = [s for s in scopes if s != "self" and not s.startswith(("crew:", "act:"))]
+    acting = {s.split(":")[2] for s in scopes if s.startswith("act:")}
+    if etype == "check" and not command and acting and (key in acting or key in ("casualty", "fill", "submit", "receipt")):
+        # the Night IC or 2IC of a night (set in its staffing) does that night's admin: checklists, reports, receipts
+        return True
     if etype == "check" and key == "casualty" and not command:
         # aircrew send the casualty and reinsert report when their Flight IC gave that part to the crew
         return any(duty_holder(s[5:], "casualty") == "Crew" for s in scopes if s.startswith("crew:")) or \
@@ -200,6 +204,8 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
             return "sq:" + SQ_OF_ROLEKEY[unit] in scopes or f"night:{unit}" in scopes
         return f"fl:{unit}" in scopes or "sq:No. 18" in scopes
     if etype == "setting":
+        if key.startswith("posranks|"):
+            return "sq:" + SQ_OF_ROLEKEY.get(key.split("|")[1], "?") in scopes
         if key.startswith("staff|"):
             sq = SQ_OF_ROLEKEY.get(key.split("|")[1])
             return bool(sq) and ("sq:" + sq) in scopes
@@ -215,6 +221,89 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
 
 
 SQ_OF_ROLEKEY = {"18": "No. 18", "662": "No. 662", "ALIC": "ALIC"}
+
+
+# ---------- Night IC / 2IC of No. 18, and positions by rank ----------
+def latest_entries(etype: str, prefix: str = "") -> dict:
+    with db() as con:
+        rows = con.execute("select key, payload from entries where type=? and key like ? order by id", (etype, prefix + "%")).fetchall()
+    out = {}
+    for k, pl in rows:
+        out[k] = json.loads(pl)
+    return out
+
+
+def name_keys(p: dict) -> set[str]:
+    k = lambda v: re.sub(r"[^a-z0-9]", "", v.lower())
+    return {k(f"{p['rank']}. {p['name']}"), k(p["name"])} - {""}
+
+
+def acting_roles(rows: list[dict]) -> list[dict]:
+    """Whoever the staffing of a No. 18 night names as Night IC or Night 2IC acts in that post for that night only:
+    its admin (checklists, report, casualty and reinsert, receipts), not its staffing or any setting."""
+    if not rows:
+        return []
+    mine = set().union(*(name_keys(p) for p in rows))
+    k = lambda v: re.sub(r"[^a-z0-9]", "", (v or "").lower())
+    lo, hi = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d"), (datetime.now() + timedelta(days=21)).strftime("%Y-%m-%d")
+    out = []
+    for key, st in latest_entries("staffing").items():
+        date, unit = key.split("|")
+        if not st or not unit.startswith("18") or not lo <= date <= hi:
+            continue
+        for f, post in (("ic", "Flight IC"), ("ic2", "Flight 2IC")):
+            if k(st.get(f)) and k(st.get(f)) in mine:
+                out.append({"scope": f"act:{unit}:{date}", "title": f"{'Night IC' if f == 'ic' else 'Night 2IC'}, {unit} {date}", "post": post})
+    return out
+
+
+def only_acting(roles: list[dict], form: str) -> bool:
+    """True when nothing but a Night IC/2IC role allows sending this form."""
+    plain = [r for r in roles if not r["scope"].startswith("act:")]
+    return any(r["scope"].startswith("act:") for r in roles) and not can_edit(plain, "check", form)
+
+
+# Positions by rank (Setup): which ranks may be put in a position of a unit's staffing. Positions not listed are free
+POS_DEFAULT = {
+    "18": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Lt", "2Lt", "SSgt", "Sgt", "Cpl"],
+           "Co-Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "Lt", "2Lt", "SSgt", "Sgt", "Cpl", "MAcr", "FSAcr", "SAcr", "A/SAcr", "AS2"],
+           "Loadmaster": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr", "AS2", "SuT", "Air Tpr"],
+           "Night IC": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "MAcr", "FSAcr"],
+           "Night 2IC": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr"]},
+    "662": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Lt", "2Lt", "SSgt", "Sgt", "Cpl"],
+            "CPG": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Lt", "2Lt", "SSgt", "Sgt", "Cpl", "Air Tpr"]},
+    "ALIC": {"JTAC": ["Sqn Ldr", "Sgt", "Cpl", "LCpl"], "FAC": ["Sqn Ldr", "Sgt", "Cpl", "LCpl", "AS2"]},
+}
+
+
+def pos_ranks(unit: str) -> dict:
+    k = "18" if unit.startswith("18") else unit
+    v = latest_setting(f"posranks|{k}")
+    return v if isinstance(v, dict) else POS_DEFAULT.get(k, {})
+
+
+async def staffing_problems(key: str, st) -> list[str]:
+    """Names put in a position their rank does not allow. Names not in the ORBAT can not be checked and pass."""
+    if not isinstance(st, dict):
+        return []
+    unit = key.split("|")[-1]
+    allowed = pos_ranks(unit)
+    ppl = await people()
+    def rank_of(v):
+        kv = re.sub(r"[^a-z0-9]", "", (v or "").lower())
+        hit = [p for p in ppl if kv and kv in name_keys(p)]
+        return hit[0]["rank"] if hit else None
+    out = []
+    slots = [(s.get("role"), s.get("who")) for c in st.get("crews", []) for s in c.get("slots", [])]
+    if unit.startswith("18"):
+        slots += [("Night IC", st.get("ic")), ("Night 2IC", st.get("ic2"))]
+    for role, who in slots:
+        if not who or who == "GAPPED" or role not in allowed:
+            continue
+        r = rank_of(who)
+        if r is not None and r not in allowed[role]:
+            out.append(f"{who} ({r or 'no rank'}) may not be {role}")
+    return out
 
 # Access by rank (Setup): rows as in the page's RANKS, columns as its PERMS. Older matrices had one Night prep column (6 columns)
 RANK_ROWS = {"18": ["Flt Lt", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr"]}
@@ -247,6 +336,7 @@ async def current(request: Request) -> dict | None:
         me["roles"] = roles_for(rows)
         me["member"] = bool(rows)
         me["policy"] = effective_policy(rows, me["roles"])
+        me["roles"] += acting_roles(rows)
     else:
         me["roles"], me["member"], me["policy"] = [], False, EMPTY_POLICY()
     return me
@@ -372,6 +462,10 @@ async def add_entry(request: Request):
         raise HTTPException(403, "Your rules do not allow this change")
     if etype == "policy":
         payload = clean_policy(payload)
+    if etype == "staffing":
+        bad = await staffing_problems(key, payload)
+        if bad:
+            raise HTTPException(422, "; ".join(bad[:3]))
     text = json.dumps(payload)
     if len(text) > 20000:
         raise HTTPException(413, "Entry too large")
@@ -420,6 +514,8 @@ async def submit_form(form: str, request: Request):
         d = datetime.strptime(str(body.get("date", "")), "%Y-%m-%d")
     except ValueError:
         raise HTTPException(400, "Date must be YYYY-MM-DD")
+    if only_acting(me["roles"], form) and d.strftime("%Y-%m-%d") not in {r["scope"].split(":")[2] for r in me["roles"] if r["scope"].startswith("act:")}:
+        raise HTTPException(403, "As Night IC or 2IC you send this only for your night")
     if abs((datetime.now() - d).days) > 60:
         raise HTTPException(400, "Date is too far from today")
     fid = spec["date"]["date"]
