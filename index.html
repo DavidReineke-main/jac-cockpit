@@ -621,10 +621,15 @@ function reinsertStatus(u,date){if(!D.reinsert)return null;if(weekOf(date)?.b.ki
 const STAFF={
   '18':{roles:['Pilot','Co-Pilot','Loadmaster'],extra:['Shadow','WSOp','Shadow Pilot','Shadow Loadmaster','Door Gunner','Medic'],call:n=>`Vortex 1-${n}`,ch:n=>`LR Channel ${30+n}`,crew:'Crew',crews:2},
   '662':{roles:['Pilot','CPG'],extra:['Shadow','Shadow Pilot','Shadow CPG'],call:n=>n===1?'Hangman':`Hangman-${n}`,ch:n=>'',crew:'Crew',crews:1},
-  'ALIC':{roles:['JTAC','FAC'],extra:['Signaller','Driver','Medic','Shadow'],call:n=>'',ch:n=>'',crew:'Team',crews:1}};
+  'ALIC':{roles:['JTAC','FAC'],roleCall:{JTAC:'MAYHEM',FAC:'ANVIL'},extra:['Signaller','Driver','Medic','Shadow'],call:n=>n===1?'MAYHEM / ANVIL':`MAYHEM ${n} / ANVIL ${n}`,ch:n=>'',crew:'Team',crews:1}};
 // 662 and ALIC set their own callsign and how many crews or teams a night starts with (Setup)
+// ALIC: each position has its own callsign (JTAC MAYHEM, FAC ANVIL); a second team gets 2
+const roleCall=(cfg,role,i)=>cfg.roleCall?.[role]?cfg.roleCall[role]+(i>0?` ${i+1}`:''):'';
 const staffCfg=u=>{const k=u&&u.startsWith('18')?'18':u,base=STAFF[k]||STAFF['18'],o=k==='18'?null:entry('setting','staff|'+k);if(!o)return base;
-  const c=String(o.call||'').trim(),net=String(o.ch||'').trim();return{...base,crews:Math.min(4,Math.max(1,+o.crews||base.crews)),call:c?(n=>n===1?c:`${c}-${n}`):base.call,ch:net?(()=>net):base.ch}};
+  const c=String(o.call||'').trim(),net=String(o.ch||'').trim();
+  if(k==='ALIC'){const rc={JTAC:String(o.jtac||'').trim()||base.roleCall.JTAC,FAC:String(o.fac||'').trim()||base.roleCall.FAC};
+    return{...base,roleCall:rc,crews:Math.min(4,Math.max(1,+o.crews||base.crews)),call:n=>n===1?`${rc.JTAC} / ${rc.FAC}`:`${rc.JTAC} ${n} / ${rc.FAC} ${n}`,ch:net?(()=>net):base.ch}}
+  return{...base,crews:Math.min(4,Math.max(1,+o.crews||base.crews)),call:c?(n=>n===1?c:`${c}-${n}`):base.call,ch:net?(()=>net):base.ch}};
 const BASE_ROLES=STAFF['18'].roles;
 const newCrew=(n,u='18A')=>{const c=staffCfg(u);return{call:c.call(n),ch:c.ch(n),slots:c.roles.map(role=>({role,who:''}))}};
 const CREW_DEFAULT=(u='18A')=>Array.from({length:staffCfg(u).crews},(_,i)=>newCrew(i+1,u));
@@ -694,7 +699,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
   // parts the Flight IC handed to another post show up for the holder of that post
   opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+10*DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],p=myPostIn(u);if(!p||p==='Flight IC'&&!state.viewAs)return;
     const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(du[k]!==p||p==='Flight IC'||pdtOff(d,k))return;
-      const done=k==='staffing'?staffState(d,u)!=='none':k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
+      const done=k==='staffing'?staffState(d,u)==='posted':k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
       if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,how:`Open Night prep for ${dayLabel(d)} and do the ${l.toLowerCase()} tab. The Flight IC handed this part to the ${p}`,act:'prep',pd:d,pk:k})})});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
 }
@@ -917,7 +922,7 @@ function staffUnitFor(d){if(non18())return myUnit();const opts=[FLIGHT_OF_DAY[WD
 /* Not set, draft (saved in the cockpit) or posted (mission summary copied for Discord, or ticked by hand) */
 function staffState(d,u){const st=entry('staffing',d+'|'+u),col=colOf(u),c=entry('check',d);
   const named=!!st?.crews?.some(x=>x.slots?.some(s=>s.who));
-  if(named&&st.postedAt||(CHECKS[col]||[]).some(t=>AUTO_CHECKS.has(t)&&checkVal(c,col,t)))return'posted';return named?'draft':'none'}
+  if(named&&st.postedAt)return'posted';return named?'draft':'none'}
 /* Staffing is saved as you type: a copy on this device always, and on the server when your post allows it. */
 const draftKey=k=>'jac-staff-draft-'+k;
 function currentStaffing(d,u){const k=d+'|'+u;if(state.draft?.key===k)return state.draft.st;
@@ -934,7 +939,7 @@ function missionSummary(d,u,st){const is18=u.startsWith('18'),fl=FLIGHT_NAME[u],
   L.push(is18?`@No. 18 ${fl} Flight`:u==='662'?'@No. 662 Squadron':'@ALIC','','Mission Summary',`Date: ${longDate(d)}`,`Sortie: ${is18?`${fl} Flight – No. 18`:unitTitle(u)}`,`Week: ${weekLabel(d)}`,'','Communications Plan');
   crews.forEach((c,i)=>L.push(`${letter(i)} ${cfg.crew} ${c.call?`Callsign: ${c.call}`:'Callsign: TBC'}${c.ch?` Radio Net: ${c.ch}`:''}`));
   L.push('',`${cfg.crew} Details`);crews.forEach((c,i)=>{L.push(`${letter(i)} ${cfg.crew}`);c.slots.forEach(({role,who})=>{if(!who&&!cfg.roles.includes(role))return;
-    const p=findPerson(who);L.push(`${role}: ${who?(p?pname(p):who):'GAPPED'}${fillNote(who,u)}`)});L.push('')});
+    const p=findPerson(who),rc=roleCall(cfg,role,i);L.push(`${role}${rc?` (${rc})`:''}: ${who?(p?pname(p):who):'GAPPED'}${fillNote(who,u)}`)});L.push('')});
   if(orders.length){L.push('Logistics');orders.forEach(o=>L.push(orderLine(o)));L.push('')}
   if(st.cefo)L.push(`CEFO: ${st.cefo}`,'');
   L.push('Orders and Briefing');if(st.warno)L.push(`WARNO: ${st.warno}`);if(st.opo)L.push(`Operation Orders: ${st.opo}`);if(!st.warno&&!st.opo)L.push('To follow');if(st.notes)L.push('',st.notes);
@@ -986,7 +991,7 @@ function prepStaffing(d,fu){
   const saved=entry('staffing',k),prev=!saved&&edit?lastStaffing(d,u):null,dis=edit?'':'disabled',sst=staffState(d,u);
   const orders=nightOrders(d,u);
   const slotRow=(ci,si,s)=>{const id=`sl-${ci}-${si}`,note=fillNote(s.who,u),base=cfg.roles.includes(s.role)&&si<cfg.roles.length;
-    return `<div class="slot">${base?`<label for="${id}" class="meta">${esc(s.role)}</label>`:`<input type="text" class="role" list="roles-list" data-role="${ci}|${si}" value="${esc(s.role)}" aria-label="Position" ${dis}>`}
+    return `<div class="slot">${base?`<label for="${id}" class="meta">${esc(s.role)}${roleCall(cfg,s.role,ci)?` <span class="mono">${esc(roleCall(cfg,s.role,ci))}</span>`:''}</label>`:`<input type="text" class="role" list="roles-list" data-role="${ci}|${si}" value="${esc(s.role)}" aria-label="Position" ${dis}>`}
       <div style="display:flex;gap:8px;min-width:0"><input type="text" id="${id}" list="people-list" data-who="${ci}|${si}" value="${esc(s.who)}" placeholder="Name, or GAPPED" autocomplete="off" style="flex:1;min-width:0" ${dis}>${!base&&edit?`<button class="link" data-delslot="${ci}|${si}" aria-label="Remove position">Remove</button>`:''}</div>
       ${note?`<span class="fill">${esc(note.replace(/^ \(|\)$/g,''))}, logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></span>`:''}</div>`};
   const L=i=>String.fromCharCode(65+i);
@@ -1035,9 +1040,9 @@ function prepReports(d,u){
 
 function prepChecklists(d,u){
   const fl=FLIGHT_NAME[u],checks=entry('check',d)||{},canCheck=canEdit('check',d);
-  const col=(key,su,label,items0)=>{const items=items0.filter(t=>!(t==='Logistics orders checked'&&pdtOff(d,'logistics'))),val=t=>checkVal(checks,key,t),dn=items.filter(val).length,ss=staffState(d,su);
+  const col=(key,su,label,items0)=>{const items=items0.filter(t=>!(t==='Logistics orders checked'&&pdtOff(d,'logistics'))),ss=staffState(d,su),val=t=>AUTO_CHECKS.has(t)?ss==='posted':checkVal(checks,key,t),dn=items.filter(val).length;
     return `<div class="card col"><div class="ch"><div><h2>${esc(label)}</h2><span class="mono" style="color:var(--fg3)">${dn} of ${items.length}</span></div><div class="prog" aria-hidden="true"><i style="width:${Math.round(dn/items.length*100)}%"></i></div></div>
-      ${items.map((it,i)=>{const id=`chk-${d}-${key}-${i}`,auto=AUTO_CHECKS.has(it);return `<div class="check"><input type="checkbox" id="${id}" data-check="${key}|${esc(it)}" ${val(it)?'checked':''} ${!canCheck?'disabled':''}><label for="${id}">${esc(it)}${auto?`<small>${val(it)?'':ss==='draft'?'Staffing is in the cockpit as a draft. ':ss==='none'?'Not staffed in the cockpit. Tick by hand if it was done elsewhere. ':''}Ticks itself when the mission summary is copied for Discord</small>`:''}</label></div>`}).join('')}</div>`};
+      ${items.map((it,i)=>{const id=`chk-${d}-${key}-${i}`,auto=AUTO_CHECKS.has(it);return `<div class="check"><input type="checkbox" id="${id}" data-check="${key}|${esc(it)}" ${val(it)?'checked':''} ${!canCheck||auto?'disabled':''}><label for="${id}">${esc(it)}${auto?`<small>${val(it)?'Mission summary copied for Discord':`${ss==='draft'?'Staffing saved as a draft. ':'Not staffed in the cockpit yet. '}Ticks itself when you press Copy for Discord in Staffing`}</small>`:''}</label></div>`}).join('')}</div>`};
   return `<section><div class="head"><h2>Checklists</h2><span class="meta">${canCheck?'Each unit ticks its own column: the No. 18 Flight IC, the 662 Night IC (CPG of the night), the ALIC JTAC of the night':'Read only for your post'}</span></div>
     <div class="cols">${inScope(u)?col('18',u,`${fl} Flight`,CHECKS['18']):''}${fullAccess()||inScope('662')?col('662','662','662',CHECKS['662']):''}${fullAccess()||inScope('ALIC')?col('ALIC','ALIC','ALIC',CHECKS.ALIC):''}</div></section>`}
 
@@ -1174,8 +1179,8 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
       <div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="cefo-def"><span class="t">Default CEFO link</span><span class="meta">Prefills the mission summary</span></label><input type="url" id="cefo-def" value="${esc(entry('setting','cefo')||'')}" placeholder="Link to the current CEFO" ${canEdit('setting','cefo')?'':'disabled'}></div></div></section>
   <section><div class="head"><h2>Staffing, 662 and ALIC</h2><span class="meta">Set by the squadron lead. Applies to nights not staffed yet</span></div>
     <div class="card list">${['662','ALIC'].filter(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k])).map(k=>{const c=staffCfg(k),ed=canEdit('setting','staff|'+k)?'':'disabled';
-      return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><span><span class="t">${esc(unitTitle(k))}</span><span class="meta">Further ${c.crew.toLowerCase()}s get -2, -3 after the callsign</span></span>
-        <div class="fields g2" style="padding:0;border:0"><label>Callsign<input type="text" data-staffcfg="${k}|call" value="${esc(c.call(1))}" placeholder="Not set yet" ${ed}></label><label>${c.crew}s per night<input type="number" min="1" max="4" data-staffcfg="${k}|crews" value="${c.crews}" ${ed}></label><label class="full">LR channel<input type="text" data-staffcfg="${k}|ch" value="${esc(c.ch(1))}" placeholder="None yet, leave empty" ${ed}></label></div></div>`}).join('')}</div></section>
+      return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><span><span class="t">${esc(unitTitle(k))}</span><span class="meta">${k==='ALIC'?'Each position has its own callsign. A second team gets 2 after it':`Further ${c.crew.toLowerCase()}s get -2, -3 after the callsign`}</span></span>
+        <div class="fields g2" style="padding:0;border:0">${k==='ALIC'?`<label>JTAC callsign<input type="text" data-staffcfg="ALIC|jtac" value="${esc(c.roleCall.JTAC)}" ${ed}></label><label>FAC callsign<input type="text" data-staffcfg="ALIC|fac" value="${esc(c.roleCall.FAC)}" ${ed}></label>`:`<label>Callsign<input type="text" data-staffcfg="${k}|call" value="${esc(c.call(1))}" placeholder="Not set yet" ${ed}></label>`}<label>${c.crew}s per night<input type="number" min="1" max="4" data-staffcfg="${k}|crews" value="${c.crews}" ${ed}></label><label class="full">LR channel<input type="text" data-staffcfg="${k}|ch" value="${esc(c.ch(1))}" placeholder="None yet, leave empty" ${ed}></label></div></div>`}).join('')}</div></section>
   <section><div class="head"><h2>Data sources</h2><span class="meta">Read live in the background, refreshed every 10 minutes</span></div>
     <div class="card list">${Object.entries(SHEETS).map(([k,s])=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(s.name)}</span><span class="meta">${D.errors[k]?'Could not be read':D[k]?`Read ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Loading'}</span></span><span class="right"><a class="link" href="${sheetUrl(s)}" target="_blank" rel="noopener">Open</a></span></div>`).join('')}
       <div class="row" style="grid-template-columns:minmax(0,1fr)"><span><span class="t">Forum: attendance tracker, LOAs, patrol reports</span><span class="meta">Needs the forum reading account</span></span></div>
@@ -1355,7 +1360,7 @@ document.addEventListener('click',async e=>{
   if('coursepost'in d){const t=$('#course-post');try{await navigator.clipboard.writeText(t.value);toast('Copied')}catch(err){t.focus();t.select();toast('Selected, press Ctrl+C')}return}
   if('more'in d){state.showAll=!state.showAll;route(true);return}
   if(d.staffunit){state.staffUnit=d.staffunit;state.draft=null;state.saveMsg='';route(true);return}
-  if('postsummary'in d){const ms=$('#ms');try{await navigator.clipboard.writeText(ms.value);toast('Copied. Staffing ticked in the checklist')}catch(err){ms.focus();ms.select();toast('Selected, press Ctrl+C. Staffing ticked in the checklist')}
+  if('postsummary'in d){if(!draftFor().crews.some(c=>c.slots.some(x=>x.who))){toast('Add the crew first. An empty staffing is not ticked');return}const ms=$('#ms');try{await navigator.clipboard.writeText(ms.value);toast('Copied. Staffing ticked in the checklist')}catch(err){ms.focus();ms.select();toast('Selected, press Ctrl+C. Staffing ticked in the checklist')}
     await postSummary();route(true);return}
   if(d.course){state.course=d.course;state.open=null;renderSheet();return}
   if(d.night){state.night=d.night;state.draft=null;state.saveMsg='';state.rc=null;state.rcStep=0;route();return}
