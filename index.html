@@ -162,6 +162,17 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 .slot select{width:100%}
 .slot input.role{width:100%}
 .slot .fill{grid-column:2;font-size:12px;color:var(--caution);margin-top:-8px}
+.cefo-roles{display:flex;flex-wrap:wrap;gap:12px 24px;margin:0 0 24px}.cefo-roles>div{display:grid;gap:6px}
+.cefo-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+.cefo-side{position:sticky;top:72px}
+.cefo-grid section+section{margin-top:24px}
+@media (max-width:980px){.cefo-grid{grid-template-columns:1fr}.cefo-side{position:static}}
+.cefo-row select{width:100%}.cefo-row .cls{display:block;color:var(--fg3);margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cefo-row.off .t,.cefo-row.off .mono{opacity:.45;text-decoration:line-through}
+.cefo-row .meta{display:block}
+.cefo-hit{display:block;text-align:left;margin-top:4px}
+.cefo-box{display:grid;gap:4px}.cefo-box .head{display:flex;justify-content:space-between;font-size:13px;margin:0}
+.cefo-bar{height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.cefo-bar i{display:block;height:100%;background:var(--pos)}.cefo-bar i.over{background:var(--neg)}
 .fields{padding:16px;display:grid;gap:12px;border-top:1px solid var(--line)}
 .fields label{display:grid;gap:4px;font-size:13px;color:var(--fg3)}
 .fields input{width:100%}
@@ -677,6 +688,9 @@ function openSend(kind,p){const dlg=$('#dlg'),opts=(a,v,ph)=>`${ph?'<option valu
   dlg.innerHTML=`<form method="dialog" id="sendf" data-kind="${kind}">${f}<p class="err" id="senderr" hidden></p><div class="acts"><button type="button" class="btn" data-dlg-close>Cancel</button><button class="btn primary" id="sendgo">Send</button></div></form>`;
   dlg.showModal();
   if(kind==='fill'){const n=dlg.querySelector('[name=name]'),fr=dlg.querySelector('[name=from]');n.addEventListener('change',()=>{const v=fillFrom(n.value);if(v&&!fr.value)fr.value=v})}}
+// what was just sent shows as done at once; the sheet read a few seconds later confirms it
+function sentLocally(kind,fd){if(kind==='fill'&&D.fillin)D.fillin.push({date:fd.date,name:fd.name,from:fd.from,at:fd.at});
+  if(kind==='casualty'&&D.reinsert)D.reinsert.push({date:fd.date,call:fd.call,reinserts:+fd.reinserts||0,extracted:+fd.extracted||0});route(true)}
 async function doSend(form){if(state.viewAs){toast('Preview only, nothing is sent');return}
   if(form.dataset.busy)return;
   if(form.dataset.kind==='cform')return doCForm(form);const kind=form.dataset.kind,fd=Object.fromEntries(new FormData(form)),btn=$('#sendgo'),err=$('#senderr');
@@ -687,7 +701,7 @@ async function doSend(form){if(state.viewAs){toast('Preview only, nothing is sen
   try{const r=await fetch('/api/submit/'+(kind==='fill'?'fill':'casualty'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(fd)});
     if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}
     if(kind==='fill')ENTRY_LIST.push({ts:new Date().toISOString(),type:'setting',key:'fillfrom|'+squash(fd.name).toLowerCase(),payload:fd.from});
-    $('#dlg').close();toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}
+    sentLocally(kind,fd);$('#dlg').close();toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}
   catch(e){err.textContent='Not sent: '+e.message;err.hidden=false;btn.disabled=false;delete form.dataset.busy}}
 
 /* ---------- tasks ---------- */
@@ -730,7 +744,7 @@ function dueText(t){if(!t.due)return'No deadline';const h=Math.round((t.due-NOW(
 const isOver=t=>t.due&&t.due<NOW();
 
 /* ---------- views ---------- */
-const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],setup:['Setup',renderSetup]};
+const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],cefo:['CEFO',renderCefo],setup:['Setup',renderSetup]};
 const shownViews=()=>Object.entries(VIEWS).filter(([k])=>!pol().hide.includes(k));
 function renderTabs(cur){const over=(isMember()?myTasks():[]).filter(t=>!state.done.has(t.id)).length;
   $('#tabs').innerHTML=shownViews().map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} open">${over}</span>`:''}</a>`).join('')}
@@ -1209,6 +1223,106 @@ function renderSetup(){const bl=cycleBlocks(),u=state.roleUnit,m=roles(u),wn=wee
     <div class="foot">Only the squadron HQ and JAC HQ can change this</div></div></section>`}
 
 document.getElementById('sync').addEventListener('click',()=>loadAll(true));
+/* ---------- CEFO loadout: the JAC & 3 MED CEFO as an ACE arsenal import ---------- */
+// /api/cefo reads the CEFO tab and matches every line to Arma classes (arsenal/cefo-aliases.json, else by display name)
+const CEFO={data:null,loading:false,err:null,extra:{},q:{},found:{}};
+const cefoStore=()=>store('jac-cefo-v1')||{};
+const cefoSave=s=>store('jac-cefo-v1',s);
+async function cefoLoad(fresh){if(CEFO.loading)return;CEFO.loading=true;CEFO.err=null;
+  try{const r=await fetch('/api/cefo'+(fresh?'?fresh=1':''),{cache:'no-store'});if(!r.ok)throw new Error(r.status);CEFO.data=await r.json()}
+  catch(e){CEFO.err=String(e.message||e)}CEFO.loading=false;if(state.view==='cefo')route(true)}
+const cefoKey=r=>r.unit+' / '+r.role;
+const cefoItem=c=>CEFO.data?.items[c]||CEFO.extra[c]||null;
+// the role that fits the signed-in person: ALIC JTAC or FAC, No. 18 pilot or crew, 662 pilot or gunner
+function cefoGuessRole(roles){const rows=ME?.orbat||[];
+  const want=rows.map(p=>{const sq=baseSq(p),pos=(p.pos||'')+' '+(p.rank||'');
+    if(sq==='ALIC')return['ALIC',/JTAC|LCpl/i.test(pos)?'JTAC':'FAC'];
+    if(sq==='No. 662')return['662',/gunner|cpg/i.test(pos)?'Gunner':'Pilot'];
+    if(sq==='No. 18')return['No. 18',/acr|SuT/i.test(p.rank||'')?'Crew':'Pilot'];
+    if(sq==='JAC HQ')return['No. 18','Pilot'];return null}).filter(Boolean);
+  for(const[u,ro]of want){const r=roles.find(x=>x.unit.includes(u)&&x.role===ro);if(r)return cefoKey(r)}
+  return cefoKey(roles[0])}
+function cefoState(){const s=cefoStore(),roles=CEFO.data.roles;
+  if(!s.role||!roles.some(r=>cefoKey(r)===s.role))s.role=cefoGuessRole(roles);s.picks=s.picks||{};return s}
+// a line's chosen class: what you picked, else the default; a personal helmet defaults to your own
+function cefoPick(s,role,i,ln){const k=cefoKey(role),p=s.picks[k]?.[i];if(p&&(ln.opts.includes(p)||cefoItem(p)))return p;
+  if(ln.personal&&ME?.orbat?.[0]){const sur=(ME.orbat[0].name||'').split(/\s+/).pop().toLowerCase(),own=ln.opts.find(c=>(cefoItem(c)?.n||'').toLowerCase().endsWith(' '+sur));if(own)return own}
+  return ln.opts[0]||null}
+const KG=m=>m*0.0453592;
+function cefoBuild(role,s){
+  const lines=role.lines.map((ln,i)=>({...ln,i,c:cefoPick(s,role,i,ln)})).filter(l=>l.c&&!(s.off?.[cefoKey(role)]||[]).includes(l.i));
+  const it=c=>cefoItem(c)||{c,n:c,s:'item',m:0},L=Array(10).fill(null),warn=[];
+  const take=slot=>{const l=lines.find(x=>!x.used&&it(x.c).s===slot);if(l){l.used=1;l.left=(l.qty||1)-1}return l};
+  const weapon=slot=>{const l=take(slot);if(!l)return[];const w=it(l.c),lc=a=>a.toLowerCase(),out=[w.c,'','','',[],[],''];
+    [['muzzle','muz',1],['pointer','ptr',2],['optic','opt',3],['bipod','bip',6]].forEach(([s2,k,ix])=>{const a=lines.find(x=>it(x.c).s===s2&&(x.left??x.qty)>0&&(w[k]||[]).includes(lc(x.c)));if(a){out[ix]=a.c;a.left=(a.left??a.qty)-1}});
+    const mag=lines.find(x=>it(x.c).s==='magazine'&&(x.left??x.qty)>0&&(w.mags||[]).includes(x.c));if(mag){out[4]=[mag.c,it(mag.c).ammo||1];mag.left=(mag.left??mag.qty)-1}
+    const ugl=lines.find(x=>it(x.c).s==='magazine'&&(x.left??x.qty)>0&&(w.ugl||[]).includes(x.c));if(ugl){out[5]=[ugl.c,it(ugl.c).ammo||1];ugl.left=(ugl.left??ugl.qty)-1}
+    return out};
+  L[0]=weapon('primary');L[1]=weapon('launcher');L[2]=weapon('handgun');
+  const worn={};['uniform','vest','backpack'].forEach(sl=>{const l=take(sl);worn[sl]=l?l.c:''});
+  const head=take('headgear'),face=take('facewear'),bino=take('binocular'),nvg=take('nvg');
+  L[6]=head?head.c:'';L[7]=face?face.c:'';L[8]=bino?[bino.c,'','','',[],[],'']:[];
+  const one=sl=>{const l=take(sl);return l?l.c:''};
+  L[9]=[one('map'),one('gps'),'',one('compass'),one('watch'),nvg?nvg.c:''];
+  // what is left goes into the containers: magazines and grenades to the vest, big kit to the backpack, small kit to the uniform
+  const box={uniform:{c:worn.uniform,cap:it(worn.uniform).load||0,used:0,items:[]},vest:{c:worn.vest,cap:it(worn.vest).load||0,used:0,items:[]},backpack:{c:worn.backpack,cap:it(worn.backpack).load||0,used:0,items:[]}};
+  const order=e=>e.s==='magazine'?['vest','uniform','backpack']:(e.m>=10||['primary','handgun','launcher','binocular','uniform','vest','headgear'].includes(e.s))?['backpack','vest','uniform']:['uniform','vest','backpack'];
+  const add=(b,e,n)=>{const ex=b.items.find(x=>x.c===e.c);if(ex)ex.n+=n;else b.items.push({c:e.c,e,n});b.used+=e.m*n};
+  lines.forEach(l=>{let n=l.left??l.qty;if(n<=0)return;const e=it(l.c);
+    for(const k of order(e)){const b=box[k];if(!b.c||n<=0)continue;const fit=e.m>0?Math.floor((b.cap-b.used)/e.m+1e-9):n,put=Math.max(0,Math.min(n,fit));if(put){add(b,e,put);n-=put}}
+    if(n>0){const k=['backpack','vest','uniform'].find(k=>box[k].c);if(k){add(box[k],e,n);warn.push(`${n}x ${e.n} does not fit, packed into the ${k} anyway`)}else warn.push(`${n}x ${e.n}: no uniform, vest or backpack to carry it`)}});
+  const entry=x=>x.e.s==='magazine'?[x.c,x.n,x.e.ammo||1]:['primary','handgun','launcher','binocular'].includes(x.e.s)?[[x.c,'','','',[],[],''],x.n]:x.e.s==='backpack'?[x.c,false]:[x.c,x.n];
+  L[3]=box.uniform.c?[box.uniform.c,box.uniform.items.map(entry)]:[];L[4]=box.vest.c?[box.vest.c,box.vest.items.map(entry)]:[];L[5]=box.backpack.c?[box.backpack.c,box.backpack.items.map(entry)]:[];
+  let mass=0;lines.forEach(l=>mass+=it(l.c).m*(l.qty||1));
+  return{L,box,mass,warn,text:JSON.stringify(L)}}
+const CEFO_GROUPS=[['Weapon',['primary','handgun','launcher','muzzle','optic','pointer','bipod']],['Worn',['uniform','vest','backpack','headgear','facewear','nvg','binocular']],['Ammunition and grenades',['magazine']],['Kit',null]];
+function renderCefo(){
+  if(MODE!=='server')return pageHead('CEFO loadout')+'<p class="empty">Only on the cockpit server</p>';
+  if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','JAC & 3 MED CEFO as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`}
+  const s=cefoState(),roles=CEFO.data.roles,role=roles.find(r=>cefoKey(r)===s.role),k=cefoKey(role),off=new Set(s.off?.[k]||[]),out=cefoBuild(role,s);
+  const units=[...new Set(roles.map(r=>r.unit))];
+  const it=c=>cefoItem(c);
+  const row=(ln,i)=>{const c=cefoPick(s,role,i,ln),e=c?it(c):null,many=ln.opts.length>1||['uniform','vest','backpack','headgear'].includes(e?.s);
+    const sel=many?`<select data-cefopick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${['uniform','vest','backpack','headgear'].includes(e?.s)?'<option value="?">Other from the arsenal…</option>':''}</select>`:'';
+    const q=CEFO.q[k+'|'+i];
+    return `<div class="row cefo-row ${off.has(i)?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
+      <input type="checkbox" data-cefotake="${i}" ${off.has(i)?'':'checked'} aria-label="Take ${esc(ln.text)}">
+      <span class="mono">${ln.qty}x</span>
+      <span><span class="t">${esc(ln.text)}</span>${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
+      <span>${!c?'<span class="st late">Not found in the arsenal</span>':many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}</span>`:''}
+      ${q!=null?`<input type="search" data-cefoq="${i}" data-slot="${esc(e?.s||'')}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(CEFO.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-cefoset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
+  const groups=CEFO_GROUPS.map(([g,slots])=>{const idx=role.lines.map((ln,i)=>i).filter(i=>{const c=cefoPick(s,role,i,role.lines[i]),sl=c?it(c)?.s:'item';return slots?slots.includes(sl):!CEFO_GROUPS.some(([,ss])=>ss&&ss.includes(sl))});
+    return idx.length?`<section><div class="head"><h2>${g}</h2></div><div class="card list">${idx.map(i=>row(role.lines[i],i)).join('')}</div></section>`:''}).join('');
+  const bar=(name,b)=>b.c?`<div class="cefo-box"><div class="head"><span>${name}</span><span class="mono">${Math.round(b.used)} / ${b.cap}</span></div><div class="cefo-bar"><i style="width:${Math.min(100,b.cap?b.used/b.cap*100:0)}%" class="${b.used>b.cap?'over':''}"></i></div><span class="meta">${esc(it(b.c)?.n||b.c)}</span></div>`:`<div class="cefo-box"><span class="meta">No ${name.toLowerCase()}</span></div>`;
+  const kg=KG(out.mass+(it(out.box.uniform.c)?.m||0)*0);
+  return `${pageHead('CEFO loadout',`From the ${esc(role.unit)} ${esc(role.role)} column of the <a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">JAC & 3 MED CEFO</a>. Pick what you take, copy, then Import in the ACE arsenal`,`<button class="btn" data-cefoload>Re-read the CEFO</button>`)}
+    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${roles.filter(r=>r.unit===u).map(r=>`<button aria-pressed="${cefoKey(r)===k}" data-cefrole="${esc(cefoKey(r))}">${esc(r.role)}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="cefo-grid"><div>${groups}</div>
+      <aside class="cefo-side"><section><div class="head"><h2>Import</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
+        ${bar('Uniform',out.box.uniform)}${bar('Vest',out.box.vest)}${bar('Backpack',out.box.backpack)}
+        ${out.warn.length?`<div class="note-line" style="color:var(--neg)">${out.warn.map(esc).join('<br>')}</div>`:''}
+        <button class="btn primary" data-cefocopy>Copy for ACE arsenal</button>
+        <p class="note-line flush">In game: open the ACE arsenal, then Loadouts at the bottom, then Import. It reads the clipboard. Ground units aim for under 30 kg${kg>30?`, this is ${kg.toFixed(1)} kg`:''}</p>
+        <details><summary class="meta">Show the import text</summary><textarea id="cefo-text" rows="6" readonly>${esc(out.text)}</textarea></details>
+        <button class="link" data-cefreset>Reset my picks for this role</button></div></section></aside></div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-cefrole],[data-cefocopy],[data-cefoload],[data-cefoset],[data-cefreset]');if(!b||!CEFO.data)return;const s=cefoState(),d=b.dataset;
+  if(d.cefrole){s.role=d.cefrole;cefoSave(s);route(true);return}
+  if('cefoload'in d){CEFO.data=null;cefoLoad(true);route(true);return}
+  if('cefreset'in d){delete s.picks[s.role];if(s.off)delete s.off[s.role];cefoSave(s);route(true);return}
+  if(d.cefoset){const[i,c]=d.cefoset.split('|'),f=(CEFO.found[s.role+'|'+i]||[]).find(x=>x.c===c);if(f)CEFO.extra[c]=f;(s.picks[s.role]=s.picks[s.role]||{})[i]=c;
+    s.extraItems=s.extraItems||{};if(f)s.extraItems[c]=f;delete CEFO.q[s.role+'|'+i];cefoSave(s);route(true);return}
+  if('cefocopy'in d){const role=CEFO.data.roles.find(r=>cefoKey(r)===s.role),t=cefoBuild(role,s).text;try{await navigator.clipboard.writeText(t);toast('Copied. In the arsenal: Loadouts, Import')}catch(err){const ta=$('#cefo-text');ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
+document.addEventListener('change',e=>{const t=e.target;if(!CEFO.data||!t.matches('[data-cefopick],[data-cefotake]'))return;const s=cefoState();
+  if(t.dataset.cefotake!=null){const i=+t.dataset.cefotake;s.off=s.off||{};const o=new Set(s.off[s.role]||[]);t.checked?o.delete(i):o.add(i);s.off[s.role]=[...o];cefoSave(s);route(true);return}
+  const i=t.dataset.cefopick;if(t.value==='?'){CEFO.q[s.role+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-cefoq="${i}"]`)?.focus(),0);return}
+  (s.picks[s.role]=s.picks[s.role]||{})[i]=t.value;cefoSave(s);route(true)});
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-cefoq]'))return;const s=cefoState(),key=s.role+'|'+t.dataset.cefoq;CEFO.q[key]=t.value;
+  clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){CEFO.found[key]=[];route(true);return}
+    const r=await fetch(`/api/arsenal/search?slot=${encodeURIComponent(t.dataset.slot)}&q=${encodeURIComponent(t.value)}`);CEFO.found[key]=r.ok?(await r.json()).slice(0,12):[];
+    const id=t.dataset.cefoq;route(true);const n=document.querySelector(`[data-cefoq="${id}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
+// classes picked from the whole arsenal stay known after a reload
+(()=>{const s=cefoStore();Object.assign(CEFO.extra,s.extraItems||{})})();
+
 /* ---------- day / night ---------- */
 const curTheme=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 function paintThemeBtn(){const b=document.getElementById('theme'),dark=curTheme()==='dark';b.textContent=dark?'☀':'☾';b.title=b.ariaLabel=dark?'Switch to day mode':'Switch to night mode'}
@@ -1335,7 +1449,7 @@ async function mountGoogle(){const el=$('#gbtn');if(!el)return;
 function afterSignIn(){renderAcct();if(isMember()){state.link=null;loadAll()}route()}
 
 /* ---------- router and events ---------- */
-const OPEN_VIEWS=new Set(['orbat']);
+const OPEN_VIEWS=new Set(['orbat','cefo']);
 function route(soft){let[k,sub]=location.hash.slice(1).split('-');if(!VIEWS[k]||!shownViews().some(v=>v[0]===k))k='orbat';state.view=k;
   const y=window.scrollY,active=document.activeElement?.id;renderTabs(k);
   $('#view').innerHTML=viewBanner()+(OPEN_VIEWS.has(k)||isMember()?VIEWS[k][1](sub):renderGate(k));renderSheet();
@@ -1401,7 +1515,7 @@ document.addEventListener('click',async e=>{
     const fd={date,call,reinserts:v('reinserts'),extracted:v('extracted'),day:DAYNAME(date)};
     if(!confirm(`Send to the Extracted Casualties Report form?\n\n${date} (${fd.day}), ${call}\nReinserts: ${fd.reinserts}, extracted casualties: ${fd.extracted}`))return;
     b.disabled=true;try{const r=await fetch('/api/submit/casualty',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(fd)});
-      if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}catch(e){toast('Not sent: '+e.message);b.disabled=false}return}
+      if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}sentLocally('casualty',fd);toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}catch(e){toast('Not sent: '+e.message);b.disabled=false}return}
   if(d.gotoprep){const[nd,sub]=d.gotoprep.split('|');state.night=nd;state.rc=null;state.rcStep=0;location.hash='#prep-'+sub;return}
   if('arch'in d){state.showArch=!state.showArch;route(true);return}
   if('rcnew'in d){const o=d.rcnew?(D.logi||[]).find(x=>x.ref===d.rcnew):null;state.rc=receiptFrom(o||null);state.rcStep=1;route(true);return}

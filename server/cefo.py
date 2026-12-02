@@ -19,6 +19,14 @@ CEFO_SHEET = "1DJ6_yLhpiLsliXvL1CsOXrYGPb3H5IaOqrPt-C05RAE"
 CEFO_GID = "1293904544"  # JAC & 3 MED CEFO; the Stores tabs are left out on purpose
 TAB_NAME = re.compile(r"JAC.*CEFO", re.I)
 
+# offered when a CEFO column names no uniform, by unit
+FREE_UNIFORM = {
+    "No. 18": ["BZD_UBAC_RAF", "BZD_UBAC_Rolled_RAF", "mpx_mtp_raf_uniform", "UK3CB_BAF_U_CombatUniform_MTP"],
+    "No. 662": ["BZD_UBAC_AAC", "BZD_UBAC_Rolled_AAC", "UK3CB_BAF_U_CombatUniform_MTP"],
+    "ALIC": ["BZD_UBAC_RAFR", "BZD_UBAC_Rolled_RAFR", "BZD_UBAC_RAFR_JTAC", "BZD_UBAC_RAFR_FAC"],
+    "Medical": ["BZD_UBAC_RAMS", "BZD_UBAC_Rolled_RAMS", "mpx_mtp_ramc_uniform"],
+    "": ["UK3CB_BAF_U_CombatUniform_MTP"],
+}
 _cat: dict = {"mtime": None}
 _rules: dict = {"mtime": None}
 
@@ -147,6 +155,13 @@ def build(text: str) -> dict:
         for ln in role["lines"]:
             ln.update(resolve(ln["text"]))
             used |= {c.lower() for c in ln["opts"]}
+    for role in roles:
+        # "Uniform/Vest/Backpack can be chosen from available Arsenal items": a column without one gets a free pick
+        have = {cat["by"][ln["opts"][0].lower()]["s"] for ln in role["lines"] if ln["opts"] and ln["opts"][0].lower() in cat["by"]}
+        if "uniform" not in have:
+            opts = [c for c in FREE_UNIFORM.get(next((k for k in FREE_UNIFORM if k in role["unit"]), ""), FREE_UNIFORM[""]) if c.lower() in cat["by"]]
+            role["lines"].insert(0, {"qty": 1, "text": "Uniform (free choice, not set in the CEFO)", "opts": opts, "how": "free"})
+            used |= {c.lower() for c in opts}
     items = {c: item_view(cat["by"][c], used) for c in used if c in cat["by"]}
     return {"roles": roles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["mtime"] or 0)}
 
