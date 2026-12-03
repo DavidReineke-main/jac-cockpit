@@ -8,3 +8,4 @@ __pycache__/
 *.db
 # built from the mod repo by tools/build_arsenal.py
 arsenal/catalog.json
+arsenal/allowed.json

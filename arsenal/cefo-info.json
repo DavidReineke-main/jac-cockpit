@@ -1,0 +1,16 @@
+{
+  "_about": "What the 'IMPORTANT INFORMATION' lines next to a CEFO's columns mean for a loadout. 'match' is a case-insensitive regex on the line. kind: add = goes into every loadout; extra = offered in the step by step (off in the basic CEFO), 'pick' gives a choice of classes, 'roles' a regex on the role it is for; free = uniform/vest/backpack may be any of the missions' arsenal (arsenal/allowed.json); softcap = a beret (by unit and rank) or a boonie, in every loadout; when = 'items' come with any class of 'if'; swap = 'to' may replace 'from'; weight = the kg limit. A line no rule matches is shown as it is.",
+  "rules": [
+    {"id": "hcam", "match": "helmet camera", "kind": "add", "items": [["ItemcTabHCam", 1]]},
+    {"id": "weight", "match": "\\d+\\s*kg", "kind": "weight"},
+    {"id": "gps", "match": "basic gps", "kind": "extra", "label": "Basic GPS", "items": [["ItemGPS", 1]]},
+    {"id": "glock", "match": "glock", "kind": "extra", "label": "Glock 17 with 2 magazines", "ask": "Only if you are qualified", "items": [["rhsusf_weap_glock17g4", 1], ["rhsusf_mag_17Rnd_9x19_FMJ", 2]]},
+    {"id": "keys", "match": "keys? west|vehicle key", "kind": "extra", "label": "Vehicle key (West)", "ask": "Driving course qualified members", "items": [["ACE_key_west", 1]]},
+    {"id": "dagr", "match": "micro-?dagr", "kind": "extra", "label": "MicroDAGR", "roles": "pilot", "items": [["ACE_microDAGR", 1]]},
+    {"id": "free", "match": "uniform\\s*/\\s*vest\\s*/\\s*backpack", "kind": "free", "slots": ["uniform", "vest", "backpack"]},
+    {"id": "tint", "match": "tinted eye", "kind": "extra", "label": "Tinted eye protection", "pick": ["UK3CB_BAF_G_Tactical_Grey", "UK3CB_BAF_G_Tactical_Black", "UK3CB_BAF_G_Tactical_Yellow", "UK3CB_BAF_G_Tactical_Orange", "Rev_Shades_Black", "Rev_Shades_Yellow"]},
+    {"id": "softcap", "match": "beret.*boonie|boonie.*beret|softcap", "kind": "softcap", "pick": ["BZD_Bushhat", "UK3CB_BAF_H_Boonie_MTP"]},
+    {"id": "jtl", "match": "jtl.*batter", "kind": "when", "if": ["RW_JTL_Sand", "RW_JTL_Green"], "items": [["rw_jtl_batteries", 2]]},
+    {"id": "ehp", "match": "\\behp\\b|electronic hearing", "kind": "swap", "from": ["ACE_EarPlugs"], "to": "ACE_EHP", "label": "Electronic hearing protection instead of earplugs"}
+  ]
+}

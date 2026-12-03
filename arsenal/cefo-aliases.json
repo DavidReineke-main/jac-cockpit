@@ -21,7 +21,7 @@
     {"match": "^l85a2 ris$", "pick": ["UK3CB_BAF_L85A2_RIS", "UK3CB_BAF_L85A2_RIS_D", "UK3CB_BAF_L85A2_RIS_G"]},
     {"match": "^l22a2$", "pick": ["UK3CB_BAF_L22A2"]},
     {"match": "^tan llm mk3$", "pick": ["UK3CB_BAF_LLM_IR_Tan", "UK3CB_BAF_LLM_Flashlight_Tan", "4IB_LLM_IR_Laser"]},
-    {"match": "^normal lds$", "pick": ["UK3CB_BAF_SpecterLDS"]},
+    {"match": "^normal lds$", "pick": ["RKSL_optic_LDS", "UK3CB_BAF_SpecterLDS"]},
     {"match": "^susat l9a1$", "pick": ["UK3CB_BAF_SUSAT"]},
     {"match": "^folding[- ]grip (&|and) harris bipod", "pick": ["UK3CB_underbarrel_acc_fgrip_bipod"]},
     {"match": "^grip[- ]?pod", "pick": ["UK3CB_underbarrel_acc_grippod_t", "UK3CB_underbarrel_acc_grippod", "UK3CB_underbarrel_acc_grippod_g", "UK3CB_underbarrel_acc_grippod_d"]},
@@ -54,8 +54,8 @@
     {"match": "^yellow chemlights? \\(high\\)", "pick": ["ACE_Chemlight_HiYellow"]},
     {"match": "^ir strobe", "pick": ["ACE_IR_Strobe_Item"]},
 
-    {"match": "^heli pilot helmets?$", "pick": ["4IB_pilotHelmetHeli_B", "UK3CB_BAF_H_PilotHelmetHeli_A", "H_PilotHelmetHeli_B"]},
-    {"match": "^heli pilot/doctor helmet$", "pick": ["4IB_pilotHelmetHeli_B", "4IB_Doctor", "UK3CB_BAF_H_PilotHelmetHeli_A"]},
+    {"match": "^heli pilot helmets?$", "pick": ["4IB_pilotHelmetHeli_B", "UK3CB_BAF_H_PilotHelmetHeli_A", "H_PilotHelmetHeli_B"], "personal": true},
+    {"match": "^heli pilot/doctor helmet$", "pick": ["4IB_pilotHelmetHeli_B", "4IB_Doctor", "UK3CB_BAF_H_PilotHelmetHeli_A"], "personal": true},
     {"match": "^4thib pilot helmet \\(personal", "pick": ["4IB_pilotHelmetHeli_B"], "like": {"slot": "headgear", "class": "^4IB_(?!Beret|pilotHelmet)"}, "personal": true},
     {"match": "^ihadss", "pick": ["fza_ah64_ihadss", "rhsusf_ihadss"]},
     {"match": "^revision batlskin helmet \\(with scrim", "pick": ["mpx_cobra_scrim", "mpx_cobra_scrim2", "BZD_Revision_Battleskin_Long_Stripes", "BZD_Revision_Battleskin_Short_Stripes", "BZD_Revision_Battleskin_Oakley_Scrim"]},
@@ -78,7 +78,7 @@
     {"match": "^ghillie suit$", "pick": ["UK3CB_BAF_U_CombatUniform_MTP_Ghillie_RM", "U_B_FullGhillie_lsh", "U_B_FullGhillie_sard", "U_B_FullGhillie_ard", "U_B_GhillieSuit"]},
     {"match": "^winter ubac", "pick": ["BZD_UBAC_RAFR_JTAC", "BZD_UBAC_RAFR_FAC", "BZD_UBAC_RAFR", "BZD_UBAC_Rolled_RAFR_JTAC", "BZD_UBAC_Rolled_RAFR_FAC"]},
 
-    {"match": "^pilot vest mtp", "pick": ["UK3CB_BAF_V_Pilot_A"]},
+    {"match": "^pilot vest mtp", "pick": ["RAF_HeloPilot", "UK3CB_BAF_V_Pilot_A"]},
     {"match": "^flight helo gunner vest", "pick": ["RAF_HeloGunner", "RAF_HeloPilot"]},
     {"match": "^virtus crewman or flight helo gunner vest", "pick": ["BZD_Virtus_Crew", "BZD_Virtus_Crew_V2", "RAF_HeloGunner"]},
     {"match": "^virtus body armour$", "pick": ["mpx_virtus", "mpx_virtus2", "mpx_virtus3", "mpx_virtus4", "mpx_virtus_p", "BZD_Virtus_Rifleman", "BZD_Virtus_Rifleman_V2"]},

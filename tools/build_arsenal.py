@@ -198,7 +198,8 @@ _TOK = re.compile(r'"(?:[^"]|"")*"|[A-Za-z0-9_.\-+*/]+|\[\]|\+=|[{}:;=,]')
 
 def read_cpp(text: str):
     """A plain-text config.cpp after preprocessing: classes, scalars, arrays. Macros are not expanded."""
-    text = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S)
+    # comments, but not inside strings ("http://...")
+    text = re.sub(r'("(?:[^"\n]|"")*")|//[^\n]*|/\*.*?\*/', lambda m: m.group(1) or "", text, flags=re.S)
     text = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
     toks = _TOK.findall(text)
     i = 0
@@ -283,7 +284,7 @@ def cpp_configs(pbo: Path) -> list:
         for inc in re.findall(rb'#include\s+"([^"]+)"', data):
             inc = inc.decode("utf8", "replace").encode("utf8").decode("latin1").replace("/", "\\")
             want[(d + inc).lower()] = name
-    extra = pbo_files(pbo, lambda s: s in want) if want else {}
+    extra = pbo_files(pbo, lambda s: s.lower() in want) if want else {}
     out = []
     for name, data in first.items():
         text = data.decode("utf8", "replace")

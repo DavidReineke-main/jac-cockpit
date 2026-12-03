@@ -15,6 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "arsenal" / "catalog.json"
 ALIASES = ROOT / "arsenal" / "cefo-aliases.json"
+ALLOWED = ROOT / "arsenal" / "allowed.json"  # our missions' arsenal whitelist, tools/build_allowed.py
+INFO = ROOT / "arsenal" / "cefo-info.json"  # what the CEFO's 'Important information' lines mean
 CEFO_SHEET = "1DJ6_yLhpiLsliXvL1CsOXrYGPb3H5IaOqrPt-C05RAE"
 CEFO_GID = "1293904544"  # JAC & 3 MED CEFO, the default
 TAB_NAME = re.compile(r"JAC", re.I)  # the default tab of each kind is the JAC & 3 MED one
@@ -34,13 +36,23 @@ FREE_UNIFORM = {
     "": ["UK3CB_BAF_U_CombatUniform_MTP", "UK3CB_BAF_U_CombatUniform_MTP_RM", "BZD_UBAC", "BZD_UBAC_Rolled"],
 }
 _cat: dict = {"mtime": None}
+_allowed: dict = {"mtime": None, "set": set(), "cats": {}}
+
+
+def allowed() -> dict:
+    """The missions' arsenal whitelist: 'set' of lower-case classes, 'cats' as loadouts.sqf groups them (Helmets, Vests, ...)."""
+    m = ALLOWED.stat().st_mtime if ALLOWED.exists() else None
+    if m != _allowed["mtime"]:
+        d = json.loads(ALLOWED.read_text()) if m else {}
+        _allowed.update(mtime=m, set={c.lower() for c in d.get("all", [])}, cats=d.get("cats", {}), missions=d.get("missions", []))
+    return _allowed
 _rules: dict = {"mtime": None}
 
 
 def catalog() -> dict:
-    m = CATALOG.stat().st_mtime if CATALOG.exists() else None
+    m = (CATALOG.stat().st_mtime if CATALOG.exists() else None, allowed()["mtime"])
     if m != _cat["mtime"]:
-        items = json.loads(CATALOG.read_text())["items"] if m else []
+        items = json.loads(CATALOG.read_text())["items"] if m[0] else []
         by = {}
         for e in items:
             by.setdefault(e["c"].lower(), e)
@@ -54,7 +66,7 @@ def catalog() -> dict:
         for d in (full, names):
             for k in d:
                 d[k] = sorted({id(e): e for e in d[k]}.values(), key=prefer)
-        _cat.update(mtime=m, items=items, by=by, full=full, names=names)
+        _cat.update(mtime=m, items=items, by=by, full=full, names=names, built=m[0])
     return _cat
 
 
@@ -63,10 +75,11 @@ OTHER_SIDE = re.compile(r"^(\w+_)?[OI]_|_(O|I|ind|opf)_|^(CUP_|rhs|UK3CB_(?!BAF_
 
 
 def prefer(e: dict) -> tuple:
-    """Among items of the same name: our own mods first, other factions and CUP/RHS last; the base weapon before its variants."""
+    """Among items of the same name: what our missions' arsenal allows first, then our own mods, other factions and CUP/RHS last;
+    the base weapon before its variants."""
     c = e["c"]
     side = 0 if OURS.match(c) else 2 if OTHER_SIDE.search(c) else 1
-    return (side, e.get("base", c) != c, len(c), c.lower())
+    return (c.lower() not in allowed()["set"], side, e.get("base", c) != c, len(c), c.lower())
 
 
 def rules() -> list:
@@ -104,6 +117,8 @@ def guess(text: str) -> tuple[list[str], str]:
     for key, table in ((norm(text, True), "full"), (norm(text), "names")):
         hits = cat[table].get(key) if key else None
         if hits:
+            ok = [e for e in hits if e["c"].lower() in allowed()["set"]]
+            hits = ok or hits  # one name, several classes: the arsenal's own is the one
             return [e["c"] for e in hits[:6]], "name"
     words = set(norm(text, True).split())
     if not words:
@@ -157,6 +172,8 @@ def resolve_rule(text: str) -> dict | None:
             opts = [c for c in r["pick"] if c.lower() in cat["by"]]
             if r.get("like"):
                 opts += [e["c"] for e in cat["items"] if e["s"] == r["like"]["slot"] and r["like_rx"].search(e["c"]) and e["c"] not in opts]
+            al = allowed()["set"]
+            opts = sorted(opts, key=lambda c: al and c.lower() not in al)  # what the missions' arsenal has comes first
             out = {"opts": [cat["by"][c.lower()]["c"] for c in opts], "how": "skip" if r.get("skip") else "rule"}
             if r.get("with"):
                 out["with"] = [cat["by"][c.lower()]["c"] for c in r["with"] if c.lower() in cat["by"]]
@@ -285,7 +302,7 @@ def build_stores(text: str) -> dict:
         for ln in v["lines"]:
             used |= {c.lower() for c in ln["opts"] + ln.get("alts", [])}
     items = {c: item_view(cat["by"][c], set()) for c in used if c in cat["by"]}
-    return {"vehicles": vehicles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["mtime"] or 0)}
+    return {"vehicles": vehicles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["built"] or 0)}
 
 
 def item_view(e: dict, wanted: set[str]) -> dict:
@@ -316,8 +333,19 @@ def build(text: str) -> dict:
             opts = [c for c in FREE_UNIFORM.get(next((k for k in FREE_UNIFORM if k in role["unit"]), ""), FREE_UNIFORM[""]) if c.lower() in cat["by"]]
             role["lines"].insert(0, {"qty": 1, "text": "Uniform (free choice, not set in the CEFO)", "opts": opts, "how": "free"})
             used |= {c.lower() for c in opts}
+    notes = parse_notes(text)
+    info = resolve_info(notes["info"])
+    lists = arsenal_lists()
+    for x in info:
+        used |= {c.lower() for c in x.get("pick", []) + x.get("if", []) + x.get("from", []) + [c for c, _ in x.get("items", [])] + ([x["to"]] if x.get("to") else [])}
+    used |= {e["c"].lower() for k in ("helmets", "berets") for e in lists[k]} | {e["c"].lower() for es in lists["free"].values() for e in es}
     items = {c: item_view(cat["by"][c], used) for c in used if c in cat["by"]}
-    return {"roles": roles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["mtime"] or 0)}
+    al = allowed()["set"]
+    for v in items.values():
+        if al and v["c"].lower() not in al:
+            v["na"] = 1  # not in our missions' arsenal: the ACE import skips it
+    return {"roles": roles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["built"] or 0),
+            "info": info, "changelog": notes["changelog"], **lists}
 
 
 def search(slot: str, q: str, limit: int = 40) -> list[dict]:
@@ -333,3 +361,93 @@ def search(slot: str, q: str, limit: int = 40) -> list[dict]:
             if len(out) >= limit:
                 break
     return out
+
+# ---------- the notes next to the columns: IMPORTANT INFORMATION and the CHANGELOG ----------
+_info: dict = {"mtime": None, "list": []}
+
+
+def info_rules() -> list:
+    m = INFO.stat().st_mtime if INFO.exists() else None
+    if m != _info["mtime"]:
+        rs = json.loads(INFO.read_text())["rules"] if m else []
+        for r in rs:
+            r["rx"] = re.compile(r["match"], re.I)
+        _info.update(mtime=m, list=rs)
+    return _info["list"]
+
+
+DATE = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$")
+
+
+def parse_notes(text: str) -> dict:
+    """The block under 'IMPORTANT INFORMATION' (one '- ...' per row) and the CHANGELOG (date | text), wherever they sit."""
+    rows = list(csv.reader(io.StringIO(text)))
+    info, log = [], []
+    for i, r in enumerate(rows):
+        for j, c in enumerate(r):
+            head = c.strip().upper()
+            if head == "IMPORTANT INFORMATION":
+                blank = 0
+                for r2 in rows[i + 1:]:
+                    v = " ".join(r2[j].split()) if j < len(r2) else ""
+                    if not v:
+                        blank += 1
+                        if blank > 2:
+                            break
+                        continue
+                    if v.upper() == "CHANGELOG":
+                        break
+                    blank = 0
+                    info.append(re.sub(r"^[-•*]\s*", "", v))
+            elif head == "CHANGELOG":
+                for r2 in rows[i + 1:]:
+                    d = DATE.match(r2[j]) if j < len(r2) else None
+                    t = r2[j + 1].strip() if j + 1 < len(r2) else ""
+                    if d and t:
+                        log.append({"date": f"{d.group(3)}-{int(d.group(2)):02d}-{int(d.group(1)):02d}", "text": t})
+    log.sort(key=lambda x: x["date"])
+    return {"info": info, "changelog": log}
+
+
+def resolve_info(lines: list[str]) -> list[dict]:
+    """Each information line with what it means for the loadout (cefo-info.json); a line no rule knows stays text only."""
+    by = catalog()["by"]
+    real = lambda c: by[c.lower()]["c"] if c.lower() in by else None  # noqa: E731
+    out = []
+    for t in lines:
+        r = next((r for r in info_rules() if r["rx"].search(t)), None)
+        if not r:
+            out.append({"text": t})
+            continue
+        x = {"text": t, "id": r["id"], "kind": r["kind"]}
+        for k in ("label", "ask", "roles", "slots"):
+            if r.get(k):
+                x[k] = r[k]
+        if r.get("items"):
+            x["items"] = [[real(c), n] for c, n in r["items"] if real(c)]
+        if r.get("pick"):
+            x["pick"] = [real(c) for c in r["pick"] if real(c)]
+        if r.get("if"):
+            x["if"] = [real(c) for c in r["if"] if real(c)]
+        if r.get("from"):
+            x["from"] = [real(c) for c in r["from"] if real(c)]
+            x["to"] = real(r["to"])
+        if r["kind"] == "weight":
+            x["kg"] = [int(n) for n in re.findall(r"(\d+)\s*kg", t, re.I)]
+        out.append(x)
+    return out
+
+
+def arsenal_lists() -> dict:
+    """What the step by step offers beyond the CEFO's own words: personal helmets (4IB mod), berets, and the missions'
+    uniforms, vests and backpacks. 'ok' says whether the missions' arsenal has it (the ACE import skips what it has not)."""
+    cat, al = catalog(), allowed()
+    ok = lambda c: c.lower() in al["set"] or not al["set"]  # noqa: E731
+    v = lambda e: {"c": e["c"], "n": e["n"], "ok": ok(e["c"])}  # noqa: E731
+    helmets = sorted((v(e) for e in cat["items"] if e["s"] == "headgear" and re.match(r"^4IB_(?!Beret|pilotHelmet)", e["c"], re.I)),
+                     key=lambda x: (not x["ok"], x["n"].lower()))
+    berets = [v(e) for e in cat["items"] if e["s"] == "headgear" and re.match(r"^4IB_Beret", e["c"], re.I)]
+    free = {}
+    for slot, group in (("uniform", "Uniforms"), ("vest", "Vests"), ("backpack", "Backpacks")):
+        free[slot] = [v(cat["by"][c.lower()]) for c in al["cats"].get(group, []) if c.lower() in cat["by"] and cat["by"][c.lower()]["s"] == slot]
+    return {"helmets": helmets, "berets": berets, "free": free, "missions": al.get("missions", [])}

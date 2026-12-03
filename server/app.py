@@ -447,7 +447,7 @@ async def sheet(name: str, request: Request, fresh: int = 0):
 async def entries(request: Request):
     await require_member(request)
     with db() as con:
-        rows = con.execute("select ts, type, key, payload from entries order by id").fetchall()
+        rows = con.execute("select ts, type, key, payload from entries where type != 'cefomine' order by id").fetchall()
     return [{"ts": r[0], "type": r[1], "key": r[2], "payload": json.loads(r[3])} for r in rows]
 
 
@@ -471,6 +471,8 @@ async def add_entry(request: Request):
         bad = await staffing_problems(key, payload)
         if bad:
             raise HTTPException(422, "; ".join(bad[:3]))
+    if etype == "setting" and key.startswith("cefofix|"):
+        _review["list"] = None
     text = json.dumps(payload)
     if len(text) > 20000:
         raise HTTPException(413, "Entry too large")
@@ -919,7 +921,7 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True):
     key, pick, tabs = await cefo_source(kind, tab)
     text = await sheet_csv(key, 20 if fresh else CACHE_SECONDS)
     stamp = (hashlib.sha1(text.encode()).hexdigest(), cefo_mod.CATALOG.stat().st_mtime if cefo_mod.CATALOG.exists() else 0,
-             cefo_mod.ALIASES.stat().st_mtime)
+             cefo_mod.ALIASES.stat().st_mtime, cefo_mod.allowed()["mtime"], cefo_mod.INFO.stat().st_mtime if cefo_mod.INFO.exists() else 0)
     hit = _cefo_built.get((kind, key))
     if not hit or hit[0] != stamp:
         out = cefo_mod.build(text) if kind == "cefo" else cefo_mod.build_stores(text)
@@ -1012,12 +1014,32 @@ def IS_CHOICE(ln: dict) -> bool:
     return len(ln.get("opts", [])) > 1 and bool(CHOICE.search(ln["text"])) and not UNSURE(ln)
 
 
+_review: dict = {"at": 0, "list": None}
+
+
 @app.get("/api/arsenal/review")
 async def arsenal_review(request: Request):
     """Every line of every CEFO and Stores tab the matcher was unsure about, plus the ones already fixed."""
     me = await require_member(request)
     if not can_fix(me):
         raise HTTPException(403, "You do not have access to the arsenal matching")
+    out = await review_lines()
+    _review.update(at=time.time(), list=out)
+    return out
+
+
+@app.get("/api/arsenal/pending")
+async def arsenal_pending(request: Request):
+    """For the Needs you list of those who fix lines: the open ones (not the player's choices), read at most every 10 minutes."""
+    me = await require_member(request)
+    if not can_fix(me):
+        return {"open": []}
+    if _review["list"] is None or time.time() - _review["at"] > 600:
+        _review.update(at=time.time(), list=await review_lines())
+    return {"open": [{"key": x["key"], "text": x["text"], "where": x["where"][:3]} for x in _review["list"] if not x["fix"] and not x["choice"]]}
+
+
+async def review_lines() -> list:
     fixes, seen = all_fixes(), {}
     cat = cefo_mod.catalog()["by"]
     for kind in ("cefo", "stores"):
@@ -1046,6 +1068,30 @@ async def arsenal_review(request: Request):
         f["names"] = {c: (cat.get(c.lower()) or {}).get("n", c) for c in f.get("opts", [])}
     order = {"none": 0, "guess": 1, "name": 2}
     return sorted(seen.values(), key=lambda x: (bool(x["fix"]), x["choice"], order.get(x["how"], 3), x["text"].lower()))
+
+
+@app.get("/api/cefo/mine")
+async def cefo_mine(request: Request):
+    """The signed-in member's own CEFO loadouts (picks, extras and what the CEFO said when they saved)."""
+    me = await require_member(request)
+    with db() as con:
+        row = con.execute("select payload, ts from entries where type='cefomine' and key=? order by id desc limit 1", (str(me["forum_uid"]),)).fetchone()
+    return {"mine": json.loads(row[0]), "ts": row[1]} if row else {"mine": None}
+
+
+@app.put("/api/cefo/mine")
+async def cefo_mine_save(request: Request):
+    me = await require_member(request)
+    body = await request.json()
+    text = json.dumps(body.get("mine"))
+    if not isinstance(body.get("mine"), dict) or len(text) > 60000:
+        raise HTTPException(400, "Not a loadout")
+    ts = datetime.now(timezone.utc).isoformat()
+    with db() as con:
+        # only the latest is kept
+        con.execute("delete from entries where type='cefomine' and key=?", (str(me["forum_uid"]),))
+        con.execute("insert into entries(ts, type, key, payload, author_uid) values(?,?,?,?,?)", (ts, "cefomine", str(me["forum_uid"]), text, me["forum_uid"]))
+    return {"ts": ts}
 
 
 @app.get("/api/arsenal/access")

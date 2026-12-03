@@ -195,6 +195,19 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 .cefo-box{display:grid;gap:4px}.cefo-box .head{display:flex;justify-content:space-between;font-size:13px;margin:0}
 .head-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tab-pick{display:grid;gap:2px}.tab-pick select{height:32px}
 .stores-cmd{font-family:var(--f-mono);font-size:12px}
+.cefo-ways{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}.cefo-ways .way{padding:16px;display:grid;gap:10px;align-content:start}.cefo-ways h3{margin:0}
+@media (max-width:700px){.cefo-ways{grid-template-columns:1fr}}
+.wiz{padding:20px;display:grid;gap:12px}.wiz input[type=search]{height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line-strong);background:var(--card);color:var(--fg)}.wiz h2{margin:0}.wiz-head{display:flex;justify-content:space-between}
+.wiz-bar{height:4px;border-radius:2px;background:var(--raised);overflow:hidden}.wiz-bar i{display:block;height:100%;background:var(--accent)}
+.wiz-acts{display:flex;gap:12px;align-items:center;margin-top:4px}
+.pick-list{display:grid;gap:6px;max-height:440px;overflow:auto}
+.pick-row{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.pick-row.on{border-color:var(--fg);background:var(--raised)}.pick-row .t,.pick-row .meta{display:block}.pick-row input{margin-top:3px}
+.chg{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}.chg .add{color:var(--pos)}.chg .del{color:var(--neg)}
+.chg-log{display:grid;gap:6px;font-size:14px;padding:10px 12px;background:var(--raised);border-radius:10px}
+.cefo-info{padding:6px 16px}.cefo-info>div{display:grid;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.cefo-info>div:first-child{border-top:0}
+.cefo-list{margin-top:8px}.cefo-list summary{padding:12px 16px;cursor:pointer;color:var(--fg2)}
+.dot-alert{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--caution);vertical-align:middle}
 .cefo-bar{height:6px;border-radius:3px;background:var(--raised);overflow:hidden}.cefo-bar i{display:block;height:100%;background:var(--pos)}.cefo-bar i.over{background:var(--neg)}
 .fields{padding:16px;display:grid;gap:12px;border-top:1px solid var(--line)}
 .fields label{display:grid;gap:4px;font-size:13px;color:var(--fg3)}
@@ -542,6 +555,7 @@ async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;busy(1);t
   const bad=Object.keys(D.errors).length;
   setSync(bad?'err':'',bad?`${bad} source${bad>1?'s':''} failed, ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:`Updated ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`);
   }finally{loadAll.busy=false;busy(-1)}route(true);
+  if(isMember()){if(!AM.access&&!AM.aLoading)amAccess().then(cefoChecks);else cefoChecks()}
 }
 function setSync(cls,txt){const el=$('#sync');el.className='sync '+cls;const t=cls==='busy'?txt:`${txt}. Click to refresh`;el.title=t;el.setAttribute('aria-label',t)}
 const ready=k=>!!D[k];
@@ -785,8 +799,12 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
     const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(!(ap.includes(k)||du[k]===p&&p!=='Flight IC'||p==='Crew'&&k==='casualty'&&rankMay('casualty'))||pdtOff(d,k))return;
       const done=k==='staffing'?staffState(d,u)==='posted':k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
       if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,how:`Open Night prep for ${dayLabel(d)} and do the ${l.toLowerCase()} tab. ${ap.length?`You are ${p==='Flight IC'?'Night IC':'Night 2IC'} of this night`:`The Flight IC handed this part to the ${p}`}`,act:'prep',pd:d,pk:k})})});
+  // the CEFO you saved (or copied) changed; arsenal lines wait to be decided by those who fix them
+  const ca=cefoAlert();if(ca)t.push({u:'ME',mine:true,id:'cefo-'+hashStr(cefoKey(ca.role)+JSON.stringify(snapOf(ca.role))),title:`Update your CEFO loadout: ${ca.role.unit} ${ca.role.role}`,ctx:`CEFO · ${CEFO.data.tab.name}`,how:`${ca.d.n?ca.d.n+' change'+(ca.d.n>1?'s':''):'A new changelog entry'} since you saved it. The CEFO page shows what changed and walks you through what to adjust`,due:null,act:'cefo'});
+  if(CEFO.pending?.length&&amCanFix())t.push({u:'ME',mine:true,id:'cefofix-'+hashStr(CEFO.pending.map(x=>x.key).join()),title:`Decide ${CEFO.pending.length} CEFO or stores line${CEFO.pending.length>1?'s':''} for everyone`,ctx:'Setup · Arsenal matching',how:`The matcher is not sure about: ${CEFO.pending.slice(0,3).map(x=>x.text).join('; ')}${CEFO.pending.length>3?' …':''}. Usually a CEFO or stores tab changed`,due:null,act:'amfix'});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
 }
+const hashStr=x=>{let h=0;for(const ch of x)h=(h*31+ch.charCodeAt(0))|0;return(h>>>0).toString(36)};
 const allTasks=()=>buildTasks().filter(t=>t.mine||inScope(t.u)||(t.who&&t.who===myName()));
 // newest first; once the deadline has passed a task moves to the archive
 const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
@@ -966,7 +984,7 @@ function renderAdmin(){
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
+    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:'<a class="btn" href="#setup-arsenal">Open</a>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
@@ -1307,7 +1325,7 @@ function renderArsenalMatching(tabs){
       ${amCanGrant()?`<div class="row" style="grid-template-columns:minmax(0,1fr)"><input type="text" id="am-grant" data-amgrant value="${esc(AM.grantQ)}" placeholder="Add a member: type a name" aria-label="Add a member">
         ${hits.map(p=>`<button class="link cefo-hit" data-amadd="${esc(p.uid)}">${esc(pname(p))} <span class="meta">${esc(p.sq||'')}</span></button>`).join('')}</div>`:''}</div></section>`}
 async function amSaveAccess(uids){if(await saveEntry('setting','cefoaccess',uids)){AM.access.uids=uids;AM.grantQ='';route(true)}}
-async function amFix(k,payload){const ok=await saveEntry('setting',k,payload);if(!ok)return;CEFO.data=null;STORES.data=null;delete AM.pick[k];delete AM.q[k];toast(payload?'Fixed for everyone':'Undone');await amLoad()}
+async function amFix(k,payload){const ok=await saveEntry('setting',k,payload);if(!ok)return;CEFO.data=null;CEFO.pending=null;setTimeout(cefoChecks,500);STORES.data=null;delete AM.pick[k];delete AM.q[k];toast(payload?'Fixed for everyone':'Undone');await amLoad()}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-setuptab],[data-amfix],[data-amclear],[data-amset],[data-amadd],[data-amrevoke]');if(!b)return;const d=b.dataset;
   if(d.setuptab!=null){location.hash=d.setuptab?'setup-'+d.setuptab:'setup';return}
   if(d.amfix){const k=d.amfix,v=document.querySelector(`[data-ampick="${k}"]`)?.value;if(!v||v==='?')return;b.disabled=true;await amFix(k,v==='!skip'?{skip:true,text:AM.list.find(x=>x.key===k)?.text}:{opts:[v],text:AM.list.find(x=>x.key===k)?.text});return}
@@ -1360,22 +1378,30 @@ function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=role
 
 document.getElementById('sync').addEventListener('click',()=>loadAll(true));
 /* ---------- CEFO loadout: a CEFO tab (JAC & 3 MED by default) as an ACE arsenal import ---------- */
-// /api/cefo?tab=<gid> reads a CEFO tab and matches every line to Arma classes (arsenal/cefo-aliases.json, else by display name)
-const CEFO={data:null,loading:false,err:null,extra:{},q:{},found:{}};
+// /api/cefo?tab=<gid> reads a CEFO tab, matches every line to Arma classes and adds the tab's Important information
+// (arsenal/cefo-info.json), the changelog, personal helmets, berets and the missions' uniforms, vests and backpacks.
+// Two ways: the basic CEFO as it is, or step by step (choices, helmet, uniform/vest/backpack, extras), saved for you.
+// What the CEFO said when you saved is kept; when it changes the page says what changed and walks you through it.
+const CEFO={data:null,loading:false,err:null,wiz:null,mineAt:null,mineLoading:false,pending:null};
 const JAC_CEFO_GID='1293904544';
-// picks, unticked lines and the role are kept per tab: keys are '<gid>|<unit> / <role>'
-const cefoStore=()=>{const s=store('jac-cefo-v1')||{};if(!s.v){const p=k=>k.includes('|')?k:JAC_CEFO_GID+'|'+k,re=o=>Object.fromEntries(Object.entries(o||{}).map(([k,v])=>[p(k),v]));
-  s.picks=re(s.picks);s.off=re(s.off);if(s.role){s.roles={[JAC_CEFO_GID]:p(s.role)};delete s.role}s.v=2}return s};
-const cefoSave=s=>store('jac-cefo-v1',s);
+// {v:3, tab, roles:{gid: roleKey}, kits:{roleKey: {basic, picks:{lineKey: class}, free:{slot: class}, soft, extras:{id: true|class}, saved, snap:{lines:[[key,qty]], log}}}}
+function cefoStore(){let s=store('jac-cefo-v3');if(!s){const o=store('jac-cefo-v1')||{};s={v:3,tab:o.tab,roles:o.roles||{},kits:{}}}s.roles=s.roles||{};s.kits=s.kits||{};return s}
+function cefoSave(s,sync=true){s.at=new Date().toISOString();store('jac-cefo-v3',s);if(sync&&isMember()){clearTimeout(cefoSave.t);cefoSave.t=setTimeout(()=>fetch('/api/cefo/mine',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({mine:s})}).then(r=>{if(!r.ok)toast('Could not save your loadout on the server')}),400)}}
+// members get their loadouts from the server, so they follow them to other browsers
+async function cefoMine(){if(!isMember()||CEFO.mineLoading||CEFO.mineAt)return;CEFO.mineLoading=true;
+  try{const r=await fetch('/api/cefo/mine',{credentials:'same-origin',cache:'no-store'});if(r.ok){const j=await r.json(),loc=cefoStore();
+    if(j.mine&&(!loc.at||j.mine.at>=loc.at))store('jac-cefo-v3',{...j.mine,kits:j.mine.kits||{},roles:j.mine.roles||{}});else if(Object.keys(loc.kits).length)cefoSave(loc)}}catch(e){}
+  CEFO.mineAt=Date.now();CEFO.mineLoading=false;if(['cefo','admin'].includes(state.view))route(true)}
 async function cefoLoad(fresh){if(CEFO.loading)return;CEFO.loading=true;CEFO.err=null;busy(1);const tab=cefoStore().tab||'';
   try{const r=await fetch(`/api/cefo?tab=${encodeURIComponent(tab)}${fresh?'&fresh=1':''}`,{cache:'no-store'});
-    if(r.status===404&&tab){const s=cefoStore();delete s.tab;cefoSave(s);CEFO.loading=false;busy(-1);return cefoLoad(fresh)}
+    if(r.status===404&&tab){const s=cefoStore();delete s.tab;cefoSave(s,false);CEFO.loading=false;busy(-1);return cefoLoad(fresh)}
     if(!r.ok)throw new Error(r.status);CEFO.data=await r.json()}
-  catch(e){CEFO.err=String(e.message||e)}CEFO.loading=false;busy(-1);if(state.view==='cefo')route(true)}
+  catch(e){CEFO.err=String(e.message||e)}CEFO.loading=false;busy(-1);if(['cefo','admin'].includes(state.view))route(true)}
 const cefoKey=r=>(CEFO.data?.tab?.gid||'')+'|'+r.unit+' / '+r.role;
 // a small select for the other tabs of a kind; the JAC & 3 MED tab stays first
 const tabPick=(data,attr,label)=>data.tabs.length>1?`<label class="tab-pick"><span class="meta">${label}</span><select ${attr}>${[...data.tabs].sort((a,b)=>(b.gid===data.tab.gid&&data.tab.default)-(a.gid===data.tab.gid&&data.tab.default)||/JAC/.test(b.name)-/JAC/.test(a.name)).map(t=>`<option value="${esc(t.gid)}" ${t.gid===data.tab.gid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:'';
-const cefoItem=c=>CEFO.data?.items[c]||CEFO.extra[c]||null;
+const cefoItem=c=>CEFO.data?.items[c]||null;
+const itName=c=>cefoItem(c)?.n||c;
 // the role that fits the signed-in person: ALIC JTAC or FAC, No. 18 pilot or crew, 662 pilot or gunner
 function cefoGuessRole(roles){const rows=ME?.orbat||[];
   const want=rows.map(p=>{const sq=baseSq(p),pos=(p.pos||'')+' '+(p.rank||'');
@@ -1385,17 +1411,42 @@ function cefoGuessRole(roles){const rows=ME?.orbat||[];
     if(sq==='JAC HQ')return['No. 18','Pilot'];return null}).filter(Boolean);
   for(const[u,ro]of want){const r=roles.find(x=>x.unit.includes(u)&&x.role===ro);if(r)return cefoKey(r)}
   return cefoKey(roles[0])}
-function cefoState(){const s=cefoStore(),roles=CEFO.data.roles,gid=CEFO.data.tab.gid;s.roles=s.roles||{};
-  let r=s.roles[gid];if(!r||!roles.some(x=>cefoKey(x)===r))r=CEFO.data.tab.default?cefoGuessRole(roles):cefoKey(roles[0]);
-  s.role=s.roles[gid]=r;s.picks=s.picks||{};return s}
-// a line's chosen class: what you picked, else the default; a personal helmet defaults to your own
-function cefoPick(s,role,i,ln){const k=cefoKey(role),p=s.picks[k]?.[i];if(p&&(ln.opts.includes(p)||amCanFix()&&cefoItem(p)))return p;
-  if(ln.personal&&ME?.orbat?.[0]){const sur=(ME.orbat[0].name||'').split(/\s+/).pop().toLowerCase(),own=ln.opts.find(c=>(cefoItem(c)?.n||'').toLowerCase().endsWith(' '+sur));if(own)return own}
-  return ln.opts[0]||null}
+function cefoRole(){const s=cefoStore(),roles=CEFO.data.roles,gid=CEFO.data.tab.gid;let r=s.roles[gid];
+  if(!r||!roles.some(x=>cefoKey(x)===r))r=CEFO.data.tab.default?cefoGuessRole(roles):cefoKey(roles[0]);return roles.find(x=>cefoKey(x)===r)}
+// a line is known by its words (a second line with the same words gets #2), so picks survive lines moving or counts changing
+function lineKeys(role){const n={};return role.lines.map(l=>{const k=l.text.toLowerCase().replace(/\s+/g,' ').trim();n[k]=(n[k]||0)+1;return n[k]>1?k+'#'+n[k]:k})}
+const mySurname=()=>((ME?.orbat?.[0]?.name)||'').split(/\s+/).pop().toLowerCase();
+// the choices of a line: its classes, for a pilot helmet also every personal 4IB helmet
+const CHOICE_RX=/^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*\/\s*/i;
+function lineOpts(ln){const o=[...ln.opts];if(ln.personal)(CEFO.data.helmets||[]).forEach(h=>{if(!o.includes(h.c))o.push(h.c)});return o}
+function lineDefault(ln){if(ln.personal){const sur=mySurname(),own=sur&&(CEFO.data.helmets||[]).find(h=>h.n.toLowerCase().endsWith(' '+sur));if(own)return own.c}return ln.opts[0]||null}
+const info=kind=>(CEFO.data.info||[]).filter(x=>x.kind===kind);
+const forRole=(x,role)=>!x.roles||new RegExp(x.roles,'i').test(role.role);
+// the softcap everyone carries: the beret of the unit (by rank for the RAF and RAMC), else a boonie
+function softDefault(role){const b=c=>(CEFO.data.berets||[]).find(x=>x.c.toLowerCase()===c.toLowerCase())?.c,rk=(ME?.orbat?.[0]?.rank)||'',u=role.unit;
+  const off=/^(Plt Off|Fg Off|Flt Lt|Sqn Ldr|Wg Cdr|Gp Capt|Air Cdre|2Lt|Lt|Capt|Maj|Lt Col|Col)\b/.test(rk),wo=/^(WO|MACr)/.test(rk);
+  const c=/662|AAC/.test(u)?b('4IB_Beret_AAC'):/Medical|RAMC|3 MED/i.test(u)?b(off?'4IB_Beret_RAMCoff':'4IB_Beret_RAMC'):/SCOTS|RSDG/i.test(u)?b('4IB_Beret_RSDG'):/YORK|Infantry/i.test(u)?b('4IB_Beret_YORKS'):/12 MI/i.test(u)?b('4IB_Beret_12MI'):b(off?'4IB_Beret_RAFoff':wo?'4IB_Beret_RAFwo':'4IB_Beret_RAFenl');
+  return c||info('softcap')[0]?.pick?.[0]||null}
+function softOpts(role){const d=softDefault(role),o=[...(CEFO.data.berets||[]).map(x=>x.c),...(info('softcap')[0]?.pick||[])];return[...new Set([d,...o].filter(Boolean))]}
+// what the loadout holds: the CEFO's lines with your picks, then the information lines
+function cefoLines(role,kit){const keys=lineKeys(role),k=kit&&!kit.basic?kit:{},out=[],warn=[];
+  const ehp=info('swap')[0],free=info('free')[0];
+  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const p=k.picks?.[keys[i]];let c=p&&lineOpts(ln).includes(p)?p:lineDefault(ln);
+    if(!c){warn.push(`${ln.text}: not found in the arsenal`);return}
+    if(ehp&&k.extras?.[ehp.id]&&ehp.from.includes(c))c=ehp.to;
+    const sl=cefoItem(c)?.s;if(free&&k.free?.[sl]&&['uniform','vest','backpack'].includes(sl)&&!out.some(x=>x.freed===sl)){c=k.free[sl];out.push({qty:ln.qty,c,text:ln.text,freed:sl});return}
+    out.push({qty:ln.qty,c,text:ln.text})});
+  if(free)['uniform','vest','backpack'].forEach(sl=>{if(k.free?.[sl]&&!out.some(x=>cefoItem(x.c)?.s===sl))out.push({qty:1,c:k.free[sl],text:`${sl[0].toUpperCase()+sl.slice(1)} (your choice)`,freed:sl})});
+  info('add').forEach(x=>x.items.forEach(([c,n])=>{if(!out.some(l=>l.c===c))out.push({qty:n,c,text:x.text,info:1})}));
+  info('softcap').forEach(x=>{const c=k.soft||softDefault(role);if(c)out.push({qty:1,c,text:'Softcap (beret or boonie)',info:1})});
+  info('extra').filter(x=>forRole(x,role)).forEach(x=>{const v=k.extras?.[x.id];if(!v)return;
+    if(x.pick){const c=x.pick.includes(v)?v:x.pick[0];out.push({qty:1,c,text:x.label,info:1})}else x.items.forEach(([c,n])=>out.push({qty:n,c,text:x.label,info:1}))});
+  info('when').forEach(x=>{if(out.some(l=>x.if.includes(l.c)))x.items.forEach(([c,n])=>out.push({qty:n,c,text:x.text,info:1}))});
+  return{lines:out,warn}}
 const KG=m=>m*0.0453592;
-function cefoBuild(role,s){
-  const lines=role.lines.map((ln,i)=>({...ln,i,c:cefoPick(s,role,i,ln)})).filter(l=>l.c&&!(s.off?.[cefoKey(role)]||[]).includes(l.i));
-  const it=c=>cefoItem(c)||{c,n:c,s:'item',m:0},L=Array(10).fill(null),warn=[];
+// the ACE arsenal import: weapons with their attachments and first magazine, worn items, the rest packed into the containers
+function cefoPack(list){
+  const lines=list.map(l=>({...l})),it=c=>cefoItem(c)||{c,n:c,s:'item',m:0},L=Array(10).fill(null),warn=[];
   const take=slot=>{const l=lines.find(x=>!x.used&&it(x.c).s===slot);if(l){l.used=1;l.left=(l.qty||1)-1}return l};
   const weapon=slot=>{const l=take(slot);if(!l)return[];const w=it(l.c),lc=a=>a.toLowerCase(),out=[w.c,'','','',[],[],''];
     [['muzzle','muz',1],['pointer','ptr',2],['optic','opt',3],['bipod','bip',6]].forEach(([s2,k,ix])=>{const a=lines.find(x=>it(x.c).s===s2&&(x.left??x.qty)>0&&(w[k]||[]).includes(lc(x.c)));if(a){out[ix]=a.c;a.left=(a.left??a.qty)-1}});
@@ -1408,7 +1459,6 @@ function cefoBuild(role,s){
   L[6]=head?head.c:'';L[7]=face?face.c:'';L[8]=bino?[bino.c,'','','',[],[],'']:[];
   const one=sl=>{const l=take(sl);return l?l.c:''};
   L[9]=[one('map'),one('gps'),'',one('compass'),one('watch'),nvg?nvg.c:''];
-  // what is left goes into the containers: magazines and grenades to the vest, big kit to the backpack, small kit to the uniform
   const box={uniform:{c:worn.uniform,cap:it(worn.uniform).load||0,used:0,items:[]},vest:{c:worn.vest,cap:it(worn.vest).load||0,used:0,items:[]},backpack:{c:worn.backpack,cap:it(worn.backpack).load||0,used:0,items:[]}};
   const order=e=>e.s==='magazine'?['vest','uniform','backpack']:(e.m>=10||['primary','handgun','launcher','binocular','uniform','vest','headgear'].includes(e.s))?['backpack','vest','uniform']:['uniform','vest','backpack'];
   const add=(b,e,n)=>{const ex=b.items.find(x=>x.c===e.c);if(ex)ex.n+=n;else b.items.push({c:e.c,e,n});b.used+=e.m*n};
@@ -1418,56 +1468,130 @@ function cefoBuild(role,s){
   const entry=x=>x.e.s==='magazine'?[x.c,x.n,x.e.ammo||1]:['primary','handgun','launcher','binocular'].includes(x.e.s)?[[x.c,'','','',[],[],''],x.n]:x.e.s==='backpack'?[x.c,false]:[x.c,x.n];
   L[3]=box.uniform.c?[box.uniform.c,box.uniform.items.map(entry)]:[];L[4]=box.vest.c?[box.vest.c,box.vest.items.map(entry)]:[];L[5]=box.backpack.c?[box.backpack.c,box.backpack.items.map(entry)]:[];
   let mass=0;lines.forEach(l=>mass+=it(l.c).m*(l.qty||1));
-  return{L,box,mass,warn,text:JSON.stringify(L)}}
-const CEFO_GROUPS=[['Weapon',['primary','handgun','launcher','muzzle','optic','pointer','bipod']],['Worn',['uniform','vest','backpack','headgear','facewear','nvg','binocular']],['Ammunition and grenades',['magazine']],['Kit',null]];
+  const na=[...new Set(lines.filter(l=>cefoItem(l.c)?.na).map(l=>itName(l.c)))];
+  return{L,box,mass,warn,na,text:JSON.stringify(L)}}
+function cefoBuild(role,kit){const{lines,warn}=cefoLines(role,kit),p=cefoPack(lines);p.warn=[...warn,...p.warn];p.lines=lines;return p}
+// the CEFO as it stands, to compare with what it said when you saved
+const snapOf=role=>({lines:role.lines.map((l,i)=>[lineKeys(role)[i],l.qty,l.text]),log:(CEFO.data.changelog||[]).slice(-1)[0]?.date||''});
+function cefoDiff(role,kit){if(!kit?.snap)return null;const now=new Map(snapOf(role).lines.map(([k,q,t])=>[k,{q,t}])),was=new Map(kit.snap.lines.map(([k,q,t])=>[k,{q,t}]));
+  const added=[...now].filter(([k])=>!was.has(k)).map(([k,v])=>({k,...v})),removed=[...was].filter(([k])=>!now.has(k)).map(([k,v])=>({k,...v})),
+    count=[...now].filter(([k,v])=>was.has(k)&&was.get(k).q!==v.q).map(([k,v])=>({k,t:v.t,from:was.get(k).q,to:v.q}));
+  // a pick that is no longer one of the line's choices (the line changed, or it was set for everyone)
+  const keys=lineKeys(role),lost=kit.basic?[]:role.lines.map((ln,i)=>({ln,i,k:keys[i],p:kit.picks?.[keys[i]]})).filter(x=>x.p&&!lineOpts(x.ln).includes(x.p));
+  const log=(CEFO.data.changelog||[]).filter(x=>x.date>(kit.snap.log||''));
+  const n=added.length+removed.length+count.length+lost.length;return n||log.length?{added,removed,count,lost,log,n}:null}
+// what needs your attention: the role you saved (or copied) last on this tab
+function cefoAlert(){if(!CEFO.data)return null;const s=cefoStore();for(const r of CEFO.data.roles){const kit=s.kits[cefoKey(r)];const d=kit&&cefoDiff(r,kit);if(d)return{role:r,kit,d}}return null}
+/* step by step: line choices, helmet, uniform/vest/backpack, softcap, extras, then the summary */
+function cefoSteps(role,kit,only){const keys=lineKeys(role),st=[];
+  const free=info('free')[0];
+  // a step for the lines that leave a choice ('Choose: A or B', 'A/B') and for a personal helmet; other lines take their default
+  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
+    st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. Pick your personal helmet if you have one`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln)})});
+  if(!only){
+    if(free){const sl=['uniform','vest','backpack'];sl.forEach(s=>{const base=cefoLines(role,{basic:1}).lines,cur=base.find(l=>cefoItem(l.c)?.s===s)?.c,
+      fl=role.lines.find(l=>l.how==='free'&&cefoItem(l.opts[0])?.s===s),o=[...new Set([cur,...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)].filter(Boolean))];
+      if(o.length>1)st.push({id:'f:'+s,kind:'free',slot:s,title:`Your ${s}`,sub:`${free.text} The first one is what the CEFO says`,opts:o,def:cur})})}
+    if(info('softcap').length)st.push({id:'soft',kind:'soft',title:'Beret or boonie',sub:info('softcap')[0].text,opts:softOpts(role),def:softDefault(role)});
+    const ex=info('extra').filter(x=>forRole(x,role)),ehp=info('swap')[0],hasPlugs=ehp&&cefoLines(role,{basic:1}).lines.some(l=>ehp.from.includes(l.c));
+    if(ex.length||hasPlugs)st.push({id:'extras',kind:'extras',title:'Extras you may take',sub:'From the important information of the CEFO. Only what applies to you',ex,ehp:hasPlugs?ehp:null})}
+  st.push({id:'done',kind:'done',title:'Your loadout'});return st}
+function wizStart(role,mode){const s=cefoStore(),old=s.kits[cefoKey(role)],kit=JSON.parse(JSON.stringify(old&&!old.basic?old:{picks:{},free:{},extras:{}}));
+  let only=null,diff=null;if(mode==='changes'){diff=cefoDiff(role,old);const keys=lineKeys(role),add=new Set(diff.added.map(x=>x.k));only=new Set([...keys.filter(k=>add.has(k)),...diff.lost.map(x=>x.k)])}
+  CEFO.wiz={role:cefoKey(role),mode,kit,diff,steps:cefoSteps(role,kit,only),i:0,q:''};if(mode==='changes')CEFO.wiz.steps.unshift({id:'changes',kind:'changes',title:'What changed in the CEFO'});route(true);window.scrollTo({top:0,behavior:'smooth'})}
+function wizValue(st,kit){if(st.kind==='line')return kit.picks[st.k]||st.def;if(st.kind==='free')return kit.free[st.slot]||st.def;if(st.kind==='soft')return kit.soft||st.def}
+function wizSet(st,kit,v){if(st.kind==='line'){if(v===st.def)delete kit.picks[st.k];else kit.picks[st.k]=v}
+  if(st.kind==='free'){if(v===st.def)delete kit.free[st.slot];else kit.free[st.slot]=v}if(st.kind==='soft'){if(v===st.def)delete kit.soft;else kit.soft=v}}
+function wizSave(role){const w=CEFO.wiz,s=cefoStore(),kit={...w.kit,basic:w.mode==='changes'&&s.kits[w.role]?.basic?true:undefined,saved:new Date().toISOString(),snap:snapOf(role)};
+  if(kit.basic){delete kit.picks;delete kit.free;delete kit.extras;delete kit.soft}
+  else{const keys=lineKeys(role);Object.keys(kit.picks||{}).forEach(k=>{const i=keys.indexOf(k);if(i<0||!lineOpts(role.lines[i]).includes(kit.picks[k]))delete kit.picks[k]})}
+  s.kits[w.role]=kit;cefoSave(s);return kit}
+function optRow(st,o,cur){const e=cefoItem(o),h=(CEFO.data.helmets||[]).find(x=>x.c===o),na=e?.na||h&&!h.ok;
+  return `<label class="pick-row ${o===cur?'on':''}"><input type="radio" name="wiz" value="${esc(o)}" ${o===cur?'checked':''} data-wizpick>
+    <span><span class="t">${esc(e?.n||h?.n||o)}${o===st.def?' <span class="pill">CEFO</span>':''}</span><span class="mono meta">${esc(o)}${e?` · ${KG(e.m||0).toFixed(1)} kg`:''}</span>${na?'<span class="meta" style="color:var(--caution)">Not in the mission arsenal, the import leaves it out</span>':''}</span></label>`}
+function renderWizard(role){const w=CEFO.wiz,st=w.steps[w.i],kit=w.kit,last=w.i===w.steps.length-1,n=w.steps.length;
+  let body='';
+  if(st.kind==='changes'){const d=w.diff,li=(a,f)=>a.length?`<ul class="chg">${a.map(f).join('')}</ul>`:'';
+    body=`${d.log.length?`<div class="chg-log">${d.log.map(x=>`<div><span class="mono">${esc(shortDate(new Date(x.date+'T12:00:00Z')))}</span> ${esc(x.text).replace(/\n/g,'<br>')}</div>`).join('')}</div>`:''}
+      ${li(d.added,x=>`<li class="add">New: ${x.q}x ${esc(x.t)}</li>`)}${li(d.removed,x=>`<li class="del">No longer on the CEFO: ${x.q}x ${esc(x.t)}</li>`)}
+      ${li(d.count,x=>`<li>${esc(x.t)}: ${x.from} → ${x.to}</li>`)}${li(d.lost,x=>`<li class="del">Your pick ${esc(itName(kit.picks[x.k]))} for “${esc(x.ln.text)}” is no longer a choice</li>`)}
+      <p class="note-line">${w.steps.length>2?`Next: the ${w.steps.length-2} line${w.steps.length>3?'s':''} where you have to choose again. Everything else is updated for you`:'Nothing for you to choose. Finish to update your loadout'}</p>`}
+  else if(['line','free','soft'].includes(st.kind)){const cur=wizValue(st,kit),many=st.opts.length>10,q=w.q.toLowerCase();
+    const shown=many&&q?st.opts.filter(o=>(itName(o)+' '+o).toLowerCase().includes(q)||o===cur):st.opts;
+    body=`${many?`<input type="search" data-wizq value="${esc(w.q)}" placeholder="Filter ${st.opts.length} options" style="width:100%">`:''}<div class="pick-list">${shown.map(o=>optRow(st,o,cur)).join('')}</div>`}
+  else if(st.kind==='extras'){body=`<div class="pick-list">${st.ex.map(x=>{const v=kit.extras[x.id];return `<label class="pick-row ${v?'on':''}"><input type="checkbox" data-wizex="${esc(x.id)}" ${v?'checked':''}>
+      <span><span class="t">${esc(x.label||x.text)}</span><span class="meta">${esc(x.ask||x.text)}</span>${x.pick&&v?`<select data-wizexpick="${esc(x.id)}" style="margin-top:6px">${x.pick.map(c=>`<option value="${esc(c)}" ${c===(x.pick.includes(v)?v:x.pick[0])?'selected':''}>${esc(itName(c))}</option>`).join('')}</select>`:''}</span></label>`}).join('')}
+      ${st.ehp?`<label class="pick-row ${kit.extras[st.ehp.id]?'on':''}"><input type="checkbox" data-wizex="${esc(st.ehp.id)}" ${kit.extras[st.ehp.id]?'checked':''}><span><span class="t">${esc(st.ehp.label)}</span><span class="meta">${esc(st.ehp.text)}</span></span></label>`:''}</div>`}
+  else{const out=cefoBuild(role,kit);body=`<p class="note-line flush">Saved for you${isMember()?' on the cockpit, so it follows you to other browsers':' in this browser'}. Copy it and Import it in the ACE arsenal. ${KG(out.mass).toFixed(1)} kg</p>
+      ${out.na.length?`<p class="note-line" style="color:var(--caution)">Not in the mission arsenal, the import leaves them out: ${esc(out.na.join(', '))}</p>`:''}
+      ${out.warn.length?`<p class="note-line" style="color:var(--neg)">${out.warn.map(esc).join('<br>')}</p>`:''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-cefocopy="mine">Copy my loadout</button><button class="btn" data-wizclose>Close</button></div>`}
+  return `<section><div class="card wiz"><div class="wiz-head"><span class="meta">${w.mode==='changes'?'CEFO changes':'Step by step'} · ${esc(role.unit)} ${esc(role.role)}</span><span class="meta">Step ${w.i+1} of ${n}</span></div>
+    <div class="wiz-bar"><i style="width:${(w.i+1)/n*100}%"></i></div>
+    <h2>${esc(st.title)}</h2>${st.sub?`<p class="note-line flush">${esc(st.sub)}</p>`:''}${body}
+    ${last?'':`<div class="wiz-acts"><button class="btn" data-wizback ${w.i?'':'disabled'}>Back</button><span style="flex:1"></span><button class="link" data-wizclose>Cancel</button><button class="btn primary" data-wiznext>${w.i===n-2?'Finish and save':'Next'}</button></div>`}</div></section>`}
 function renderCefo(){
   if(MODE!=='server')return pageHead('CEFO loadout')+'<p class="empty">Only on the cockpit server</p>';
-  if(isMember()&&!AM.access&&!AM.aLoading)amAccess();
+  if(isMember()&&!CEFO.mineAt)cefoMine();
   if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return pageHead('CEFO loadout','A CEFO column as an ACE arsenal import')+`<p class="empty">${CEFO.err?'Could not read the CEFO: '+esc(CEFO.err):'Reading the CEFO…'}</p>`.replace('class="empty"',CEFO.err?'class="empty"':'class="empty loading"')}
-  const s=cefoState(),roles=CEFO.data.roles,role=roles.find(r=>cefoKey(r)===s.role),k=cefoKey(role),off=new Set(s.off?.[k]||[]),out=cefoBuild(role,s);
-  const units=[...new Set(roles.map(r=>r.unit))];
-  const it=c=>cefoItem(c);
-  const fx=amCanFix(),row=(ln,i)=>{const c=cefoPick(s,role,i,ln),e=c?it(c):null,many=ln.opts.length>1||fx&&['uniform','vest','backpack','headgear'].includes(e?.s);
-    const sel=many?`<select data-cefopick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx&&['uniform','vest','backpack','headgear'].includes(e?.s)?'<option value="?">Other from the arsenal…</option>':''}</select>`:'';
-    const q=CEFO.q[k+'|'+i];
-    return `<div class="row cefo-row ${off.has(i)?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
-      <input type="checkbox" data-cefotake="${i}" ${off.has(i)?'':'checked'} aria-label="Take ${esc(ln.text)}">
-      <span class="mono">${ln.qty}x</span>
-      <span><span class="t">${esc(ln.text)}</span>${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
-      <span>${!c?'<span class="st late">Not found in the arsenal</span>':many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}</span>`:''}
-      ${q!=null?`<input type="search" data-cefoq="${i}" data-slot="${esc(e?.s||'')}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(CEFO.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-cefoset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
-  const groups=CEFO_GROUPS.map(([g,slots])=>{const idx=role.lines.map((ln,i)=>i).filter(i=>{const c=cefoPick(s,role,i,role.lines[i]),sl=c?it(c)?.s:'item';return slots?slots.includes(sl):!CEFO_GROUPS.some(([,ss])=>ss&&ss.includes(sl))});
-    return idx.length?`<section><div class="head"><h2>${g}</h2></div><div class="card list">${idx.map(i=>row(role.lines[i],i)).join('')}</div></section>`:''}).join('');
-  const bar=(name,b)=>b.c?`<div class="cefo-box"><div class="head"><span>${name}</span><span class="mono">${Math.round(b.used)} / ${b.cap}</span></div><div class="cefo-bar"><i style="width:${Math.min(100,b.cap?b.used/b.cap*100:0)}%" class="${b.used>b.cap?'over':''}"></i></div><span class="meta">${esc(it(b.c)?.n||b.c)}</span></div>`:`<div class="cefo-box"><span class="meta">No ${name.toLowerCase()}</span></div>`;
-  const kg=KG(out.mass+(it(out.box.uniform.c)?.m||0)*0);
-  return `${pageHead('CEFO loadout',`From the ${esc(role.unit)} ${esc(role.role)} column of the <a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">${esc(CEFO.data.tab.name)}</a>. Pick what you take, copy, then Import in the ACE arsenal`,`<div class="head-tools">${tabPick(CEFO.data,'data-ceftab','Other CEFO')}<button class="btn" data-cefoload>Re-read the CEFO</button></div>`)}
-    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${roles.filter(r=>r.unit===u).map(r=>`<button aria-pressed="${cefoKey(r)===k}" data-cefrole="${esc(cefoKey(r))}">${esc(r.role)}</button>`).join('')}</div></div>`).join('')}</div>
-    <div class="cefo-grid"><div>${groups}</div>
-      <aside class="cefo-side"><section><div class="head"><h2>Import</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
-        ${bar('Uniform',out.box.uniform)}${bar('Vest',out.box.vest)}${bar('Backpack',out.box.backpack)}
-        ${out.warn.length?`<div class="note-line" style="color:var(--neg)">${out.warn.map(esc).join('<br>')}</div>`:''}
-        <button class="btn primary" data-cefocopy>Copy for ACE arsenal</button>
-        <p class="note-line flush">In game: open the ACE arsenal, then Loadouts at the bottom, then Import. It reads the clipboard. Ground units aim for under 30 kg${kg>30?`, this is ${kg.toFixed(1)} kg`:''}</p>
-        <details><summary class="meta">Show the import text</summary><textarea id="cefo-text" rows="6" readonly>${esc(out.text)}</textarea></details>
-        <button class="link" data-cefreset>Reset my picks for this role</button></div></section></aside></div>`}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-cefrole],[data-cefocopy],[data-cefoload],[data-cefoset],[data-cefreset]');if(!b||!CEFO.data)return;const s=cefoState(),d=b.dataset;
-  if(d.cefrole){s.role=s.roles[CEFO.data.tab.gid]=d.cefrole;cefoSave(s);route(true);return}
-  if('cefoload'in d){CEFO.data=null;cefoLoad(true);route(true);return}
-  if('cefreset'in d){delete s.picks[s.role];if(s.off)delete s.off[s.role];cefoSave(s);route(true);return}
-  if(d.cefoset){const[i,c]=d.cefoset.split('|'),f=(CEFO.found[s.role+'|'+i]||[]).find(x=>x.c===c);if(f)CEFO.extra[c]=f;(s.picks[s.role]=s.picks[s.role]||{})[i]=c;
-    s.extraItems=s.extraItems||{};if(f)s.extraItems[c]=f;delete CEFO.q[s.role+'|'+i];cefoSave(s);route(true);return}
-  if('cefocopy'in d){const role=CEFO.data.roles.find(r=>cefoKey(r)===s.role),t=cefoBuild(role,s).text;try{await navigator.clipboard.writeText(t);toast('Copied. In the arsenal: Loadouts, Import')}catch(err){const ta=$('#cefo-text');ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
-document.addEventListener('change',e=>{const t=e.target;if(!CEFO.data||!t.matches('[data-cefopick],[data-cefotake],[data-ceftab]'))return;const s=cefoState();
-  if(t.matches('[data-ceftab]')){s.tab=t.value;cefoSave(s);CEFO.data=null;CEFO.q={};CEFO.found={};cefoLoad();route(true);return}
-  if(t.dataset.cefotake!=null){const i=+t.dataset.cefotake;s.off=s.off||{};const o=new Set(s.off[s.role]||[]);t.checked?o.delete(i):o.add(i);s.off[s.role]=[...o];cefoSave(s);route(true);return}
-  const i=t.dataset.cefopick;if(t.value==='?'){CEFO.q[s.role+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-cefoq="${i}"]`)?.focus(),0);return}
-  (s.picks[s.role]=s.picks[s.role]||{})[i]=t.value;cefoSave(s);route(true)});
-document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-cefoq]'))return;const s=cefoState(),key=s.role+'|'+t.dataset.cefoq;CEFO.q[key]=t.value;
-  clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){CEFO.found[key]=[];route(true);return}
-    const r=await fetch(`/api/arsenal/search?slot=${encodeURIComponent(t.dataset.slot)}&q=${encodeURIComponent(t.value)}`);CEFO.found[key]=r.ok?(await r.json()).slice(0,12):[];
-    const id=t.dataset.cefoq;route(true);const n=document.querySelector(`[data-cefoq="${id}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
-// classes picked from the whole arsenal stay known after a reload
-(()=>{const s=cefoStore();Object.assign(CEFO.extra,s.extraItems||{})})();
+  const s=cefoStore(),roles=CEFO.data.roles,role=cefoRole(),k=cefoKey(role),kit=s.kits[k],custom=kit&&!kit.basic,units=[...new Set(roles.map(r=>r.unit))];
+  if(CEFO.wiz&&CEFO.wiz.role!==k)CEFO.wiz=null;
+  const basic=cefoBuild(role,null),mine=custom?cefoBuild(role,kit):null,shown=CEFO.wiz?cefoBuild(role,CEFO.wiz.kit):mine||basic,diff=cefoDiff(role,kit),alert=cefoAlert();
+  const wt=info('weight')[0],lim=wt?.kg?.[0]||30,kg=KG(shown.mass);
+  const bar=(name,b)=>b.c?`<div class="cefo-box"><div class="head"><span>${name}</span><span class="mono">${Math.round(b.used)} / ${b.cap}</span></div><div class="cefo-bar"><i style="width:${Math.min(100,b.cap?b.used/b.cap*100:0)}%" class="${b.used>b.cap?'over':''}"></i></div><span class="meta">${esc(itName(b.c))}</span></div>`:`<div class="cefo-box"><span class="meta">No ${name.toLowerCase()}</span></div>`;
+  const changed=custom?(()=>{const keys=lineKeys(role),n=[];role.lines.forEach((ln,i)=>{const p=kit.picks?.[keys[i]];if(p&&p!==lineDefault(ln))n.push(itName(p))});
+    Object.values(kit.free||{}).forEach(c=>n.push(itName(c)));if(kit.soft)n.push(itName(kit.soft));info('extra').forEach(x=>{if(kit.extras?.[x.id])n.push(x.label)});if(kit.extras?.ehp)n.push('EHP');return n})():[];
+  const tag={add:'In every loadout',extra:'Step by step, Extras',free:'Step by step',softcap:'In every loadout, beret by unit',when:'Added when it applies',swap:'Step by step, Extras',weight:'Shown with the weight'};
+  const list=`<details class="card cefo-list"><summary>What is in the ${custom?'loadout':'basic CEFO'} (${shown.lines.length} lines)</summary><div class="list">${shown.lines.map(l=>{const e=cefoItem(l.c);
+    return `<div class="row" style="grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)"><span class="mono">${l.qty}x</span><span><span class="t">${esc(l.text)}</span>${l.info?'<span class="meta">From the important information</span>':''}</span><span><span class="meta">${esc(e?.n||l.c)}</span>${e?.na?'<span class="meta" style="color:var(--caution)">Not in the mission arsenal</span>':''}</span></div>`}).join('')}</div></details>`;
+  const other=alert&&alert.role!==role?`<div class="banner viewing" style="margin-bottom:16px"><span style="flex:1">The CEFO changed for your ${esc(alert.role.unit)} ${esc(alert.role.role)} loadout</span><button class="btn" data-cefrole="${esc(cefoKey(alert.role))}">Show</button></div>`:'';
+  return `${pageHead('CEFO loadout',`From the ${esc(role.unit)} ${esc(role.role)} column of the <a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">${esc(CEFO.data.tab.name)}</a>. Copy the basic CEFO, or go through your choices once and keep them`,`<div class="head-tools">${tabPick(CEFO.data,'data-ceftab','Other CEFO')}<button class="btn" data-cefoload>Re-read the CEFO</button></div>`)}
+    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${roles.filter(r=>r.unit===u).map(r=>`<button aria-pressed="${cefoKey(r)===k}" data-cefrole="${esc(cefoKey(r))}">${esc(r.role)}${s.kits[cefoKey(r)]&&cefoDiff(r,s.kits[cefoKey(r)])?' <i class="dot-alert" aria-label="changed"></i>':''}</button>`).join('')}</div></div>`).join('')}</div>
+    ${other}
+    <div class="cefo-grid"><div>
+      ${diff&&!CEFO.wiz?`<div class="banner viewing" style="margin-bottom:16px"><span style="flex:1"><b>The CEFO changed</b> since you ${custom?'saved your loadout':'copied it'} ${kit.saved?shortDate(new Date(kit.saved)):''}: ${diff.n?`${diff.n} change${diff.n>1?'s':''}`:'a new changelog entry'}</span><button class="btn primary" data-cefochanges>What changed, what to adjust</button></div>`:''}
+      ${CEFO.wiz?renderWizard(role):`<section><div class="cefo-ways">
+        <div class="card way"><h3>Basic CEFO</h3><p class="note-line flush">Exactly the column, with the defaults for every choice and what everyone carries (helmet camera, beret). ${KG(basic.mass).toFixed(1)} kg</p>
+          <div><button class="btn ${custom?'':'primary'}" data-cefocopy="basic">Copy basic CEFO</button></div></div>
+        <div class="card way"><h3>My loadout</h3>${custom?`<p class="note-line flush">Saved ${shortDate(new Date(kit.saved))}${changed.length?`: ${esc(changed.slice(0,6).join(', '))}${changed.length>6?' and more':''}`:', same as the basic CEFO'}. ${KG(mine.mass).toFixed(1)} kg</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-cefocopy="mine">Copy my loadout</button><button class="btn" data-wizstart>Edit</button><button class="link" data-cefobasic>Back to basic</button></div>`
+          :`<p class="note-line flush">Go through the choices once: weapon options, ${role.lines.some(l=>l.personal)?'your personal helmet, ':''}uniform, vest, backpack and the extras you may take. Saved for you</p><div><button class="btn" data-wizstart>Edit step by step</button></div>`}</div></div></section>`}
+      ${shown.na.length&&!CEFO.wiz?`<p class="note-line" style="color:var(--caution);margin:0 0 16px">Not in the mission arsenal, the import leaves them out: ${esc(shown.na.join(', '))}</p>`:''}
+      ${list}</div>
+      <aside class="cefo-side"><section><div class="head"><h2>Weight</h2><span class="mono" style="${kg>lim?'color:var(--neg)':''}">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
+        ${bar('Uniform',shown.box.uniform)}${bar('Vest',shown.box.vest)}${bar('Backpack',shown.box.backpack)}
+        ${shown.warn.length?`<div class="note-line" style="color:var(--neg)">${shown.warn.map(esc).join('<br>')}</div>`:''}
+        <p class="note-line flush">${CEFO.wiz?'What you are choosing':custom?'My loadout':'Basic CEFO'}. In game: ACE arsenal, Loadouts, Import (it reads the clipboard)${wt?`. ${esc(wt.text)}`:''}</p>
+        <details><summary class="meta">Show the import text</summary><textarea id="cefo-text" rows="6" readonly>${esc(shown.text)}</textarea></details></div></section>
+        ${(CEFO.data.info||[]).length?`<section><div class="head"><h2>Important information</h2></div><div class="card cefo-info">${CEFO.data.info.map(x=>`<div><span>${esc(x.text)}</span>${x.kind?`<span class="meta">${tag[x.kind]||''}</span>`:''}</div>`).join('')}</div></section>`:''}
+        ${(CEFO.data.changelog||[]).length?`<section><div class="head"><h2>Changelog</h2><a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">Sheet</a></div><div class="card cefo-info">${CEFO.data.changelog.slice(-3).reverse().map(x=>`<div><span class="mono meta">${esc(shortDate(new Date(x.date+'T12:00:00Z')))}</span><span>${esc(x.text).replace(/\n/g,'<br>')}</span></div>`).join('')}</div></section>`:''}
+      </aside></div>`}
+async function cefoCopy(text){try{await navigator.clipboard.writeText(text);toast('Copied. In the arsenal: Loadouts, Import');return true}catch(err){const ta=$('#cefo-text');if(ta){ta.value=text;ta.closest('details').open=true;ta.focus();ta.select()}toast('Selected, press Ctrl+C');return false}}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-cefrole],[data-cefocopy],[data-cefoload],[data-cefobasic],[data-wizstart],[data-cefochanges],[data-wiznext],[data-wizback],[data-wizclose]');if(!b||!CEFO.data)return;const d=b.dataset,s=cefoStore();
+  if(d.cefrole){s.roles[CEFO.data.tab.gid]=d.cefrole;cefoSave(s,false);CEFO.wiz=null;route(true);return}
+  const role=cefoRole(),k=cefoKey(role);
+  if('cefoload'in d){CEFO.data=null;CEFO.wiz=null;cefoLoad(true);route(true);return}
+  if('wizstart'in d){wizStart(role,'edit');return}
+  if('cefochanges'in d){wizStart(role,'changes');return}
+  if('wizclose'in d){CEFO.wiz=null;route(true);return}
+  if('wizback'in d){CEFO.wiz.i=Math.max(0,CEFO.wiz.i-1);CEFO.wiz.q='';route(true);return}
+  if('wiznext'in d){const w=CEFO.wiz;w.i++;w.q='';if(w.i===w.steps.length-1)w.kit=wizSave(role);route(true);return}
+  if('cefobasic'in d){if(!confirm('Forget your choices for this role and use the basic CEFO?'))return;s.kits[k]={basic:true,saved:new Date().toISOString(),snap:snapOf(role)};cefoSave(s);route(true);return}
+  if(d.cefocopy){const kit=s.kits[k],mine=d.cefocopy==='mine'&&kit&&!kit.basic,t=cefoBuild(role,mine?kit:null).text;
+    await cefoCopy(t);
+    // copying the basic CEFO remembers what it said, so a change later is pointed out too
+    if(!mine&&!(kit&&!kit.basic)){s.kits[k]={basic:true,saved:new Date().toISOString(),snap:snapOf(role)};cefoSave(s);route(true)}}});
+document.addEventListener('change',e=>{const t=e.target;if(!CEFO.data||!t.matches('[data-wizpick],[data-wizex],[data-wizexpick],[data-ceftab]'))return;
+  if(t.matches('[data-ceftab]')){const s=cefoStore();s.tab=t.value;cefoSave(s,false);CEFO.data=null;CEFO.wiz=null;cefoLoad();route(true);return}
+  const w=CEFO.wiz;if(!w)return;const st=w.steps[w.i];
+  if(t.matches('[data-wizpick]')){wizSet(st,w.kit,t.value);route(true);return}
+  if(t.matches('[data-wizex]')){const id=t.dataset.wizex,x=info('extra').find(x=>x.id===id);if(t.checked)w.kit.extras[id]=x?.pick?x.pick[0]:true;else delete w.kit.extras[id];route(true);return}
+  if(t.matches('[data-wizexpick]'))w.kit.extras[t.dataset.wizexpick]=t.value});
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-wizq]')||!CEFO.wiz)return;CEFO.wiz.q=t.value;route(true);const n=document.querySelector('[data-wizq]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}});
+// for the Admin page: does the CEFO you use need you (members), are there arsenal lines to decide (those who fix them)
+async function cefoChecks(){if(!isMember())return;await cefoMine();const s=cefoStore();if(Object.keys(s.kits).length&&!CEFO.data)await cefoLoad();
+  if(AM.access?.can_fix&&!CEFO.pending){try{const r=await fetch('/api/arsenal/pending',{credentials:'same-origin'});CEFO.pending=r.ok?(await r.json()).open:[]}catch(e){CEFO.pending=[]}}
+  if(state.view==='admin')route(true)}
 /* ---------- Stores: a vehicle's inventory from a Stores tab as an SQF snippet for Zeus or the debug console ---------- */
 // /api/stores?tab=<gid> reads a Stores tab (JAC & 3 MED by default) and matches every line like the CEFO does
 const STORES={data:null,loading:false,err:null,extra:{},q:{},found:{}};
