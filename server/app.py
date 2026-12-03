@@ -974,6 +974,13 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
     if kind == "stores":
         # what is set for this tab, for everyone: per vehicle its identifier, picks and lines left out.
         # One set per tab; the A/B Coy tab has one for A Coy and one for B Coy ('night' is the company asked for)
+        # every stores vehicle needs an identifier for its RLC preset: a column without that line in the sheet
+        # (the Chinook) gets one here, with the identifiers the other columns offer
+        alts = next((ln.get("alts") for v in out["vehicles"] for ln in v["lines"] if ln.get("ident") and ln.get("alts")), None)
+        if alts:
+            out = {**out, "vehicles": [v if any(ln.get("ident") for ln in v["lines"]) else
+                                       {**v, "lines": v["lines"] + [{"text": "Vehicle identifier", "qty": 1, "opts": [], "alts": alts, "ident": True, "added": True}]}
+                                       for v in out["vehicles"]]}
         cs = night_coys(pick["name"])
         key = (night if night in cs else cs[0]) if cs else "std"
         extra["night"] = {"date": key, "coys": cs, **night_setting(pick["gid"], cs, key)}
