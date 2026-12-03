@@ -75,6 +75,9 @@ def db():
 _cache: dict[str, tuple[float, str]] = {}
 
 
+_just_sent: dict[str, float] = {}
+
+
 async def sheet_csv(name: str, max_age: int = CACHE_SECONDS) -> str:
     hit = _cache.get(name)
     if hit and time.time() - hit[0] < max_age:
@@ -434,8 +437,10 @@ async def sheet(name: str, request: Request, fresh: int = 0):
         raise HTTPException(404)
     if name not in PUBLIC_SHEETS:
         await require_member(request)
-    # fresh=1: the refresh button asks Google again, at most every 20 seconds per sheet
-    return PlainTextResponse(await sheet_csv(name, 20 if fresh else CACHE_SECONDS), media_type="text/csv", headers={"Cache-Control": "no-store"})
+    # fresh=1: the refresh button asks Google again, at most every 20 seconds per sheet;
+    # right after a form was sent from here, the page checks its responses sheet every second or so
+    age = (1 if time.time() - _just_sent.get(name, 0) < 120 else 20) if fresh else CACHE_SECONDS
+    return PlainTextResponse(await sheet_csv(name, age), media_type="text/csv", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/entries")
@@ -552,6 +557,11 @@ async def submit_form(form: str, request: Request):
         with db() as con:
             con.execute("delete from entries where type='submit' and key=?", (fingerprint,))
         raise HTTPException(502, "Google did not accept the form")
+    # the cached responses no longer hold everything: the next read asks Google
+    sheet_key = {"fill": "fillin", "casualty": "reinsert"}.get(form)
+    if sheet_key:
+        _cache.pop(sheet_key, None)
+        _just_sent[sheet_key] = time.time()
     if form == "fill":
         # remember where this person comes from, for the next time (reserves and outsiders are not in our ORBAT)
         with db() as con:
@@ -997,6 +1007,11 @@ def UNSURE(ln: dict) -> bool:
     return ln.get("how") == "name" and len(ln.get("opts", [])) > 1 and not CHOICE.search(ln["text"])
 
 
+def IS_CHOICE(ln: dict) -> bool:
+    """A 'Choose: A or B' line with more than one class: the player picks, unless it is set for everyone in Setup."""
+    return len(ln.get("opts", [])) > 1 and bool(CHOICE.search(ln["text"])) and not UNSURE(ln)
+
+
 @app.get("/api/arsenal/review")
 async def arsenal_review(request: Request):
     """Every line of every CEFO and Stores tab the matcher was unsure about, plus the ones already fixed."""
@@ -1016,9 +1031,10 @@ async def arsenal_review(request: Request):
             for r in raw.get("roles", raw.get("vehicles", [])):
                 for ln in r["lines"]:
                     k = fix_key(ln["text"])
-                    if not (UNSURE(ln) or k in fixes):
+                    if not (UNSURE(ln) or IS_CHOICE(ln) or k in fixes):
                         continue
-                    x = seen.setdefault(k, {"key": k, "text": ln["text"], "how": ln.get("how"), "note": ln.get("note"), "opts": [], "where": [], "fix": fixes.get(k)})
+                    x = seen.setdefault(k, {"key": k, "text": ln["text"], "how": ln.get("how"), "note": ln.get("note"), "opts": [], "where": [], "fix": fixes.get(k),
+                                            "choice": IS_CHOICE(ln)})
                     for c in ln.get("opts", []) + ln.get("alts", []):
                         if c not in [o["c"] for o in x["opts"]]:
                             e = raw["items"].get(c) or cat.get(c.lower()) or {}
@@ -1029,7 +1045,7 @@ async def arsenal_review(request: Request):
     for f in (x["fix"] for x in seen.values() if x["fix"]):
         f["names"] = {c: (cat.get(c.lower()) or {}).get("n", c) for c in f.get("opts", [])}
     order = {"none": 0, "guess": 1, "name": 2}
-    return sorted(seen.values(), key=lambda x: (bool(x["fix"]), order.get(x["how"], 3), x["text"].lower()))
+    return sorted(seen.values(), key=lambda x: (bool(x["fix"]), x["choice"], order.get(x["how"], 3), x["text"].lower()))
 
 
 @app.get("/api/arsenal/access")
