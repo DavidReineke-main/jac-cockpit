@@ -465,6 +465,20 @@ async def add_entry(request: Request):
         rows = payload.get("rows") if isinstance(payload, dict) else None
         if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("pos", ""), str) for r in rows):
             raise HTTPException(400, "The vehicle list needs rows")
+    elif etype == "setting" and key == "presets":
+        # the RLC presets (Admin): JAC HQ
+        if not is_jac_hq(me):
+            raise HTTPException(403, "Only JAC HQ edits the RLC presets")
+        if not isinstance(payload, dict) or not isinstance(payload.get("list"), list):
+            raise HTTPException(400, "The presets need a list")
+    elif etype == "setting" and key.startswith("presetreq|"):
+        # a change request for a preset No. 18 Squadron HQ may ask for (the Chinook); JAC HQ approves or rejects it
+        pid = key.split("|", 1)[1]
+        target = next((x for x in (await preset_list())[0] if x["id"] == pid), None)
+        if not target:
+            raise HTTPException(404, "No such preset")
+        if not (is_jac_hq(me) or (can_vehlist(me) and target.get("req18"))):
+            raise HTTPException(403, "Only No. 18 Squadron HQ asks for changes to this preset")
     elif etype == "setting" and key.startswith(("helmetowner|", "allowedwear|")):
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set helmets and uniforms")
@@ -591,7 +605,7 @@ async def submit_form(form: str, request: Request):
 TIER = {"self": 1, "fl": 2, "sq": 3}
 POLICY_UNITS = {"No. 18", "No. 662", "ALIC", "18A", "18B", "18C"}
 DENIABLE = {"check", "submit", "receipt", "staffing", "setting", "roles"}
-PAGES = {"orbat", "admin", "prep", "loa", "setup", "admin.cycle", "admin.nights", "admin.fillins", "admin.roster", "admin.vehicles"}
+PAGES = {"orbat", "admin", "prep", "loa", "setup", "admin.cycle", "admin.nights", "admin.fillins", "admin.roster", "admin.vehicles", "admin.presets"}
 EVERY = {"night", "week", "once"}
 
 
@@ -992,6 +1006,134 @@ def coys_of_tab(name: str) -> list[str] | None:
     return [m.group(1).replace(" ", "").upper() + " Coy"] if m else None
 
 
+# ---------- RLC presets ----------
+# kept in the cockpit (setting 'presets', JAC HQ); until first saved, read from the presets document (an RLC export string)
+PRESETS_DOC = os.environ.get("PRESETS_DOC", "1mQXzCMVT3P5k_FKcMgrLK-TJd7bZLdGtR03osHJ59AA")
+_pdoc: dict = {"at": 0.0, "text": None}
+
+
+def parse_rlc(text: str) -> list[dict]:
+    """'RLC-presets!^Name!class!qty!...' -> [{name, items: [[class, qty]]}]"""
+    parts = text.strip().lstrip("\ufeff").split("!")
+    out, i = [], 1 if parts and parts[0].strip().lower() == "rlc-presets" else 0
+    while i < len(parts):
+        x = parts[i].strip()
+        if x.startswith("^"):
+            out.append({"name": x[1:].strip(), "items": []})
+            i += 1
+            continue
+        if out and x and i + 1 < len(parts):
+            try:
+                out[-1]["items"].append([x, int(float(parts[i + 1]))])
+            except ValueError:
+                pass
+        i += 2
+    return out
+
+
+def preset_id(name: str, taken: set) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "preset"
+    k, n = base, 2
+    while k in taken:
+        k, n = f"{base}-{n}", n + 1
+    taken.add(k)
+    return k
+
+
+async def preset_list() -> tuple[list[dict], str]:
+    own = latest_setting("presets")
+    if isinstance(own, dict) and isinstance(own.get("list"), list):
+        return own["list"], "cockpit"
+    if _pdoc["text"] is None or time.time() - _pdoc["at"] > CACHE_SECONDS:
+        try:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+                r = await c.get(f"https://docs.google.com/document/d/{PRESETS_DOC}/export", params={"format": "txt"})
+            if r.status_code == 200 and "text/plain" in r.headers.get("content-type", ""):
+                _pdoc.update(at=time.time(), text=r.content.decode("utf-8-sig", "replace"))
+        except httpx.HTTPError:
+            pass
+    taken: set = set()
+    out = [{"id": preset_id(p["name"], taken), "col": None, "req18": bool(re.search(r"chinook", p["name"], re.I)),
+            "sheet": bool(re.search(r"chinook", p["name"], re.I)), **p}
+           for p in parse_rlc(_pdoc["text"] or "")]
+    return out, "doc"
+
+
+def sheet_items(stores: dict, vk: str) -> list[list]:
+    """What the stores sheet puts in a column: each matched line's class (the fix or the matcher's first) and count;
+    identifiers and lines that are no inventory item left out."""
+    v = next((v for n, v in enumerate(stores["vehicles"]) if f"{n}|{v['unit']} / {v['role']}" == vk), None)
+    out: dict = {}
+    for ln in (v or {}).get("lines", []):
+        if ln.get("ident") or ln.get("how") == "skip" or not ln.get("opts"):
+            continue
+        c = ln["opts"][0]
+        out[c] = out.get(c, 0) + int(round(ln.get("qty") or 1))
+    return [[c, q] for c, q in out.items()]
+
+
+async def stores_of(gid: str, cache: dict) -> dict | None:
+    if gid not in cache:
+        try:
+            cache[gid] = json.loads((await cefo_answer("stores", gid, 0)).body)
+        except HTTPException:
+            cache[gid] = None
+    return cache[gid]
+
+
+def ident_of(stores: dict, vk: str, coy: str | None) -> list[str]:
+    """The identifiers set for a stores column (Setup), for that company on the A/B Coy tab."""
+    v = next((v for n, v in enumerate(stores["vehicles"]) if f"{n}|{v['unit']} / {v['role']}" == vk), None)
+    if not v:
+        return []
+    ab = bool(re.search(r"\bA\s*/\s*B\b", stores["tab"]["name"], re.I))
+    night = latest_setting(f"stnight|{stores['tab']['gid']}|{(coy or 'A') if ab else 'std'}") or {}
+    picks = (night.get("veh") or {}).get(vk, {}).get("picks", {})
+    seen: dict = {}
+    out = []
+    for ln in v["lines"]:
+        k = " ".join(ln["text"].lower().split())
+        seen[k] = seen.get(k, 0) + 1
+        key = k if seen[k] == 1 else f"{k}#{seen[k]}"
+        if ln.get("ident") and picks.get(key):
+            out.append(picks[key])
+    return out
+
+
+async def presets_rlc(only: str = "", coy: str = "") -> dict:
+    """The presets as one RLC string, each with its vehicle's identifier; a preset of the A/B Coy stores once for each
+    company ('A/B' in its name becomes A or B)."""
+    lst, _ = await preset_list()
+    cache: dict = {}
+    out, n = ["RLC-presets"], 0
+    for p in lst:
+        if only and p["id"] != only:
+            continue
+        variants = [(p["name"], None)]
+        stores = None
+        items0 = p["items"]
+        if p.get("col"):
+            gid, vk = p["col"].split("|", 1)
+            stores = await stores_of(gid, cache)
+            if stores and p.get("sheet"):
+                # this preset follows the stores sheet (the master): its column as the sheet has it now
+                items0 = sheet_items(stores, vk)
+            if stores and (stores.get("night") or {}).get("coys"):
+                cs = [coy] if coy in ("A", "B") else stores["night"]["coys"]
+                variants = [(re.sub(r"\bA\s*/\s*B\b", c, p["name"]) if re.search(r"\bA\s*/\s*B\b", p["name"]) else f"{p['name']} {c} Coy", c) for c in cs]
+        for name, c in variants:
+            items = [list(x) for x in items0]
+            if stores:
+                have = {x[0].lower() for x in items}
+                items += [[i, 1] for i in ident_of(stores, vk, c) if i.lower() not in have]
+            out.append("^" + re.sub(r"[!^]", "", name))
+            for cls, q in items:
+                if q > 0 and not re.search(r"[!^]", cls):
+                    out += [cls, str(int(q))]
+            n += 1
+    return {"text": "!".join(out), "count": n}
+
+
 async def spawn_answer(pick: dict, vehicles: list[dict], fresh: bool = False) -> dict:
     """Per stores column the position of the vehicle list it is (set in Setup as stspawn|<gid>|<vk>, '' = none; else matched
     by name), and per company the vehicle of that position with the class each mission's spawner has."""
@@ -1062,6 +1204,10 @@ def fix_access() -> list[str]:
 def is_sqn_hq(roles: list[dict]) -> bool:
     """Squadron HQ and above: JAC HQ (all) or a squadron lead (sq:...)."""
     return any(r["scope"] == "all" or r["scope"].startswith("sq:") for r in roles)
+
+
+def is_jac_hq(me: dict | None) -> bool:
+    return bool(me) and any(r["scope"] == "all" for r in me.get("roles", []))
 
 
 def can_vehlist(me: dict | None) -> bool:
@@ -1249,6 +1395,40 @@ async def vehicles(request: Request):
             if v["missions"] or any(c.lower().startswith("4ib_") for c in v["classes"])}
     return JSONResponse({**{k: ans[k] for k in ("missions", "doc", "rows", "source")}, "fams": fams, "can_edit": can_vehlist(me)},
                         headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/presets")
+async def presets(request: Request):
+    me = await current(request)
+    if not me:
+        raise HTTPException(401)
+    lst, source = await preset_list()
+    with db() as con:
+        rows = con.execute("select key, payload, ts, author_uid from entries where type='setting' and key like 'presetreq|%' order by id").fetchall()
+    reqs = {}
+    for k, v, ts, uid in rows:
+        reqs[k.split("|", 1)[1]] = {**(json.loads(v) or {}), "ts": ts, "uid": uid} if json.loads(v) else None
+    reqs = {k: v for k, v in reqs.items() if v}
+    cache: dict = {}
+    sheet = {}
+    for p in lst:
+        if p.get("col"):
+            st = await stores_of(p["col"].split("|", 1)[0], cache)
+            if st:
+                sheet[p["id"]] = sheet_items(st, p["col"].split("|", 1)[1])
+    cat = cefo_mod.catalog()["by"]
+    classes = ({c for p in lst for c, _ in p["items"]} | {c for r in reqs.values() for c, _ in r.get("items", [])}
+               | {c for x in sheet.values() for c, _ in x})
+    names = {c: (cat.get(c.lower()) or {}).get("n") for c in classes}
+    return JSONResponse({"list": lst, "sheet": sheet, "source": source, "doc": f"https://docs.google.com/document/d/{PRESETS_DOC}/edit", "requests": reqs,
+                         "names": names, "can_edit": is_jac_hq(me), "can_request": can_vehlist(me)}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/presets/rlc")
+async def presets_rlc_get(request: Request, id: str = "", coy: str = ""):
+    if not await current(request):
+        raise HTTPException(401)
+    return JSONResponse(await presets_rlc(id, coy), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/stores")

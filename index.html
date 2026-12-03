@@ -583,7 +583,7 @@ const scopes=()=>state.viewAs?new Set(state.viewAs.scopes):realScopes();
 const tierOf=sc=>sc==='all'?4:sc.startsWith('sq:')?3:/^(fl|night):/.test(sc)?2:1;
 const realTop=()=>Math.max(0,...[...realScopes()].map(tierOf));
 const isLead=()=>[...scopes()].some(x=>x==='all'||x.startsWith('sq:'));
-const showSec=k=>!pol().hide.includes('admin.'+k)&&({cycle:isLead(),roster:scopes().has('all'),vehicles:MODE==='server'&&(scopes().has('all')||scopes().has('sq:No. 18'))}[k]??true);
+const showSec=k=>!pol().hide.includes('admin.'+k)&&({cycle:isLead(),roster:scopes().has('all'),vehicles:MODE==='server'&&(scopes().has('all')||scopes().has('sq:No. 18')),presets:MODE==='server'&&(scopes().has('all')||scopes().has('sq:No. 18'))}[k]??true);
 const covers=u=>{const s=realScopes();return s.has('all')||(u.startsWith('18')?s.has('sq:No. 18')||s.has('fl:'+u):s.has('sq:'+u))};
 const SQ_OF={'18':'No. 18','662':'No. 662','ALIC':'ALIC'};
 function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes(type))return false;const s=scopes();if(s.has('all'))return true;
@@ -804,6 +804,9 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
   // the CEFO you saved (or copied) changed; arsenal lines wait to be decided by those who fix them
   const ca=cefoAlert();if(ca)t.push({u:'ME',mine:true,id:'cefo-'+hashStr(cefoKey(ca.role)+JSON.stringify(snapOf(ca.role))),title:`Update your CEFO loadout: ${ca.role.unit} ${ca.role.role}`,ctx:`CEFO · ${CEFO.data.tab.name}`,how:`${ca.d.n?ca.d.n+' change'+(ca.d.n>1?'s':''):'A new changelog entry'} since you saved it. The CEFO page shows what changed and walks you through what to adjust`,due:null,act:'cefo'});
   if(amCanFix()&&!SST.list&&!SST.loading&&MODE==='server')setTimeout(sstLoad,0);
+  if(scopes().has('all')&&MODE==='server'&&!state.viewAs){if(!PR.d&&!PR.loading&&!PR.err)setTimeout(prLoad,0);
+    Object.entries(PR.d?.requests||{}).forEach(([id,r])=>{const p=PR.d.list.find(x=>x.id===id);if(p)t.push({u:'ME',mine:true,id:'presetreq-'+id+'-'+hashStr(r.ts||''),title:`Approve a change to the ${p.name} preset`,ctx:`Admin · RLC presets · asked by ${r.by||'No. 18 Squadron HQ'}`,how:prDiff(p.items,r.items).slice(0,4).join('; '),act:'presets'})});
+    const dif=(PR.d?.list||[]).filter(p=>!p.sheet&&prVsSheet(p)?.n);if(dif.length)t.push({u:'ME',mine:true,id:'presetsheet-'+hashStr(dif.map(p=>p.id+JSON.stringify(prVsSheet(p))).join()),title:`${dif.length} RLC preset${dif.length>1?'s differ':' differs'} from the stores sheet`,ctx:'Admin · RLC presets',how:dif.map(p=>`${p.name}: ${prVsSheet(p).n}`).join(', '),act:'presets'})}
   if(SST.list&&sstMissing()&&amCanFix())t.push({u:'ME',mine:true,id:'stident-'+sstMissing(),title:`Set ${sstMissing()} vehicle identifier${sstMissing()>1?'s':''} for the stores`,ctx:'Setup',how:'Each stores vehicle needs its identifier for the RLC presets',act:'amfix',tab:'stores'});
   if(CEFO.pending?.length&&amCanFix())t.push({u:'ME',mine:true,id:'cefofix-'+hashStr(CEFO.pending.map(x=>x.key).join()),title:`Decide ${CEFO.pending.length} CEFO or stores line${CEFO.pending.length>1?'s':''} for everyone`,ctx:'Setup',how:`The matcher is not sure about: ${CEFO.pending.slice(0,3).map(x=>x.text).join('; ')}${CEFO.pending.length>3?' …':''}. Usually a CEFO or stores tab changed`,due:null,act:'amfix'});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
@@ -984,7 +987,7 @@ function renderAdmin(){
       ${state.showArch?archTasks().map(taskRow).join(''):''}
       ${archTasks().length?`<div class="more"><button class="link" data-arch>${state.showArch?'Hide archive':`Archive (${archTasks().length})`}</button></div>`:''}
       ${all.length>8?`<div class="more"><button class="link" data-more>${state.showAll?'Show fewer':`Show ${all.length-8} more`}</button></div>`:''}</div></section>
-  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}${showSec('vehicles')?renderVehList():''}`}
+  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}${showSec('vehicles')?renderVehList():''}${showSec('presets')?renderPresets():''}`}
 // The vehicle list: which vehicle each position of a company drives. The Stores page shows it to the players (with the class
 // of each mission's spawner) and Setup links each stores column to a position. No. 18 Squadron HQ and JAC HQ edit it
 const VL={d:null,loading:false,draft:null,err:null};
@@ -1017,7 +1020,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-vlad
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
+    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,presets:'<button class="btn" data-scroll="presets">Open</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
@@ -1804,47 +1807,114 @@ function storesBuild(v,s){const off=vehOff(STORES.data,s,v,curN(s)),it=c=>stores
   sum.forEach(t=>lines.push(`_v ${SQF_CMD(t.e.s)} [${sqfStr(t.c)}, ${t.n}];`));
   lines.push(`hint ${sqfStr('Stores loaded: '+v.role)};`);
   return{text:lines.join('\n'),mass,count:sum.size,left,noid}}
+// ---------- RLC presets: kept in the cockpit (Admin, JAC HQ); the Stores page copies them, each with its vehicle's identifier ----------
+const PR={d:null,loading:false,err:null,draft:null,req:{},q:{},found:{},cur:null,coy:'A'};
+async function prLoad(){if(PR.loading)return;PR.loading=true;try{const r=await fetch('/api/presets',{cache:'no-store'});if(!r.ok)throw new Error(r.status);PR.d=await r.json();PR.err=null}catch(e){PR.err=String(e.message||e)}PR.loading=false;route(true)}
+const prName=c=>PR.d?.names?.[c]||PR.found.names?.[c]||c;
+// every stores column once (A/B Coy tab once), to link a preset to: its identifier and its vehicle come from there
+function prCols(){const seen=new Set(),out=[];(SST.list||[]).forEach(d=>d.vehicles.forEach((v,n)=>{const key=d.tab.gid+'|'+stVk(v,n);if(seen.has(key))return;seen.add(key);const L=colLabel(d,v,n);
+  out.push({key,label:`${d.tab.name.replace(/\s*stores\s*/i,' ').trim()}: ${L.who}${L.what?' ('+L.what+')':''}`,words:`${d.tab.name} ${L.who} ${L.sheet}`})}));return out}
+// a preset's name to a stores column ('A/B COY PLT SGT' -> A/B Coy Stores, Platoon Sgt)
+function prGuess(name,cols){const al={plt:'platoon',sgt:'sergeant',coy:'coy',mech:'mechanised section commanders',guns:'fsg',med:'med medical company',cqms:'cqsm cqms',csm:'csm company sergeant major',chinook:'chinook'};
+  const ws=t=>new Set(t.toLowerCase().replace(/3med/g,'3 med').replace(/[^a-z0-9/ ]+/g,' ').split(/\s+/).flatMap(w=>[w,...(al[w]||'').split(' ')]).filter(w=>w&&!['stores','no','boxes','the','of','vehicle','1','2','3','7','/'].includes(w)));
+  const want=ws(name);let best=null,score=0;cols.forEach(c=>{const have=ws(c.words);const sc=[...want].filter(w=>have.has(w)).length/want.size;if(sc>score){score=sc;best=c.key}});return score>=0.6?best:null}
+const prList=()=>PR.draft||(PR.d?.list||[]).map(p=>({...p,items:p.items.map(x=>[...x])}));
+function prDiff(a,b){const A=new Map(a.map(([c,q])=>[c,q])),B=new Map(b.map(([c,q])=>[c,q])),out=[];
+  B.forEach((q,c)=>{if(!A.has(c))out.push(`+ ${q}x ${prName(c)}`);else if(A.get(c)!==q)out.push(`${prName(c)}: ${A.get(c)} → ${q}`)});A.forEach((q,c)=>{if(!B.has(c))out.push(`− ${q}x ${prName(c)}`)});return out}
+// our preset against the stores sheet (the master): what only we have, what only the sheet has, and different counts
+function prVsSheet(p){const sh=PR.d?.sheet?.[p.id];if(!sh)return null;const A=new Map(sh.map(([c,q])=>[c.toLowerCase(),[c,q]])),B=new Map(p.items.map(([c,q])=>[c.toLowerCase(),[c,q]])),r={ours:[],sheet:[],qty:[]};
+  B.forEach(([c,q],k)=>{if(!A.has(k))r.ours.push(`${q}x ${prName(c)}`);else if(A.get(k)[1]!==q)r.qty.push(`${prName(c)}: sheet ${A.get(k)[1]}, ours ${q}`)});A.forEach(([c,q],k)=>{if(!B.has(k))r.sheet.push(`${q}x ${prName(c)}`)});
+  r.n=r.ours.length+r.sheet.length+r.qty.length;return r}
+const prItems=p=>p.sheet&&PR.d?.sheet?.[p.id]?PR.d.sheet[p.id]:p.items;
+async function prCopy(id,coy,btn){if(btn?.disabled)return;if(btn)btn.disabled=true;busy(1);try{const r=await fetch(`/api/presets/rlc?id=${encodeURIComponent(id||'')}&coy=${coy||''}`,{cache:'no-store'});if(!r.ok)throw new Error(r.status);const x=await r.json();
+  try{await navigator.clipboard.writeText(x.text);toast(id?'Copied the preset. RLC: paste, Import':`Copied ${x.count} presets. RLC: paste, Import`)}catch(err){const ta=document.createElement('textarea');ta.value=x.text;ta.className='stores-cmd';ta.rows=4;ta.readOnly=true;btn?.after(ta);ta.focus();ta.select();toast('Selected, press Ctrl+C')}}
+  catch(e){toast('Could not build the presets')}finally{if(btn)btn.disabled=false;busy(-1)}}
+
 function renderStores(){
   if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
-  if(isMember()&&!AM.access&&!AM.aLoading)amAccess();
-  if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus or presets for RLC')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
-  const D2=STORES.data,pickTab=tabPick(D2,'data-sttab','Stores'),tools=`<div class="head-tools">${pickTab}</div>`;
-  if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
-  const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight():true,ro=nd&&!ed?'disabled':'';
-  const fx=amCanFix()&&ed,row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1||ln.ident||stIsOr(ln);
-    const sel=ln.ident?`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}><option value="">${nd?'Choose the identifier':'Choose the identifier'}</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}</select>`
-      :`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${stIsOr(ln)?'':ro}>${[...new Set([...ln.opts,...(stIsOr(ln)?ln.alts||[]:[]),...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
-    const q=STORES.q[k+'|'+i];
-    return `<div class="row cefo-row ${off.has(i)||skip?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
-      ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} ${ro} aria-label="Load ${esc(ln.text)}">`}
-      <span class="mono">${ln.qty}x</span>
-      <span><span class="t">${esc(ln.text)}</span>${ln.ident?`<span class="meta" style="${nd&&!c?'color:var(--caution)':''}">${c?'This vehicle\'s own':'Not set yet'}</span>`:''}${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
-      <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':ln.ident?sel:!c?`<span class="st late">Not found in the arsenal</span>${fx?` <button class="link" data-stfind="${i}">Search</button>`:''}`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many&&fx?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
-      ${q!=null?`<input type="search" data-stq="${i}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(STORES.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-stset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
-  // lines under a heading in the sheet ('81mm (Smoke)') stay together
-  const groups=[];v.lines.forEach((ln,i)=>{if(ln.ident)return;const g=ln.group||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,idx:[]});x.idx.push(i)});
-  const list=groups.map(({g,idx})=>`<section>${g?`<div class="head"><h2>${esc(g)}</h2></div>`:''}<div class="card list">${idx.map(i=>row(v.lines[i],i)).join('')}</div></section>`).join('');
-  const kg=KG(out.mass);
+  if(!PR.d){if(!PR.loading&&!PR.err)prLoad();return pageHead('Stores')+`<p class="empty ${PR.err?'':'loading'}">${PR.err?'Could not read the presets':'Reading the presets…'}</p>`}
+  if(!SST.list&&!SST.loading)sstLoad();
   const how=`In the RLC store: paste into the presets field and press Import (that replaces your saved RLC presets). Then pick the vehicle as inventory, the preset, and Append`;
-  return `${pageHead('Stores',`RLC presets from the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">stores sheet</a>: all vehicles at once, or one vehicle`)}
+  const lst=PR.d.list.filter(p=>p.items.length),cur=lst.find(p=>p.id===PR.cur)||lst.find(p=>p.col)||lst[0];
+  const st=cur?.col?(SST.list||[]).filter(d=>d.tab.gid===cur.col.split('|')[0]):[],coys=st[0]?.night?.coys||[],coy=coys.includes(PR.coy)?PR.coy:coys[0]||null;
+  const d=st.find(x=>!coys.length||x.night?.date===coy),vk=cur?.col?.split('|').slice(1).join('|'),n=d?d.vehicles.findIndex((v,i)=>stVk(v,i)===vk):-1,sp=d&&n>=0?d.spawn?.veh?.[vk]:null;
+  const what=p=>{if(!p.col)return '';const x=(SST.list||[]).find(y=>y.tab.gid===p.col.split('|')[0]);if(!x)return '';const k=p.col.split('|').slice(1).join('|'),i=x.vehicles.findIndex((v,j)=>stVk(v,j)===k);return i>=0?colLabel(x,x.vehicles[i],i).what:''};
+  return `${pageHead('Stores',`The RLC presets: all at once, or one vehicle`)}
     <section><div class="card" style="padding:16px;display:grid;gap:10px">
-      <button class="btn ${isMember()?'primary':''}" data-strlc style="justify-self:start;min-width:280px">Copy everything</button>
-      <span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as RLC presets${(D2.night?.coys||[]).length?', A/B Coy once for each company':''}, each named with its vehicle. Nothing below needs choosing for this</span>
+      <button class="btn ${isMember()?'primary':''}" data-prcopy="" style="justify-self:start;min-width:280px">Copy everything</button>
+      <span class="meta">All ${lst.length} presets${lst.some(p=>p.col&&(SST.list||[]).some(x=>x.tab.gid===p.col.split('|')[0]&&x.night?.coys?.length))?', the A/B Coy ones once for each company':''}, each with its vehicle's identifier. Nothing below needs choosing for this</span>
       <p class="note-line flush">${how}</p></div></section>
-    <section><div class="head"><h2>One vehicle</h2><div class="head-tools">${pickTab}</div></div></section>
-    ${(D2.night?.coys||[]).length?`<div class="st-night card"><div class="seg" role="group" aria-label="Company">${D2.night.coys.map(c=>`<button aria-pressed="${c===nd}" data-stcoy="${c}">${c} Coy</button>`).join('')}</div>
-      <span class="meta" style="flex:1;min-width:200px">Your company</span></div>`:''}
-    <div class="seg" role="group" aria-label="Vehicle" style="flex-wrap:wrap;height:auto">${D2.vehicles.map((x,n)=>{const L=colLabel(D2,x,n);return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}" title="Sheet: ${esc(L.sheet)}" style="height:auto;padding:6px 12px;text-align:left;display:grid"><span>${esc(L.who)}</span>${L.what?`<span class="meta">${esc(L.what)}</span>`:''}</button>`}).join('')}</div>
-    ${(()=>{const sp=D2.spawn?.veh?.[stVk(v,vn)];
-      const spawn=`<section><div class="head"><h2>Spawn</h2></div><div class="card" style="padding:16px;display:grid;gap:6px;line-height:1.6">${sp?.by?.length?`<span class="meta" style="color:inherit">${spawnLines(D2,sp,false)}</span>`:'<span class="meta">Not in the vehicle list</span>'}</div></section>`;
-      return spawn+`<section><div class="head"><h2>RLC preset</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:10px">
-        <button class="btn ${isMember()?'':'primary'}" data-strlc="one" style="justify-self:start;min-width:280px">Copy only the ${esc(colLabel(D2,v,vn).who)}${coyLabel(nd)?' ('+esc(coyLabel(nd))+')':''}</button><span class="meta">${out.count} different items, one preset. Paste and Import it the same way</span>
-        ${out.left.length?`<div class="note-line flush">Not in the preset, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}</div></section>`})()}
-    <details class="st-list" ${nd&&ed&&out.noid.length?'open':''}><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in it</h2> <span class="meta">${v.lines.length} lines${ed||!nd?', untick or change':''}</span></summary>
-      ${list}
-      ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</details>
-`}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind],[data-strlc]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
+    <section><div class="head"><h2>One vehicle</h2></div>
+      <div class="seg" role="group" aria-label="Preset" style="flex-wrap:wrap;height:auto">${lst.map(p=>`<button aria-pressed="${p===cur}" data-prpick="${esc(p.id)}" style="height:auto;padding:6px 12px;text-align:left;display:grid"><span>${esc(p.name)}</span>${what(p)?`<span class="meta">${esc(what(p))}</span>`:''}</button>`).join('')}</div></section>
+    ${cur?`${coys.length?`<div class="st-night card"><div class="seg" role="group" aria-label="Company">${coys.map(c=>`<button aria-pressed="${c===coy}" data-prcoy="${c}">${c} Coy</button>`).join('')}</div><span class="meta" style="flex:1">Your company</span></div>`:''}
+    <section><div class="head"><h2>Spawn</h2></div><div class="card" style="padding:16px;line-height:1.6">${sp?.by?.length?`<span class="meta" style="color:inherit">${spawnLines(d,sp,false)}</span>`:`<span class="meta">${cur.col?(SST.list?'Not in the vehicle list':'Reading…'):'This preset has no vehicle'}</span>`}</div></section>
+    <section><div class="head"><h2>RLC preset</h2></div><div class="card" style="padding:16px;display:grid;gap:10px">
+      <button class="btn ${isMember()?'':'primary'}" data-prcopy="${esc(cur.id)}" style="justify-self:start;min-width:280px">Copy only ${esc(cur.name)}${coy?' ('+coy+' Coy)':''}</button><span class="meta">${prItems(cur).length} items, one preset. Paste and Import it the same way</span></div></section>
+    <details class="st-list"><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in it</h2> <span class="meta">${prItems(cur).length} items${cur.sheet?', as the stores sheet has it':''}</span></summary>
+      <div class="card list">${prItems(cur).map(([c,q])=>`<div class="row" style="grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)"><span class="mono">${q}x</span><span class="t">${esc(prName(c))}</span><span class="mono meta">${esc(c)}</span></div>`).join('')}</div></details>`:''}`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-prcopy],[data-prpick],[data-prcoy]');if(!b||!PR.d)return;const d=b.dataset;
+  if(d.prpick){PR.cur=d.prpick;route(true);return}
+  if(d.prcoy){PR.coy=d.prcoy;route(true);return}
+  if(d.prcopy!=null)prCopy(d.prcopy,d.prcopy?(()=>{const p=PR.d.list.find(x=>x.id===d.prcopy);const st=p?.col?(SST.list||[]).find(x=>x.tab.gid===p.col.split('|')[0]):null;return st?.night?.coys?.length?(st.night.coys.includes(PR.coy)?PR.coy:'A'):''})():'',b)});
+
+// Admin: the presets. JAC HQ edits; No. 18 Squadron HQ asks for changes to the presets marked for it (the Chinook), JAC HQ approves
+function renderPresets(){const head=`<div class="head"><h2>RLC presets</h2><span class="meta">What the Stores page copies</span></div>`;
+  if(!PR.d){if(!PR.loading&&!PR.err)prLoad();return `<section id="presets">${head}<p class="empty ${PR.err?'':'loading'}">${PR.err?'Could not read the presets':'Reading the presets…'}</p></section>`}
+  if(!SST.list&&!SST.loading)sstLoad();
+  const ed=PR.d.can_edit&&!state.viewAs,rq=PR.d.can_request&&!state.viewAs,lst=prList(),cols=prCols(),dirty=!!PR.draft,reqs=PR.d.requests||{};
+  // first import from the document: link each preset to its stores column by name
+  if(PR.d.source==='doc'&&ed&&cols.length&&!PR.draft){PR.draft=lst.map(p=>({...p,col:p.col||prGuess(p.name,cols)}));return renderPresets()}
+  const colName=k=>cols.find(c=>c.key===k)?.label||'';
+  const items=(p,i,can)=>`<div class="card list">${p.items.map(([c,q],j)=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 90px ${can?'70px':''}"><span class="t">${esc(prName(c))}</span><span class="mono meta">${esc(c)}</span>
+      ${can?`<input type="number" min="0" step="1" value="${q}" data-pritq="${i}|${j}" aria-label="How many ${esc(prName(c))}" style="width:80px"><button class="link" data-pritdel="${i}|${j}">Remove</button>`:`<span class="mono">${q}x</span>`}</div>`).join('')}
+    ${can?`<div class="row" style="grid-template-columns:1fr"><input type="search" data-prq="${i}" value="${esc(PR.q[i]||'')}" placeholder="Add from the arsenal: search" aria-label="Add an item to ${esc(p.name)}">${(PR.found[i]||[]).map(f=>`<button class="link cefo-hit" data-pradd="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}</div>`:''}</div>`;
+  const vs=(p,i)=>{const d=prVsSheet(p);if(!d||!d.n)return '';const L=(t,a)=>a.length?`<div><b>${t}</b> ${a.map(esc).join(', ')}</div>`:'';
+    return `<div class="card" style="padding:12px;display:grid;gap:6px;box-shadow:inset 0 0 0 1px var(--caution)"><b>${p.sheet?'Our RLC preset differed from the stores sheet':'Differs from the stores sheet'} (${d.n})</b>${L('Only in our preset:',d.ours)}${L('Only in the sheet:',d.sheet)}${L('Different count:',d.qty)}
+      ${ed&&!p.sheet?`<span><button class="link" data-prtakesheet="${i}">Take the sheet's</button></span>`:''}</div>`};
+  const rows=lst.map((p,i)=>{const r=reqs[p.id],can18=rq&&!ed&&p.req18&&!p.sheet,canI=(ed&&!p.sheet)||can18,dn=prVsSheet(p)?.n||0;
+    return `<details class="pr" ${PR.open===p.id?'open':''} data-propen="${esc(p.id)}"><summary class="row" style="cursor:pointer;grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(p.name)}</span><span class="meta">${p.items.length} items${p.col?' · '+esc(colName(p.col)):' · no vehicle'}${p.sheet?' · follows the stores sheet':''}${p.req18&&!p.sheet?' · No. 18 Squadron HQ may ask for changes':''}</span></span><span style="display:flex;gap:6px">${dn&&!p.sheet?`<span class="pill soon">Differs from the sheet (${dn})</span>`:''}${r?'<span class="pill soon">Change requested</span>':''}</span></summary>
+      <div style="padding:12px 0;display:grid;gap:12px">
+      ${ed?`<div class="fields g2" style="padding:0;border:0"><label>Name<input type="text" data-prf="${i}|name" value="${esc(p.name)}"></label>
+        <label>Vehicle (stores column: identifier and spawn)<select data-prf="${i}|col"><option value="">No vehicle</option>${cols.map(c=>`<option value="${esc(c.key)}" ${c.key===p.col?'selected':''}>${esc(c.label)}</option>`).join('')}</select></label>
+        <label style="display:flex;gap:8px;align-items:center;justify-content:flex-start;grid-column:1/-1"><input type="checkbox" data-prf="${i}|sheet" ${p.sheet?'checked':''} ${p.col?'':'disabled'}> Follow the stores sheet (the master): the column's items, always as the sheet has them</label>
+        <label style="display:flex;gap:8px;align-items:center;justify-content:flex-start;grid-column:1/-1"><input type="checkbox" data-prf="${i}|req18" ${p.req18?'checked':''} ${p.sheet?'disabled':''}> No. 18 Squadron HQ may ask for changes</label><span><button class="link" data-prdel="${i}">Remove this preset</button></span></div>`:''}
+      ${vs(p,i)}
+      ${p.sheet?`<p class="note-line flush">${PR.d.sheet?.[p.id]?'These are the stores sheet\'s items: change them in the sheet':'Save first: then the stores sheet\'s items show here'}</p>`:''}
+      ${r&&ed?`<div class="card" style="padding:12px;display:grid;gap:8px;box-shadow:inset 0 0 0 1px var(--caution)"><b>Change requested</b><span class="meta">${esc(r.by||'')} · ${esc((r.ts||'').slice(0,16).replace('T',' '))}${r.note?' · '+esc(r.note):''}</span>
+        <ul style="margin:0;padding-left:18px">${prDiff(p.items,r.items).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>No change</li>'}</ul>
+        <span style="display:flex;gap:12px"><button class="btn primary" data-prapprove="${esc(p.id)}">Approve</button><button class="link" data-prreject="${esc(p.id)}">Reject</button></span></div>`:''}
+      ${r&&!ed&&rq?`<p class="note-line flush">Your request is waiting for JAC HQ: ${prDiff(p.items,r.items).map(esc).join('; ')} <button class="link" data-prreject="${esc(p.id)}">Withdraw</button></p>`:''}
+      ${items(can18?{...p,items:PR.req[p.id]||p.items.map(x=>[...x])}:{...p,items:prItems(p)},can18?'r:'+p.id:i,canI)}
+      ${can18?`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><input type="text" data-prnote="${esc(p.id)}" placeholder="Why (optional)" style="flex:1;min-width:200px"><button class="btn primary" data-prask="${esc(p.id)}" ${PR.req[p.id]?'':'disabled'}>Ask JAC HQ for this change</button></div>`:''}
+      </div></details>`}).join('');
+  return `<section id="presets">${head}
+    ${PR.d.source==='doc'?`<p class="note-line">Imported from the <a class="link" href="${esc(PR.d.doc)}" target="_blank" rel="noopener">presets document</a>${ed?'. Check the vehicle of each and save: from then on the cockpit keeps the presets and the document is no longer read':''}</p>`:''}
+    <div class="card" style="padding:0 16px">${rows}</div>
+    ${ed?`<div style="display:flex;gap:12px;align-items:center;margin-top:12px"><button class="link" data-pradd-preset>Add a preset</button><span style="flex:1"></span>${dirty&&PR.d.source!=='doc'?'<button class="link" data-prundo>Undo</button>':''}<button class="btn primary" data-prsave ${dirty?'':'disabled'}>Save for everyone</button></div>`
+      :rq?'<p class="note-line">You can ask for changes to the presets marked for No. 18 Squadron HQ. JAC HQ approves them</p>':''}</section>`}
+const prSet=(i,fn)=>{if(String(i).startsWith('r:')){const id=i.slice(2),p=PR.d.list.find(x=>x.id===id);PR.req[id]=PR.req[id]||p.items.map(x=>[...x]);fn(PR.req[id])}else{PR.draft=prList();fn(PR.draft[+i].items)}};
+document.addEventListener('toggle',e=>{const t=e.target;if(t.matches?.('details[data-propen]')&&t.open)PR.open=t.dataset.propen},true);
+document.addEventListener('change',e=>{const t=e.target;if(!PR.d)return;
+  if(t.matches('[data-prf]')){const[i,k]=t.dataset.prf.split('|');PR.draft=prList();PR.draft[+i][k]=k==='req18'||k==='sheet'?t.checked:t.value||null;if(k==='name')PR.draft[+i].name=t.value;route(true);return}
+  if(t.matches('[data-pritq]')){const[i,j]=t.dataset.pritq.split(/\|(?=\d+$)/);prSet(i,it=>{it[+j][1]=Math.max(0,parseInt(t.value)||0)});route(true)}});
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-prq]')||!PR.d)return;const i=t.dataset.prq;PR.q[i]=t.value;clearTimeout(t._t);
+  t._t=setTimeout(async()=>{if(t.value.trim().length<2){PR.found[i]=[];route(true);return}const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);PR.found[i]=r.ok?(await r.json()).slice(0,10):[];
+    PR.found.names=PR.found.names||{};PR.found[i].forEach(f=>PR.found.names[f.c]=f.n);route(true);const n=document.querySelector(`[data-prq="${i}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-prtakesheet],[data-pradd],[data-pritdel],[data-prdel],[data-pradd-preset],[data-prundo],[data-prsave],[data-prask],[data-prapprove],[data-prreject]');if(!b||!PR.d)return;const d=b.dataset;
+  if(d.prtakesheet){const i=+d.prtakesheet;PR.draft=prList();PR.draft[i].items=(PR.d.sheet[PR.draft[i].id]||[]).map(x=>[...x]);route(true);return}
+  if(d.pradd){const k=d.pradd.lastIndexOf('|'),i=d.pradd.slice(0,k),c=d.pradd.slice(k+1);prSet(i,it=>{const x=it.find(y=>y[0]===c);if(x)x[1]++;else it.push([c,1])});PR.q[i]='';PR.found[i]=[];route(true);return}
+  if(d.pritdel){const[i,j]=d.pritdel.split(/\|(?=\d+$)/);prSet(i,it=>it.splice(+j,1));route(true);return}
+  if(d.prdel){if(!confirm('Remove this preset for everyone (once saved)?'))return;PR.draft=prList();PR.draft.splice(+d.prdel,1);route(true);return}
+  if('praddPreset'in d){PR.draft=prList();const id='preset-'+Date.now().toString(36);PR.draft.push({id,name:'NEW PRESET',items:[],col:null,req18:false});PR.open=id;route(true);return}
+  if('prundo'in d){PR.draft=null;route(true);return}
+  if('prsave'in d){const list=prList().map(p=>({id:p.id,name:(p.name||'').trim()||'PRESET',items:p.items.filter(x=>x[1]>0),col:p.col||null,req18:!!p.req18&&!p.sheet,sheet:!!p.sheet&&!!p.col}));
+    if(await saveEntry('setting','presets',{list})){PR.draft=null;PR.d=null;toast('Saved. The Stores page copies these now');route(true)}return}
+  if(d.prask){const id=d.prask,note=document.querySelector(`[data-prnote="${id}"]`)?.value||'';
+    if(await saveEntry('setting','presetreq|'+id,{items:PR.req[id],note,by:ME?.orbat?.[0]?.name||ME?.name||''})){delete PR.req[id];PR.d=null;toast('Sent to JAC HQ');route(true)}return}
+  if(d.prapprove){const id=d.prapprove,r=PR.d.requests[id],list=(PR.d.source==='doc'?prList():PR.d.list).map(p=>p.id===id?{...p,items:r.items}:p);
+    if(await saveEntry('setting','presets',{list})&&await saveEntry('setting','presetreq|'+id,null)){PR.d=null;PR.draft=null;toast('Approved. The preset is changed for everyone');route(true)}return}
+  if(d.prreject){if(await saveEntry('setting','presetreq|'+d.prreject,null)){PR.d=null;route(true)}}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
   if('strlc'in d){if(b.disabled)return;b.disabled=true;busy(1);try{const r=await rlcExport(d.strlc==='one'?curN(s):null);try{await navigator.clipboard.writeText(r.text);toast(d.strlc==="one"?"Copied the preset. RLC: paste, Import":`Copied ${r.count} presets from ${r.tabs} tabs. RLC: paste, Import`)}catch(err){const ta=document.createElement('textarea');ta.value=r.text;ta.className='stores-cmd';ta.rows=4;ta.readOnly=true;b.after(ta);ta.focus();ta.select();toast('Selected, press Ctrl+C')}}
     catch(err){toast('Could not read the stores tabs')}finally{b.disabled=false;busy(-1)}return}
   if(d.stveh){s.veh[STORES.data.tab.gid]=d.stveh;storesSave(s);route(true);return}
@@ -1887,7 +1957,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',paintThem
 /* ---------- sign-in ---------- */
 /* ---------- Rules: what the posts below you may do and must do ---------- */
 const DENY_LABEL={submit:'Send entries to Google Forms',receipt:'Use the receipt tools',check:'Tick checklists and run checks',staffing:'Edit staffing',setting:'Change settings',roles:'Edit roles'};
-const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster','admin.vehicles':'Admin: vehicle list',prep:'Night prep',loa:'LOA check',setup:'Setup'};
+const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster','admin.vehicles':'Admin: vehicle list','admin.presets':'Admin: RLC presets',prep:'Night prep',loa:'LOA check',setup:'Setup'};
 const EVERY_LABEL={night:'every op night',week:'every week',once:'once'};
 function ruleTargets(){const top=realTop(),o=[],T={sq:3,fl:2,self:1},NAME={sq:'Squadron leads',fl:'Flight ICs',self:'Everyone else'},
   UNITS={sq:['No. 18','No. 662','ALIC'],fl:['No. 18','18A','18B','18C'],self:['No. 18','18A','18B','18C','No. 662','ALIC']};
