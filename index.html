@@ -819,25 +819,41 @@ const inScopeOwn=u=>{const s=new Set([...scopes()].filter(x=>x!=='all'));if(!u)r
 const SQ_IC={'18':'Squadron OC','662':'Squadron IC','ALIC':'Squadron IC'},SQ_NAME={'18':'No. 18 Squadron','662':'No. 662 Squadron','ALIC':'ALIC'};
 const sqDuty=k=>entry('setting','sqduty|'+k)?.ua||SQ_IC[k];
 const sqKey=u=>(u||'').startsWith('18')?'18':u;
-// owner of an overdue task and who reminds them: whoever handed it on, or the next level up if the IC kept it
-function taskChain(t){const u=t.u||'',k=sqKey(u),fl=UNIT_LABEL[u]||u;
-  if(t.act==='fill'&&t.who)return{owner:t.who,sup:{scope:'fl:'+u,rx:/Flight IC$/,label:`Flight IC of ${fl}`}};
-  if(t.act==='cas'){const h=casOwner(u);return h==='Flight IC'?{owner:`Flight IC of ${fl}`,sup:{scope:'sq:No. 18',label:'No. 18 Squadron HQ'}}
-    :{owner:h==='Crew'?`the aircrew of ${fl}`:`${h} of ${fl}`,sup:{scope:'fl:'+u,rx:/Flight IC$/,label:`Flight IC of ${fl}`}}}
-  const h=sqDuty(k);if(SQ_NAME[k]&&h==='Squadron 2IC')return{owner:`${SQ_NAME[k]} 2IC`,sup:{scope:'sq:'+SQ_OF[k],rx:/Squadron (OC|IC)$/,label:`${SQ_NAME[k]} ${SQ_IC[k].split(' ')[1]}`}};
-  return{owner:SQ_NAME[k]?`${SQ_NAME[k]} ${h.split(' ')[1]}`:fl,sup:{scope:'all',label:'JAC HQ'}}}
+// Reminders: an overdue task goes to the direct superior of whoever does it; if it is still open after the reminder time
+// it cascades to the next one up. The chain and the time are set per task kind in Setup (setting 'reminders')
+const REM_POSTS=['Flight 2IC','Flight IC','Squadron 2IC','Squadron IC','JAC HQ'],REM_LEVEL={Crew:0,'Flight 2IC':1,'Flight IC':2,'Squadron 2IC':3,'Squadron IC':4,'Squadron OC':4,'JAC HQ':5};
+const REM_KINDS=[['ua','Unit Attendance','The Squadron IC, or the 2IC it is handed to (Squadron duties)',['Squadron IC','JAC HQ']],
+  ['cas','Casualty and reinsert reports','Flight IC, 2IC or the crew (Flight settings)',['Flight IC','Squadron IC','JAC HQ']],
+  ['fill','Fill-in forms','The pilot who flew as a fill-in',['Flight IC','Squadron IC']],
+  ['logi','Logistics orders','Who does logistics in the flight (Flight settings)',['Flight IC','Squadron IC','JAC HQ']]];
+const remCfg=k=>{const d=REM_KINDS.find(x=>x[0]===k),c=(entry('setting','reminders')||{})[k]||{};return{chain:c.chain||d[3],wait:+c.wait||24}};
+const postLabel=(post,u)=>{const k=sqKey(u);return post==='JAC HQ'?'JAC HQ':post.startsWith('Flight')?`${post} of ${UNIT_LABEL[u]||u}`:post==='Squadron IC'?`${SQ_NAME[k]} ${SQ_IC[k].split(' ')[1]}`:`${SQ_NAME[k]} 2IC`};
+const postSup=(post,u)=>post==='JAC HQ'?{scope:'all'}:post.startsWith('Flight')?{scope:'fl:'+u,rx:post==='Flight IC'?/Flight IC$/:/Flight 2IC$/}:{scope:'sq:'+SQ_OF[sqKey(u)],rx:post==='Squadron IC'?/Squadron (OC|IC)$/:/Squadron 2IC$/};
+function taskOwnerPost(t){const u=t.u||'';if(t.act==='ua'){const h=sqDuty(sqKey(u));return h==='Squadron 2IC'?h:'Squadron IC'}
+  if(t.act==='cas')return casOwner(u);if(t.act==='fill')return'Crew';if(t.act==='logi')return dutyOf(u).logistics||'Flight IC';return null}
+function taskChain(t){const u=t.u||'',own=taskOwnerPost(t);if(!own||!REM_KINDS.some(x=>x[0]===t.act))return null;const c=remCfg(t.act);
+  return{owner:t.act==='fill'&&t.who?t.who:own==='Crew'?`the aircrew of ${UNIT_LABEL[u]||u}`:postLabel(own,u),wait:c.wait,
+    chain:c.chain.filter(p=>REM_LEVEL[p]>REM_LEVEL[own]&&(sqKey(u)==='18'||!p.startsWith('Flight')))}}
 const amSup=sup=>scopes().has(sup.scope)&&(!sup.rx||!!state.viewAs||(ME?.roles||[]).some(r=>r.scope===sup.scope&&sup.rx.test(r.title)));
+const fmtAt=x=>new Date(x).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function escTasks(all){const out=[];
-  all.filter(t=>t.due&&t.due<NOW()&&!t.mine&&t.u&&t.u!=='HQ'&&t.u!=='ME').forEach(t=>{const c=taskChain(t);if(!amSup(c.sup))return;const e=entry('setting','esc|'+t.id)||{},late=Math.round((NOW()-t.due)/36e5);
-    if(!e.remind)out.push({u:'ME',mine:true,esc:t,id:`esc-${t.id}-remind`,title:`Remind ${c.owner}: ${t.title}`,ctx:`${t.ctx} · overdue ${late<48?late+'h':Math.round(late/24)+'d'}`,how:`Not done within the deadline. You handed it on${c.sup.scope==='all'||c.sup.scope==='sq:No. 18'&&t.act==='cas'?' or are the next level up':''}: remind them, then tick Reminder sent`,sev:'over',act:'esc',step:'remind'})});
+  all.filter(t=>t.due&&t.due<NOW()&&t.u&&t.u!=='HQ'&&t.u!=='ME').forEach(t=>{const c=taskChain(t);if(!c||!c.chain.length)return;const e=entry('setting','esc|'+t.id)||{},steps={...(e.remind?{[c.chain[0]]:e.remind}:{}),...(e.steps||{})};
+    let start=t.due.getTime();const hist=[];
+    c.chain.forEach((post,i)=>{if(start>NOW().getTime())return;const sent=steps[post],late=Math.round((NOW()-t.due)/36e5);
+      if(!sent&&amSup(postSup(post,t.u)))out.push({u:'ME',mine:true,esc:t,post,id:`esc-${t.id}-${post}`,title:`Remind ${c.owner}: ${t.title}`,ctx:`${t.ctx} · overdue ${late<48?late+'h':Math.round(late/24)+'d'}${i?' · escalated':''}`,
+        how:i?`Still not done. ${hist.join('; ')}. You are next up: remind them, then tick Reminder sent`:`Not done within the deadline. You are their superior: remind them, then tick Reminder sent. Still open ${c.wait}h later, it goes to ${c.chain[1]?postLabel(c.chain[1],t.u):'nobody else'}`,sev:'over',act:'esc',step:'remind'});
+      hist.push(sent?`${postLabel(post,t.u)} reminded ${fmtAt(sent.at)}`:`${postLabel(post,t.u)} did not remind them`);
+      start=(sent?new Date(sent.at).getTime():start)+c.wait*3600e3})});
   return out}
 const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||inScopeOwn(t.u)||(t.who&&t.who===myName())),...escTasks(b)]};
 // newest first; once the deadline has passed a task moves to the archive
 const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
 const myTasks=()=>allTasks().filter(t=>!isOver(t)).sort(byNewest);
 const archTasks=()=>allTasks().filter(isOver).sort(byNewest);
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-remdel]');if(!b)return;const[kk,i]=b.dataset.remdel.split('|'),all=entry('setting','reminders')||{},c=remCfg(kk);c.chain=c.chain.filter((_,j)=>j!==+i);
+  if(await saveEntry('setting','reminders',{...all,[kk]:c}))toast('Saved');route(true)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-escdo]');if(!b)return;const i=b.dataset.escdo.lastIndexOf('|'),id=b.dataset.escdo.slice(0,i),step=b.dataset.escdo.slice(i+1);
-  const cur=entry('setting','esc|'+id)||{},p={...cur,[step]:{at:new Date().toISOString(),by:myName()}};
+  const cur=entry('setting','esc|'+id)||{},p={...cur,steps:{...(cur.steps||{}),[step]:{at:new Date().toISOString(),by:myName()}}};
   b.disabled=true;if(await saveEntry('setting','esc|'+id,p)){toast('Reminder noted');route(true)}else b.disabled=false});
 function customAct(t){const c=t.cx,it=pol().integrations.find(i=>i.id===c.integration),url=it?.url||c.url;
   return `${it?.schema&&canForm()?`<button class="btn" data-cform="${esc(it.id)}">Fill in</button> `:''}${url?`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">${it?.kind==='sheet'?'Open sheet':'Open'}</a>`:''}`}
@@ -1042,7 +1058,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-vlad
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,esc:t.esc?`<button class="btn" data-escdo="${esc(t.esc.id)}|remind">Reminder sent</button>`:'',presets:'<button class="btn" data-scroll="presets">Open</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
+    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,esc:t.esc?`<button class="btn" data-escdo="${esc(t.esc.id)}|${esc(t.post)}">Reminder sent</button>`:'',presets:'<button class="btn" data-scroll="presets">Open</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
@@ -1494,6 +1510,11 @@ function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=role
       <td class="mono" style="white-space:nowrap">${shortDate(b.start)} – ${shortDate(b.end)}${wn?.b.id===b.id?' <span style="color:var(--accent-ink)">now</span>':''}</td>
       <td style="text-align:right;white-space:nowrap">${canEdit('cycle')?`<button class="link" data-cyc-ins="${i}">Add week after</button><button class="link" data-cyc-del="${i}" style="margin-left:16px">Remove</button>`:''}</td></tr>`).join('')}
     </tbody></table></div><div class="foot" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label for="anchor">Cycle starts Monday</label><input type="date" id="anchor" value="${CYCLE().anchor}" ${canEdit('cycle')?'':'disabled'}><span>To shift an admin week, change its weeks. Everything after it moves along</span></div></div></section>
+  <section id="reminders"><div class="head"><h2>Reminders</h2><span class="meta">An overdue task goes to the first post above whoever does it; still open after the reminder time, to the next. Set by JAC HQ</span></div>
+    <div class="card list">${REM_KINDS.map(([kk,l,o])=>{const c=remCfg(kk),ed=scopes().has('all');return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)"><span><span class="t">${l}</span><span class="meta">Done by: ${o}</span></span>
+      <span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">${c.chain.map((p,i)=>`<span class="pill">${i+1}. ${p==='Squadron IC'?'Squadron IC/OC':p}${ed?` <button class="link" data-remdel="${kk}|${i}" aria-label="Remove">×</button>`:''}</span>`).join('→')}
+        ${ed?`<select data-remadd="${kk}" aria-label="Add a post"><option value="">Add…</option>${REM_POSTS.filter(p=>!c.chain.includes(p)).map(p=>`<option value="${p}">${p==='Squadron IC'?'Squadron IC/OC':p}</option>`).join('')}</select>`:''}
+        <label style="display:flex;gap:6px;align-items:center">every <input type="number" min="1" max="336" data-remwait="${kk}" value="${c.wait}" style="width:64px" ${ed?'':'disabled'}> h</label></span></div>`}).join('')}</div></section>
   ${['18','662','ALIC'].some(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k]))?`<section><div class="head"><h2>Squadron duties</h2><span class="meta">Who does the Unit Attendance. Handed to the 2IC, the IC reminds them once it is overdue; kept by the IC, JAC HQ does</span></div>
     <div class="card list">${['18','662','ALIC'].filter(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k])).map(k=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="sqd-${k}"><span class="t">${SQ_NAME[k]}, Unit Attendance</span></label>
       <select id="sqd-${k}" data-sqduty="${k}" ${canEdit('setting','sqduty|'+k)?'':'disabled'}>${[SQ_IC[k],'Squadron 2IC'].map(o=>`<option ${sqDuty(k)===o?'selected':''}>${o}</option>`).join('')}</select></div>`).join('')}</div></section>`:''}
@@ -2229,6 +2250,9 @@ document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   if(d.rc==='type'){const p=pkgOf(el.value);state.rc.dims=p?.dims||'N/A';state.rc.weight=suggestWeight(el.value,state.rc.ref||'x');route(true);return}
   if(d.done){el.checked?state.done.add(d.done):state.done.delete(d.done);saveDone();route(true)}
   else if(d.check){const i=d.check.indexOf('|'),key=d.check.slice(0,i),text=d.check.slice(i+1),c=JSON.parse(JSON.stringify(entry('check',state.night)||{}));c[key]=checkMap(c,key);c[key][text]=el.checked;if(await saveEntry('check',state.night,c))route(true);else el.checked=!el.checked}
+  else if(d.remadd!==undefined||d.remwait!==undefined){const kk=d.remadd||d.remwait,all=entry('setting','reminders')||{},c=remCfg(kk);
+    if(d.remadd){if(!el.value)return;c.chain=[...c.chain,el.value].sort((a,b)=>REM_LEVEL[a]-REM_LEVEL[b])}else c.wait=Math.max(1,+el.value||24);
+    if(await saveEntry('setting','reminders',{...all,[kk]:c}))toast('Saved');route(true)}
   else if(d.sqduty){if(await saveEntry('setting','sqduty|'+d.sqduty,{...(entry('setting','sqduty|'+d.sqduty)||{}),ua:el.value}))toast('Saved');route(true)}
   else if(d.duty){const[f,k]=d.duty.split('|');if(await saveEntry('setting','duty|'+f,{...(entry('setting','duty|'+f)||{}),[k]:el.value}))toast('Saved');route(true)}
   else if(d.forum){if(await saveEntry('setting','forum|'+d.forum,el.value.trim().replace(/\D/g,'')))toast('Saved')}

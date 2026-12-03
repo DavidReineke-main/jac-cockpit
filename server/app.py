@@ -469,6 +469,9 @@ async def add_entry(request: Request):
         # reminders for overdue admin tasks: the owner's superior (JAC HQ, a Squadron HQ, a Flight IC)
         if not me or not any(r["scope"] == "all" or r["scope"].startswith(("sq:", "fl:")) for r in me.get("roles", [])):
             raise HTTPException(403, "Only those in command note reminders")
+    elif etype == "setting" and key == "reminders":
+        if not is_jac_hq(me):
+            raise HTTPException(403, "Only JAC HQ sets the reminders")
     elif etype == "setting" and key == "presets":
         # the RLC presets (Admin): JAC HQ
         if not is_jac_hq(me):
