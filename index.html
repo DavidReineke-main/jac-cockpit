@@ -687,9 +687,9 @@ const STAFF={
 // 662 and ALIC set their own callsign and how many crews or teams a night starts with (Setup)
 // ALIC: each position has its own callsign (JTAC MAYHEM, FAC ANVIL); a second team gets 2
 // Positions by rank (Setup): which ranks may go in a position. Positions not listed are free. Same defaults as the server
-const POS_DEFAULT={'18':{'Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Lt','2Lt','SSgt','Sgt','Cpl'],
-    'Co-Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','Lt','2Lt','SSgt','Sgt','Cpl','MAcr','FSAcr','SAcr','A/SAcr','AS2'],
-    'Loadmaster':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr','AS2','SuT','Air Tpr'],
+const POS_DEFAULT={'18':{'Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off'],
+    'Co-Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr'],
+    'Loadmaster':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr','SuT'],
     'Night IC':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','MAcr','FSAcr'],'Night 2IC':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr']},
   '662':{'Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Lt','2Lt','SSgt','Sgt','Cpl'],'CPG':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Lt','2Lt','SSgt','Sgt','Cpl','Air Tpr']},
   'ALIC':{'JTAC':['Sqn Ldr','Sgt','Cpl','LCpl'],'FAC':['Sqn Ldr','Sgt','Cpl','LCpl','AS2']}};
@@ -1565,7 +1565,7 @@ function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=role
     <tbody>${RANKS[u].map((r,ri)=>`<tr><td>${esc(r)}</td>${PERMS.map((p,pi)=>{const lock=u==='18'&&CREW_ROW(r)&&pi>=2&&pi<=6&&pi!==5;
       return `<td><input type="checkbox" id="perm-${u}-${ri}-${pi}" aria-label="${esc(r)}, ${esc(p)}" data-perm="${ri}-${pi}" ${m[ri][pi]?'checked':''} ${canEdit('roles',u)&&!lock?'':'disabled'} ${lock?'title="Aircrew ranks can be given the MERT and reinsert part only"':''}></td>`}).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="foot">Only the squadron HQ and JAC HQ can change this. MERT and reinsert ticked for SAcr or A/SAcr: they get that part of Night prep in their own flight</div></div></section>
-  ${(()=>{const pr=posRanks(u),pos=Object.keys(pr),ed=canEdit('setting','posranks|'+u)?'':'disabled',seen=new Set(PEOPLE.map(p=>p.rank).filter(Boolean)),rows=[...ALL_RANKS.filter(r=>seen.has(r)||Object.values(pr).some(a=>a.includes(r))),...[...seen].filter(r=>!ALL_RANKS.includes(r))];
+  ${(()=>{const pr=posRanks(u),pos=Object.keys(pr),ed=canEdit('setting','posranks|'+u)?'':'disabled',seen=new Set(PEOPLE.filter(p=>baseSq(p)===SQ_OF[u==='18'?'18':u]).map(p=>p.rank).filter(Boolean)),rows=[...ALL_RANKS.filter(r=>seen.has(r)||Object.values(pr).some(a=>a.includes(r))),...[...seen].filter(r=>!ALL_RANKS.includes(r))];
     return `<section><div class="head"><h2>Positions by rank, ${esc(unitTitle(u==='18'?'18A':u).replace(/^\w+ Flight$/,'No. 18 Squadron'))}</h2><span class="meta">Who can be put in a position in the staffing, fill-ins too</span></div>
     <div class="card"><div class="tbl"><table class="matrix"><thead><tr><th>Rank</th>${pos.map(p=>`<th>${esc(p)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r=>`<tr><td>${esc(r)}</td>${pos.map(p=>`<td><input type="checkbox" aria-label="${esc(r)} as ${esc(p)}" data-posr="${esc(p)}|${esc(r)}" ${pr[p].includes(r)?'checked':''} ${ed}></td>`).join('')}</tr>`).join('')}</tbody></table></div>

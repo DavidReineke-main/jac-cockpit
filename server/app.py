@@ -268,9 +268,9 @@ def only_acting(roles: list[dict], form: str) -> bool:
 
 # Positions by rank (Setup): which ranks may be put in a position of a unit's staffing. Positions not listed are free
 POS_DEFAULT = {
-    "18": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Lt", "2Lt", "SSgt", "Sgt", "Cpl"],
-           "Co-Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "Lt", "2Lt", "SSgt", "Sgt", "Cpl", "MAcr", "FSAcr", "SAcr", "A/SAcr", "AS2"],
-           "Loadmaster": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr", "AS2", "SuT", "Air Tpr"],
+    "18": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off"],
+           "Co-Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr"],
+           "Loadmaster": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr", "SuT"],
            "Night IC": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "MAcr", "FSAcr"],
            "Night 2IC": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr"]},
     "662": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Lt", "2Lt", "SSgt", "Sgt", "Cpl"],
