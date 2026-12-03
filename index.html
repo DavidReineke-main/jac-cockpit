@@ -1364,7 +1364,10 @@ function renderArsenalMatching(tabs){
 const SST={list:null,loading:false};
 // what to spawn for a stores column, per company: callsign, position, vehicle, and the class of each mission's spawner
 function spawnLines(d,sp,cls){const ms=d.spawn?.missions||[];if(!sp?.by?.length)return sp?.pos?'Nothing for this position':'';
-  return sp.by.map(r=>`<b>${esc(r.coy)}</b> ${esc(r.cs)}: ${esc(r.fam||r.vehicle+' '+r.type)}${ms.map(m=>r.missions?.[m]?`<br>${esc(missionLabel(m))}: ${cls?`<span class="mono">${esc(r.missions[m].c)}</span>`:esc(r.missions[m].n)}`:`<br>${esc(missionLabel(m))}: <span style="color:var(--caution)">not in the spawner</span>`).join('')}`).join('<br>')}
+  // the A/B Coy stores as A or B Coy: that company and its callsign ('1/2-1B' is 1-1B for A Coy, 2-1B for B Coy)
+  const one=(d.night?.coys||[]).length?d.night.date:null,ix=one?d.night.coys.indexOf(one):-1;
+  const coy=r=>one&&/\//.test(r.coy)?one+' Coy':r.coy,cs=r=>one&&/\//.test(r.coy)?r.cs.replace(/(\d)\s*\/\s*(\d)/,(m,a,b)=>[a,b][ix]??m):r.cs;
+  return sp.by.map(r=>`<b>${esc(coy(r))}</b> ${esc(cs(r))}: ${esc(r.fam||(r.vehicle||'')+' '+(r.type||''))}${ms.map(m=>r.missions?.[m]?`<br>${esc(missionLabel(m))}: ${cls?`<span class="mono">${esc(r.missions[m].c)}</span>`:esc(r.missions[m].n)}`:`<br>${esc(missionLabel(m))}: <span style="color:var(--caution)">not in the spawner</span>`).join('')}`).join('<br>')}
 const missionLabel=m=>{const[a,b]=m.split('.');return a.replace(/^(Operation|Updated)_/i,'').replace(/_/g,' ')+(b?' ('+b.replace(/^.*_/,'').replace(/^./,x=>x.toUpperCase())+')':'')};
 async function sstLoad(){if(SST.loading)return;SST.loading=true;busy(1);try{
   const first=await fetch('/api/stores',{cache:'no-store'}).then(r=>r.json()),tabs=first.tabs||[first.tab],out=[];
@@ -1375,7 +1378,7 @@ const sstMissing=()=>(SST.list||[]).reduce((n,d)=>n+d.vehicles.reduce((m,v,i)=>m
 function amStores(){if(!SST.list){if(!SST.loading)sstLoad();return `<section><div class="head"><h2>Stores: vehicles and identifiers</h2></div><p class="empty loading">Reading the stores tabs…</p></section>`}
   const miss=sstMissing(),ms=SST.list[0]?.spawn?.missions||[],fams=Object.keys(SST.list[0]?.spawn?.fams||{});
   return `<section><div class="head"><h2>Stores: vehicles and identifiers</h2><span class="meta" style="${miss?'color:var(--caution)':''}">${miss?miss+' identifier'+(miss>1?'s':'')+' not set':'All identifiers set'}</span></div>
-    ${SST.list.map((d,di)=>`<h3 style="margin:16px 0 8px;font-size:14px;font-weight:500">${esc(d.tab.name)}${coyLabel(d.night?.date)?' · '+esc(coyLabel(d.night.date)):''}</h3><div class="card list" style="margin-bottom:12px">
+    ${SST.list.map((d,di)=>`<h3 style="margin:16px 0 8px;font-size:14px;font-weight:500">${esc(tabLabel(d))}</h3><div class="card list" style="margin-bottom:12px">
       ${d.vehicles.map((v,n)=>{const vk=stVk(v,n),sp=d.spawn?.veh?.[vk]||{},keys=stLineKeys(v);
         return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);align-items:start"><span><span class="t">${esc(v.role)}</span><span class="meta">${esc(/^stores$/i.test(v.unit)?'':v.unit)}</span></span>
           <span style="display:grid;gap:4px"><select data-sstspawn="${di}|${n}" aria-label="Position in the vehicle list for ${esc(v.role)}"><option value="" ${sp.set&&!sp.pos?'selected':''}>Not in the vehicle list</option>${(d.spawn?.positions||[]).map(p=>`<option value="${esc(p)}" ${p===sp.pos?'selected':''}>${esc(p)}</option>`).join('')}</select>
@@ -1740,6 +1743,8 @@ const storesSave=s=>store('jac-stores-v1',s);
 // no dates: one set per stores tab for everyone; on the A/B Coy tab one for A Coy and one for B Coy (your last pick)
 function storesNight(){return storesStore().coy||'A'}
 const coyLabel=c=>c==='std'?'':c+' Coy';
+// a stores tab as one company sees it: 'A/B Coy Stores' with A Coy's set is 'A Coy Stores'
+const tabLabel=d=>(d.night?.coys||[]).length?d.tab.name.replace(/\b[A-Z](\s*\/\s*[A-Z])+(?=\s*Coy\b)/i,d.night.date):d.tab.name;
 // a night is set by the Squadron HQs and JAC HQ; a line with 'or' (A or B, A/B) stays everyone's own choice on top of it
 const stCanNight=()=>MODE==='server'&&isMember()&&amCanFix();
 const stIsOr=ln=>!ln.ident&&ln.opts.length+(ln.alts||[]).length>1&&CHOICE_RX.test(ln.text);
@@ -1776,9 +1781,9 @@ async function rlcExport(only){const s=storesStore(),tabs=STORES.data.tabs||[STO
   // only: the vehicle shown, as one preset
   const first=only!=null?[STORES.data]:await Promise.all(tabs.map(t=>get(t.gid,'A'))),all=[];
   if(only!=null)all.push(STORES.data);else for(const d of first){if(!d)continue;all.push(d);for(const c of (d.night?.coys||[]).slice(1)){const x=await get(d.tab.gid,c);if(x)all.push(x)}}
-  all.forEach(d=>{if(!d)return;const sfx=(d.night?.coys||[]).length?' '+coyLabel(d.night.date):'';d.vehicles.forEach((v,n)=>{if(only!=null&&n!==only)return;const off=vehOff(d,s,v,n),sum=new Map();
+  all.forEach(d=>{if(!d)return;const sfx='',tabN={...d.tab,name:tabLabel(d)};d.vehicles.forEach((v,n)=>{if(only!=null&&n!==only)return;const off=vehOff(d,s,v,n),sum=new Map();
     v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=vehPick(d,s,v,n,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
-    if(!sum.size)return;const fm=[...new Set((d.spawn?.veh?.[stVk(v,n)]?.by||[]).map(r=>r.fam).filter(Boolean))].join(' / '),base=rlcName(d.tab,v)+sfx+(fm&&!rlcName(d.tab,v).toLowerCase().includes(fm.toLowerCase())?' ['+fm.replace(/[!^]/g,'')+']':'');let nm=base,k=2;while(names.has(nm))nm=base+' '+k++;names.add(nm);nv++;
+    if(!sum.size)return;const fm=[...new Set((d.spawn?.veh?.[stVk(v,n)]?.by||[]).map(r=>r.fam).filter(Boolean))].join(' / '),base=rlcName(tabN,v)+sfx+(fm&&!rlcName(tabN,v).toLowerCase().includes(fm.toLowerCase())?' ['+fm.replace(/[!^]/g,'')+']':'');let nm=base,k=2;while(names.has(nm))nm=base+' '+k++;names.add(nm);nv++;
     out.push('^'+nm);sum.forEach((q,c)=>{if(!/[!^]/.test(c))out.push(c,String(q))})})});
   return{text:out.join('!'),count:nv,tabs:first.filter(Boolean).length}}
 // SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
