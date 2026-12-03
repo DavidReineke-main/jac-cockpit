@@ -1362,6 +1362,12 @@ function renderArsenalMatching(tabs){
   <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores (identifiers per vehicle). Lines with “or” stay the player's choice</p>`}
 // Stores, per tab (A/B Coy: per company) and vehicle: which vehicle to spawn and its identifier. Players never see this
 const SST={list:null,loading:false};
+// a stores column, always as who (the position in the vehicle list) and what (its vehicle); the sheet's own words as where it is from.
+// Two columns of one position (two medical vehicles) keep the sheet's name as who
+function colLabel(d,v,n){const sp=d.spawn?.veh?.[stVk(v,n)],sheet=[/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' / ');
+  const fams=[...new Set((sp?.by||[]).map(r=>r.fam).filter(Boolean))].join(' / ');
+  const dup=sp?.pos&&d.vehicles.some((x,m)=>m!==n&&d.spawn?.veh?.[stVk(x,m)]?.pos===sp.pos);
+  return {who:sp?.pos&&!dup?sp.pos:v.role,what:fams||(sp?.pos&&!dup?'':''),sheet}}
 // what to spawn for a stores column, per company: callsign, position, vehicle, and the class of each mission's spawner
 function spawnLines(d,sp,cls){const ms=d.spawn?.missions||[];if(!sp?.by?.length)return sp?.pos?'Nothing for this position':'';
   // the A/B Coy stores as A or B Coy: that company and its callsign ('1/2-1B' is 1-1B for A Coy, 2-1B for B Coy)
@@ -1380,7 +1386,7 @@ function amStores(){if(!SST.list){if(!SST.loading)sstLoad();return `<section><di
   return `<section><div class="head"><h2>Stores: vehicles and identifiers</h2><span class="meta" style="${miss?'color:var(--caution)':''}">${miss?miss+' identifier'+(miss>1?'s':'')+' not set':'All identifiers set'}</span></div>
     ${SST.list.map((d,di)=>`<h3 style="margin:16px 0 8px;font-size:14px;font-weight:500">${esc(tabLabel(d))}</h3><div class="card list" style="margin-bottom:12px">
       ${d.vehicles.map((v,n)=>{const vk=stVk(v,n),sp=d.spawn?.veh?.[vk]||{},keys=stLineKeys(v);
-        return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);align-items:start"><span><span class="t">${esc(v.role)}</span><span class="meta">${esc(/^stores$/i.test(v.unit)?'':v.unit)}</span></span>
+        return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);align-items:start">${(()=>{const L=colLabel(d,v,n);return `<span><span class="t">${esc(L.who)}</span>${L.what?`<span class="meta" style="color:inherit">${esc(L.what)}</span>`:''}<span class="meta">Sheet: ${esc(L.sheet)}</span></span>`})()}
           <span style="display:grid;gap:4px"><select data-sstspawn="${di}|${n}" aria-label="Position in the vehicle list for ${esc(v.role)}"><option value="" ${sp.set&&!sp.pos?'selected':''}>Not in the vehicle list</option>${(d.spawn?.positions||[]).map(p=>`<option value="${esc(p)}" ${p===sp.pos?'selected':''}>${esc(p)}</option>`).join('')}</select>
             <span class="meta">${spawnLines(d,sp,true)}${sp.pos&&!sp.set?'<br>Matched by name':''}</span></span>
           <span style="display:grid;gap:4px">${v.lines.map((ln,j)=>ln.ident?(()=>{const c=d.night?.veh?.[vk]?.picks?.[keys[j]];return `<select data-sstid="${di}|${n}|${j}" aria-label="${esc(ln.text)} for ${esc(v.role)}" ${c?'':'style="border-color:var(--caution)"'}><option value="">${esc(ln.text)}: not set</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(storesItemOf(d,o)?.n||o)}</option>`).join('')}</select>`})():'').join('')||'<span class="meta">No identifier</span>'}</span></div>`}).join('')}</div>`).join('')}
@@ -1783,7 +1789,7 @@ async function rlcExport(only){const s=storesStore(),tabs=STORES.data.tabs||[STO
   if(only!=null)all.push(STORES.data);else for(const d of first){if(!d)continue;all.push(d);for(const c of (d.night?.coys||[]).slice(1)){const x=await get(d.tab.gid,c);if(x)all.push(x)}}
   all.forEach(d=>{if(!d)return;const sfx='',tabN={...d.tab,name:tabLabel(d)};d.vehicles.forEach((v,n)=>{if(only!=null&&n!==only)return;const off=vehOff(d,s,v,n),sum=new Map();
     v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=vehPick(d,s,v,n,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
-    if(!sum.size)return;const fm=[...new Set((d.spawn?.veh?.[stVk(v,n)]?.by||[]).map(r=>r.fam).filter(Boolean))].join(' / '),base=rlcName(tabN,v)+sfx+(fm&&!rlcName(tabN,v).toLowerCase().includes(fm.toLowerCase())?' ['+fm.replace(/[!^]/g,'')+']':'');let nm=base,k=2;while(names.has(nm))nm=base+' '+k++;names.add(nm);nv++;
+    if(!sum.size)return;const L=colLabel(d,v,n),base=[tabN.name.replace(/\s*stores\s*/i,' ').trim(),L.who].join(' - ').replace(/[!^]/g,'').replace(/\s+/g,' ').trim()+sfx+(L.what?' ['+L.what.replace(/[!^]/g,'')+']':'');let nm=base,k=2;while(names.has(nm))nm=base+' '+k++;names.add(nm);nv++;
     out.push('^'+nm);sum.forEach((q,c)=>{if(!/[!^]/.test(c))out.push(c,String(q))})})});
   return{text:out.join('!'),count:nv,tabs:first.filter(Boolean).length}}
 // SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
@@ -1806,7 +1812,6 @@ function renderStores(){
   const D2=STORES.data,pickTab=tabPick(D2,'data-sttab','Stores'),tools=`<div class="head-tools">${pickTab}</div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
   const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight():true,ro=nd&&!ed?'disabled':'';
-  const units=[...new Set(D2.vehicles.map(x=>x.unit))];
   const fx=amCanFix()&&ed,row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1||ln.ident||stIsOr(ln);
     const sel=ln.ident?`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}><option value="">${nd?'Choose the identifier':'Choose the identifier'}</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}</select>`
       :`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${stIsOr(ln)?'':ro}>${[...new Set([...ln.opts,...(stIsOr(ln)?ln.alts||[]:[]),...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
@@ -1830,13 +1835,13 @@ function renderStores(){
     <section><div class="head"><h2>One vehicle</h2><div class="head-tools">${pickTab}</div></div></section>
     ${(D2.night?.coys||[]).length?`<div class="st-night card"><div class="seg" role="group" aria-label="Company">${D2.night.coys.map(c=>`<button aria-pressed="${c===nd}" data-stcoy="${c}">${c} Coy</button>`).join('')}</div>
       <span class="meta" style="flex:1;min-width:200px">Your company</span></div>`:''}
-    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>`<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Vehicle" style="flex-wrap:wrap;height:auto">${D2.vehicles.map((x,n)=>{const L=colLabel(D2,x,n);return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}" title="Sheet: ${esc(L.sheet)}" style="height:auto;padding:6px 12px;text-align:left;display:grid"><span>${esc(L.who)}</span>${L.what?`<span class="meta">${esc(L.what)}</span>`:''}</button>`}).join('')}</div>
     ${(()=>{const sp=D2.spawn?.veh?.[stVk(v,vn)];
       const spawn=`<section><div class="head"><h2>Spawn</h2></div><div class="card" style="padding:16px;display:grid;gap:6px;line-height:1.6">${sp?.by?.length?`<span class="meta" style="color:inherit">${spawnLines(D2,sp,false)}</span>`:'<span class="meta">Not in the vehicle list</span>'}</div></section>`;
       return spawn+`<section><div class="head"><h2>RLC preset</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:10px">
-        <button class="btn ${isMember()?'':'primary'}" data-strlc="one" style="justify-self:start;min-width:280px">Copy only the ${esc(v.role)}${coyLabel(nd)?' ('+esc(coyLabel(nd))+')':''}</button><span class="meta">${out.count} different items, one preset. Paste and Import it the same way</span>
+        <button class="btn ${isMember()?'':'primary'}" data-strlc="one" style="justify-self:start;min-width:280px">Copy only the ${esc(colLabel(D2,v,vn).who)}${coyLabel(nd)?' ('+esc(coyLabel(nd))+')':''}</button><span class="meta">${out.count} different items, one preset. Paste and Import it the same way</span>
         ${out.left.length?`<div class="note-line flush">Not in the preset, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}</div></section>`})()}
-    <details class="st-list" ${nd&&ed&&out.noid.length?'open':''}><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in the ${esc(v.role)}</h2> <span class="meta">${v.lines.length} lines${ed||!nd?', untick or change':''}</span></summary>
+    <details class="st-list" ${nd&&ed&&out.noid.length?'open':''}><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in it</h2> <span class="meta">${v.lines.length} lines${ed||!nd?', untick or change':''}</span></summary>
       ${list}
       ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</details>
 `}
