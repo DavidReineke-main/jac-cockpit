@@ -1813,7 +1813,7 @@ const storesSave=s=>store('jac-stores-v1',s);
 function storesNight(){return storesStore().coy||'A'}
 const coyLabel=c=>c==='std'?'':c+' Coy';
 // a stores tab as one company sees it: 'A/B Coy Stores' with A Coy's set is 'A Coy Stores'
-const tabLabel=d=>(d.night?.coys||[]).length?d.tab.name.replace(/\b[A-Z](\s*\/\s*[A-Z])+(?=\s*Coy\b)/i,d.night.date):d.tab.name;
+const tabLabel=d=>{if(!(d.night?.coys||[]).length)return d.tab.name;const rx=/\b[A-Z](\s*\/\s*[A-Z])+(?=\s*Coy\b)/i;return rx.test(d.tab.name)?d.tab.name.replace(rx,d.night.date):`${d.tab.name} · ${d.night.date} Coy night`};
 // a night is set by the Squadron HQs and JAC HQ; a line with 'or' (A or B, A/B) stays everyone's own choice on top of it
 const stCanNight=()=>MODE==='server'&&isMember()&&amCanFix();
 const stIsOr=ln=>!ln.ident&&ln.opts.length+(ln.alts||[]).length>1&&CHOICE_RX.test(ln.text);

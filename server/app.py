@@ -974,9 +974,9 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
     if kind == "stores":
         # what is set for this tab, for everyone: per vehicle its identifier, picks and lines left out.
         # One set per tab; the A/B Coy tab has one for A Coy and one for B Coy ('night' is the company asked for)
-        ab = bool(re.search(r"\bA\s*/\s*B\b", pick["name"], re.I))
-        key = (night if night in ("A", "B") else "A") if ab else "std"
-        extra["night"] = {"date": key, "coys": ["A", "B"] if ab else [], **(latest_setting(f"stnight|{pick['gid']}|{key}") or {})}
+        cs = night_coys(pick["name"])
+        key = (night if night in cs else cs[0]) if cs else "std"
+        extra["night"] = {"date": key, "coys": cs, **night_setting(pick["gid"], cs, key)}
         extra["spawn"] = await spawn_answer(pick, out["vehicles"])
     return JSONResponse({**out, "tab": pick, "tabs": tabs, **extra}, headers={"Cache-Control": "no-store"})
 
@@ -1005,6 +1005,21 @@ async def vehicle_doc(max_age: int = CACHE_SECONDS) -> list[dict]:
     except httpx.HTTPError:
         pass
     return _vdoc["rows"] or []
+
+
+def night_coys(name: str) -> list[str]:
+    """Stores tabs whose identifiers differ per company (per night): A/B Coy tab A and B, FSG A, B and C; others one set."""
+    if re.search(r"\bA\s*/\s*B\b", name, re.I):
+        return ["A", "B"]
+    if re.search(r"\bFSG\b", name, re.I):
+        return ["A", "B", "C"]
+    return []
+
+
+def night_setting(gid: str, coys: list[str], coy: str | None) -> dict:
+    key = (coy if coy in coys else coys[0]) if coys else "std"
+    # a tab that got per-company identifiers later keeps its one earlier set until the company has its own
+    return latest_setting(f"stnight|{gid}|{key}") or (latest_setting(f"stnight|{gid}|std") if coys else None) or {}
 
 
 def coys_of_tab(name: str) -> list[str] | None:
@@ -1093,8 +1108,7 @@ def ident_of(stores: dict, vk: str, coy: str | None) -> list[str]:
     v = next((v for n, v in enumerate(stores["vehicles"]) if f"{n}|{v['unit']} / {v['role']}" == vk), None)
     if not v:
         return []
-    ab = bool(re.search(r"\bA\s*/\s*B\b", stores["tab"]["name"], re.I))
-    night = latest_setting(f"stnight|{stores['tab']['gid']}|{(coy or 'A') if ab else 'std'}") or {}
+    night = night_setting(stores["tab"]["gid"], night_coys(stores["tab"]["name"]), coy)
     picks = (night.get("veh") or {}).get(vk, {}).get("picks", {})
     seen: dict = {}
     out = []
@@ -1126,7 +1140,7 @@ async def presets_rlc(only: str = "", coy: str = "") -> dict:
                 # this preset follows the stores sheet (the master): its column as the sheet has it now
                 items0 = sheet_items(stores, vk)
             if stores and (stores.get("night") or {}).get("coys"):
-                cs = [coy] if coy in ("A", "B") else stores["night"]["coys"]
+                cs = [coy] if coy in stores["night"]["coys"] else stores["night"]["coys"]
                 variants = [(re.sub(r"\bA\s*/\s*B\b", c, p["name"]) if re.search(r"\bA\s*/\s*B\b", p["name"]) else f"{p['name']} {c} Coy", c) for c in cs]
         for name, c in variants:
             items = [list(x) for x in items0]
