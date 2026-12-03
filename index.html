@@ -834,10 +834,12 @@ function taskOwnerPost(t){const u=t.u||'';if(t.act==='ua'){const h=sqDuty(sqKey(
 function taskChain(t){const u=t.u||'',own=taskOwnerPost(t);if(!own||!REM_KINDS.some(x=>x[0]===t.act))return null;const c=remCfg(t.act);
   return{owner:t.act==='fill'&&t.who?t.who:own==='Crew'?`the aircrew of ${UNIT_LABEL[u]||u}`:postLabel(own,u),wait:c.wait,
     chain:c.chain.filter(p=>REM_LEVEL[p]>REM_LEVEL[own]&&(sqKey(u)==='18'||!p.startsWith('Flight')))}}
+// reminders started on 3 Dec 2026: older overdue tasks get none
+const REM_FROM=new Date('2026-12-03T00:00:00Z');
 const amSup=sup=>scopes().has(sup.scope)&&(!sup.rx||!!state.viewAs||(ME?.roles||[]).some(r=>r.scope===sup.scope&&sup.rx.test(r.title)));
 const fmtAt=x=>new Date(x).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 function escTasks(all){const out=[];
-  all.filter(t=>t.due&&t.due<NOW()&&t.u&&t.u!=='HQ'&&t.u!=='ME').forEach(t=>{const c=taskChain(t);if(!c||!c.chain.length)return;const e=entry('setting','esc|'+t.id)||{},steps={...(e.remind?{[c.chain[0]]:e.remind}:{}),...(e.steps||{})};
+  all.filter(t=>t.due&&t.due<NOW()&&t.due>=REM_FROM&&t.u&&t.u!=='HQ'&&t.u!=='ME').forEach(t=>{const c=taskChain(t);if(!c||!c.chain.length)return;const e=entry('setting','esc|'+t.id)||{},steps={...(e.remind?{[c.chain[0]]:e.remind}:{}),...(e.steps||{})};
     let start=t.due.getTime();const hist=[];
     c.chain.forEach((post,i)=>{if(start>NOW().getTime())return;const sent=steps[post],late=Math.round((NOW()-t.due)/36e5);
       if(!sent&&amSup(postSup(post,t.u)))out.push({u:'ME',mine:true,esc:t,post,id:`esc-${t.id}-${post}`,title:`Remind ${c.owner}: ${t.title}`,ctx:`${t.ctx} · overdue ${late<48?late+'h':Math.round(late/24)+'d'}${i?' · escalated':''}`,
