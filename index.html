@@ -1469,16 +1469,21 @@ document.addEventListener('change',async e=>{const t=e.target;if(!t.matches('[da
 // Helmets and uniforms a unit may wear: a matrix per kind; a unit with nothing set may wear everything
 const WEAR={tab:'helmet'};
 const WEAR_KINDS=[['helmet','Helmets'],['uniform','Uniforms'],['vest','Vests'],['backpack','Backpacks'],['beret','Berets']];
+// pilot helmets (the personal 4IB ones and the CEFO's pilot helmet lines) and each unit's own CEFO helmets (ALIC: the Revision Batlskin)
+const pilotHelmets=()=>{const d=CEFO.data,o=new Set();d.roles.forEach(r=>r.lines.forEach(l=>{if(l.personal)l.opts.forEach(c=>o.add(c))}));(d.helmets||[]).forEach(h=>o.add(h.c));return o};
+const cefoHelmets=u=>{const o=new Set();(CEFO.data?.roles||[]).filter(r=>r.unit===u).forEach(r=>r.lines.forEach(l=>{if(!l.personal&&cefoItem(l.opts[0])?.s==='headgear'&&!/beret|cap|hat|boonie/i.test(l.text))l.opts.forEach(c=>o.add(c))}));return o};
+// pilot helmets do not count for ALIC: there it is the CEFO's helmet
+const wearNa=(kind,u,c)=>kind==='helmet'&&/ALIC/i.test(u)&&pilotHelmets().has(c)&&!cefoHelmets(u).has(c);
 function wearRows(kind){const d=CEFO.data,o=[];
-  if(kind==='helmet'){d.roles.forEach(r=>r.lines.forEach(l=>{if(l.personal)l.opts.forEach(c=>o.push(c))}));(d.helmets||[]).forEach(h=>o.push(h.c))}
+  if(kind==='helmet'){pilotHelmets().forEach(c=>o.push(c));[...new Set(d.roles.map(r=>r.unit))].filter(wearUnit).forEach(u=>cefoHelmets(u).forEach(c=>o.push(c)))}
   else if(kind==='beret'){(d.berets||[]).forEach(x=>o.push(x.c));(d.info||[]).filter(x=>x.kind==='softcap').forEach(x=>(x.pick||[]).forEach(c=>o.push(c)))}
-  else{d.roles.forEach(r=>r.lines.forEach(l=>{if(l.how==='free'||cefoItem(l.opts[0])?.s===kind)l.opts.forEach(c=>{if(cefoItem(c)?.s===kind)o.push(c)})}));(d.free?.[kind]||[]).forEach(x=>o.push(x.c))}
+  else{d.roles.filter(r=>wearUnit(r.unit)).forEach(r=>r.lines.forEach(l=>{if(l.how==='free'||cefoItem(l.opts[0])?.s===kind)l.opts.forEach(c=>{if(cefoItem(c)?.s===kind)o.push(c)})}));(d.free?.[kind]||[]).forEach(x=>o.push(x.c))}
   return [...new Set(o)]}
-function amWear(){if(!CEFO.data)return '';const d=CEFO.data,units=[...new Set(d.roles.map(r=>r.unit))],kind=WEAR.tab,rows=wearRows(kind),cur=d.wear?.[kind]||{};
+function amWear(){if(!CEFO.data)return '';const d=CEFO.data,units=[...new Set(d.roles.map(r=>r.unit))].filter(wearUnit),kind=WEAR.tab,rows=wearRows(kind),cur=d.wear?.[kind]||{};
   const owner=c=>(d.helmets||[]).find(h=>h.c===c)?.owner;
   return `<section><div class="head"><h2>What each unit may wear</h2><div class="seg" role="tablist">${WEAR_KINDS.map(([k,l])=>`<button aria-pressed="${kind===k}" data-weartab="${k}">${l}</button>`).join('')}</div></div>
     <div class="card"><div class="tbl"><table class="matrix"><thead><tr><th>${WEAR_KINDS.find(x=>x[0]===kind)[1]}</th>${units.map(u=>`<th>${esc(u)}<br><span class="meta">${cur[u]?cur[u].length+' allowed':'not set: all'}</span><br><button class="link" data-wearall="${esc(u)}">all</button> · <button class="link" data-wearnone="${esc(u)}">none</button></th>`).join('')}</tr></thead>
-    <tbody>${rows.map(c=>`<tr><td><span class="t">${esc(itName(c))}</span>${owner(c)?` <span class="meta">${esc(owner(c))}</span>`:''}<br><span class="mono meta">${esc(c)}</span></td>${units.map(u=>`<td><input type="checkbox" data-wear="${esc(u)}|${esc(c)}" ${!cur[u]||cur[u].includes(c)?'checked':''} aria-label="${esc(u)} may wear ${esc(itName(c))}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <tbody>${rows.map(c=>`<tr><td><span class="t">${esc(itName(c))}</span>${owner(c)?` <span class="meta">${esc(owner(c))}</span>`:''}<br><span class="mono meta">${esc(c)}</span></td>${units.map(u=>wearNa(kind,u,c)?`<td class="meta" title="Pilot helmets do not count for ${esc(u)}">–</td>`:kind==='helmet'&&cefoHelmets(u).has(c)?`<td><input type="checkbox" checked disabled aria-label="${esc(u)}: the CEFO's helmet"> <span class="meta">CEFO</span></td>`:`<td><input type="checkbox" data-wear="${esc(u)}|${esc(c)}" ${!cur[u]||cur[u].includes(c)?'checked':''} aria-label="${esc(u)} may wear ${esc(itName(c))}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="foot">On the CEFO page each role is offered only what its unit may wear; what the CEFO itself names stays. A unit with nothing set may wear everything. Changes count for everyone at once</div></div></section>
   ${kind==='beret'?amBeretRanks():''}`}
 // the beret by rank (all units): what the basic CEFO and the step pick for someone of that rank, if the unit may wear it
@@ -1605,8 +1610,10 @@ function lineKeys(role){const n={};return role.lines.map(l=>{const k=l.text.toLo
 // the choices of a line: its classes, for a pilot helmet also every personal 4IB helmet
 const CHOICE_RX=/^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*\/\s*/i;
 // what a unit may wear (Setup, Helmets / Uniforms); a unit with nothing set may wear everything
-const wearList=(kind,role)=>CEFO.data.wear?.[kind]?.[role.unit]||null;
-const wearOk=(kind,role,c)=>{const l=wearList(kind,role);return !l||l.includes(c)};
+// only the JAC units are set (No. 18, No. 662, ALIC); 3 Medical Regiment wears what its CEFO says
+const wearUnit=u=>!/3\s*Med/i.test(u);
+const wearList=(kind,role)=>wearUnit(role.unit)?CEFO.data.wear?.[kind]?.[role.unit]||null:null;
+const wearOk=(kind,role,c)=>{if(wearNa(kind,role.unit,c))return false;if(kind==='helmet'&&cefoHelmets(role.unit).has(c))return true;const l=wearList(kind,role);return !l||l.includes(c)};
 // a line's choices: its classes (the CEFO's own always), for a helmet line also the personal 4IB helmets; only what the unit may wear
 function lineOpts(ln,role){const o=[...ln.opts];if(ln.personal)(CEFO.data.helmets||[]).forEach(h=>{if(!o.includes(h.c))o.push(h.c)});
   const kind=ln.personal?'helmet':ln.how==='free'?cefoItem(ln.opts[0])?.s:null;return kind?o.filter((c,i)=>i===0&&!ln.personal||wearOk(kind,role,c)||c===ln.opts[0]):o}
@@ -1634,7 +1641,7 @@ function softDefault(role){const b=c=>(CEFO.data.berets||[]).find(x=>x.c.toLower
   return (c&&wearOk('beret',role,c)?c:softOpts(role,true)[0])||c||info('softcap')[0]?.pick?.[0]||null}
 const SOFT_RX=/beret|boonie|bushhat/i;
 // the beret set for your rank in Setup (Beret by rank), if your unit may wear it
-const rankBeret=role=>{const c=CEFO.data.wear?.rank?.[(ME?.orbat?.[0]?.rank)||''];return c&&wearOk('beret',role,c)?c:null};
+const rankBeret=role=>{if(!wearUnit(role.unit))return null;const c=CEFO.data.wear?.rank?.[(ME?.orbat?.[0]?.rank)||''];return c&&wearOk('beret',role,c)?c:null};
 // uniforms of the role's own unit first: its flight suit (No. 18 pilot or crew, 662), then its UBAC and rolled UBAC
 function uniformRank(role){const u=role.unit,r=role.role;
   const own=/No\. 18/.test(u)?[new RegExp('^Flight_Suit_RAF1_uniform_'+(/crew/i.test(r)?'Crew':'Pilot'),'i'),/^Flight_Suit_RAF1/i,/_RAF$/i]
