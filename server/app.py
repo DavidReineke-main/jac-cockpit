@@ -1173,7 +1173,9 @@ async def review_lines() -> list:
                     if ln.get("ident") or not (UNSURE(ln) or IS_CHOICE(ln) or k in fixes):
                         continue
                     x = seen.setdefault(k, {"key": k, "text": ln["text"], "how": ln.get("how"), "note": ln.get("note"), "opts": [], "where": [], "fix": fixes.get(k),
-                                            "choice": IS_CHOICE(ln)})
+                                            "choice": IS_CHOICE(ln), "kinds": []})
+                    if kind not in x["kinds"]:
+                        x["kinds"].append(kind)
                     for c in ln.get("opts", []) + ln.get("alts", []):
                         if c not in [o["c"] for o in x["opts"]]:
                             e = raw["items"].get(c) or cat.get(c.lower()) or {}

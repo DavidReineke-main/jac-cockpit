@@ -804,8 +804,8 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
   // the CEFO you saved (or copied) changed; arsenal lines wait to be decided by those who fix them
   const ca=cefoAlert();if(ca)t.push({u:'ME',mine:true,id:'cefo-'+hashStr(cefoKey(ca.role)+JSON.stringify(snapOf(ca.role))),title:`Update your CEFO loadout: ${ca.role.unit} ${ca.role.role}`,ctx:`CEFO · ${CEFO.data.tab.name}`,how:`${ca.d.n?ca.d.n+' change'+(ca.d.n>1?'s':''):'A new changelog entry'} since you saved it. The CEFO page shows what changed and walks you through what to adjust`,due:null,act:'cefo'});
   if(amCanFix()&&!SST.list&&!SST.loading&&MODE==='server')setTimeout(sstLoad,0);
-  if(SST.list&&sstMissing()&&amCanFix())t.push({u:'ME',mine:true,id:'stident-'+sstMissing(),title:`Set ${sstMissing()} vehicle identifier${sstMissing()>1?'s':''} for the stores`,ctx:'Setup · Arsenal matching',how:'Each stores vehicle needs its identifier for the RLC presets',act:'amfix'});
-  if(CEFO.pending?.length&&amCanFix())t.push({u:'ME',mine:true,id:'cefofix-'+hashStr(CEFO.pending.map(x=>x.key).join()),title:`Decide ${CEFO.pending.length} CEFO or stores line${CEFO.pending.length>1?'s':''} for everyone`,ctx:'Setup · Arsenal matching',how:`The matcher is not sure about: ${CEFO.pending.slice(0,3).map(x=>x.text).join('; ')}${CEFO.pending.length>3?' …':''}. Usually a CEFO or stores tab changed`,due:null,act:'amfix'});
+  if(SST.list&&sstMissing()&&amCanFix())t.push({u:'ME',mine:true,id:'stident-'+sstMissing(),title:`Set ${sstMissing()} vehicle identifier${sstMissing()>1?'s':''} for the stores`,ctx:'Setup',how:'Each stores vehicle needs its identifier for the RLC presets',act:'amfix',tab:'stores'});
+  if(CEFO.pending?.length&&amCanFix())t.push({u:'ME',mine:true,id:'cefofix-'+hashStr(CEFO.pending.map(x=>x.key).join()),title:`Decide ${CEFO.pending.length} CEFO or stores line${CEFO.pending.length>1?'s':''} for everyone`,ctx:'Setup',how:`The matcher is not sure about: ${CEFO.pending.slice(0,3).map(x=>x.text).join('; ')}${CEFO.pending.length>3?' …':''}. Usually a CEFO or stores tab changed`,due:null,act:'amfix'});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
 }
 const hashStr=x=>{let h=0;for(const ch of x)h=(h*31+ch.charCodeAt(0))|0;return(h>>>0).toString(36)};
@@ -1017,7 +1017,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-vlad
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:'<a class="btn" href="#setup-arsenal">Open</a>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
+    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
@@ -1320,12 +1320,13 @@ const roles=u=>widen(entry('roles',u)||ROLE_DEFAULT[u]);
 // a crew rank of No. 18 with the MERT and reinsert column ticked gets that part of Night prep in their flight
 const myRank18=()=>state.viewAs?(state.viewAs.scopes||[]).some(x=>x.startsWith('crew:'))?'SAcr':null:(ME?.orbat||[]).find(p=>/No\. 18/.test(p.sq||''))?.rank||null;
 function rankMay(part){const r=myRank18();if(!r)return false;const i=RANKS['18'].findIndex(x=>x.split(',')[0]===r);return i>=0&&!!roles('18')[i]?.[PREP_COLS[part]]}
-/* Setup has two tabs: General, and Arsenal matching (who may fix the CEFO/Stores lines the matcher is unsure about) */
+/* Setup has three tabs: General, CEFO and Stores (the lines the matcher is unsure about, choices, fixes, and what belongs to each page) */
 // with "view as" the viewed post counts: Squadron HQ and above may fix (a member on the access list only as themselves)
 const amCanFix=()=>state.viewAs?isLead():!!AM.access?.can_fix;
 function renderSetup(sub){if(MODE==='server'&&isMember()&&!AM.access&&!AM.aLoading)amAccess();
-  const am=sub==='arsenal'&&amCanFix(),tabs=amCanFix()?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['arsenal','Arsenal matching']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?'arsenal':'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
-  return am?renderArsenalMatching(tabs):renderSetupGeneral(tabs)}
+  // the CEFO and Stores tabs: the lines the matcher is unsure about, the choices and what is fixed, each for its own pages
+  const t=sub==='arsenal'?'cefo':sub,am=['cefo','stores'].includes(t)&&amCanFix(),tabs=amCanFix()?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['cefo','CEFO'],['stores','Stores']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?t:'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
+  return am?renderArsenalMatching(tabs,t):renderSetupGeneral(tabs)}
 const AM={access:null,aLoading:false,list:null,loading:false,err:null,pick:{},q:{},found:{},grantQ:'',sel:{},skip:{},extra:{}};
 // the classes ticked for a line: the fix, else the matcher's first
 function amSel(x){const k=x.key;if(!AM.sel[k]){AM.sel[k]=x.fix?(x.fix.skip?[]:[...x.fix.opts]):[x.opts[0]?.c].filter(Boolean);AM.skip[k]=!!x.fix?.skip}return AM.sel[k]}
@@ -1333,10 +1334,10 @@ async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal
 async function amLoad(){if(AM.loading)return;AM.loading=true;AM.err=null;busy(1);
   try{const r=await fetch('/api/arsenal/review',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);AM.list=await r.json()}
   catch(e){AM.err=String(e.message||e)}AM.loading=false;busy(-1);if(state.view==='setup')route(true)}
-function renderArsenalMatching(tabs){
-  const head=pageHead('Setup','Lines of the CEFOs and stores the matcher is not sure about, and the choices they leave to the player. What you fix here counts for everyone',tabs);
+function renderArsenalMatching(tabs,kind){
+  const head=pageHead('Setup',kind==='stores'?'The stores: lines the matcher is not sure about, each vehicle\'s identifier and its position in the vehicle list. What you set here counts for everyone':'The CEFOs: lines the matcher is not sure about, the choices they leave to the player, what each unit may wear and whose helmet is whose. What you set here counts for everyone',tabs);
   if(!AM.list){if(!AM.loading&&!AM.err)amLoad();return head+`<p class="empty ${AM.err?'':'loading'}">${AM.err?'Could not read: '+esc(AM.err):'Reading all CEFO and stores tabs…'}</p>`}
-  const open=AM.list.filter(x=>!x.fix&&!x.choice),choices=AM.list.filter(x=>!x.fix&&x.choice),done=AM.list.filter(x=>x.fix);
+  const mine=AM.list.filter(x=>!x.kinds||x.kinds.includes(kind)),open=mine.filter(x=>!x.fix&&!x.choice),choices=mine.filter(x=>!x.fix&&x.choice),done=mine.filter(x=>x.fix);
   // a line can get several classes: then the player chooses on the CEFO page (the default first); the stores take the default
   const row=x=>{const k=x.key,q=AM.q[k],sel=amSel(x),skip=!!AM.skip[k];
     const cands=[...x.opts,...(AM.extra?.[k]||[]).filter(e=>!x.opts.some(o=>o.c===e.c)),...(x.fix&&!x.fix.skip?x.fix.opts.filter(c=>!x.opts.some(o=>o.c===c)&&!(AM.extra?.[k]||[]).some(e=>e.c===c)).map(c=>({c,n:x.fix.names?.[c]||c})):[])];
@@ -1355,10 +1356,8 @@ function renderArsenalMatching(tabs){
   <section><div class="head"><h2>To decide</h2><span class="meta">${open.length} open</span></div>
     <div class="card list">${open.map(row).join('')||'<p class="empty" style="margin:0">Nothing open, every line is matched or fixed</p>'}</div></section>
   ${choices.length?`<section><div class="head"><h2>Choices</h2><span class="meta">${choices.length} lines where the player picks on the CEFO page. Set one to give everyone the same</span></div><div class="card list">${choices.map(row).join('')}</div></section>`:''}
-  ${done.length?`<section><div class="head"><h2>Fixed</h2><span class="meta">${done.length} lines, used by the CEFO and Stores pages for everyone</span></div><div class="card list">${done.map(row).join('')}</div></section>`:''}
-  ${amStores()}
-  ${amWear()}
-  ${amHelmets()}
+  ${kind==='stores'?amStores():amWear()+amHelmets()}
+  ${done.length?`<details class="am-done"><summary class="head" style="cursor:pointer"><h2 style="display:inline">Fixed</h2> <span class="meta">${done.length} lines, used for everyone${kind==='cefo'?' on the CEFO page':' on the Stores page'}. Open to change one</span></summary><div class="card list">${done.map(row).join('')}</div></details>`:''}
   <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores (identifiers per vehicle). Lines with “or” stay the player's choice</p>`}
 // Stores, per tab (A/B Coy: per company) and vehicle: which vehicle to spawn and its identifier. Players never see this
 const SST={list:null,loading:false};
@@ -1536,13 +1535,13 @@ function cefoRole(){const s=cefoStore(),roles=CEFO.data.roles,gid=CEFO.data.tab.
 function lineKeys(role){const n={};return role.lines.map(l=>{const k=l.text.toLowerCase().replace(/\s+/g,' ').trim();n[k]=(n[k]||0)+1;return n[k]>1?k+'#'+n[k]:k})}
 // the choices of a line: its classes, for a pilot helmet also every personal 4IB helmet
 const CHOICE_RX=/^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*\/\s*/i;
-// what a unit may wear (Setup, Arsenal matching, Helmets / Uniforms); a unit with nothing set may wear everything
+// what a unit may wear (Setup, Helmets / Uniforms); a unit with nothing set may wear everything
 const wearList=(kind,role)=>CEFO.data.wear?.[kind]?.[role.unit]||null;
 const wearOk=(kind,role,c)=>{const l=wearList(kind,role);return !l||l.includes(c)};
 // a line's choices: its classes (the CEFO's own always), for a helmet line also the personal 4IB helmets; only what the unit may wear
 function lineOpts(ln,role){const o=[...ln.opts];if(ln.personal)(CEFO.data.helmets||[]).forEach(h=>{if(!o.includes(h.c))o.push(h.c)});
   const kind=ln.personal?'helmet':ln.how==='free'?cefoItem(ln.opts[0])?.s:null;return kind?o.filter((c,i)=>i===0&&!ln.personal||wearOk(kind,role,c)||c===ln.opts[0]):o}
-// a personal helmet: yours (Setup, Arsenal matching, Personal helmets; else the name on the helmet), else the CEFO's
+// a personal helmet: yours (Setup, Personal helmets; else the name on the helmet), else the CEFO's
 const myHelmet=()=>{const me=ME?.orbat?.[0]?.name;return me?(CEFO.data.helmets||[]).find(h=>h.owner&&nameKey(h.owner)===nameKey(me)):null};
 // your own helmet is the default where the CEFO names a 4IB pilot helmet; elsewhere (IHADSS) it is offered, the CEFO's stays first
 // the default of a line, picked smartly where it can:
