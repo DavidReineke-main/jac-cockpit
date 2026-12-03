@@ -847,7 +847,9 @@ function escTasks(all){const out=[];
       hist.push(sent?`${postLabel(post,t.u)} reminded ${fmtAt(sent.at)}`:`${postLabel(post,t.u)} did not remind them`);
       start=(sent?new Date(sent.at).getTime():start)+c.wait*3600e3})});
   return out}
-const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||inScopeOwn(t.u)||(t.who&&t.who===myName())),...escTasks(b)]};
+// Unit Attendance is the Squadron HQ's job: not the flights'
+const ownsTask=t=>t.act==='ua'?scopes().has('sq:'+SQ_OF[sqKey(t.u)])||(t.u==='HQ'&&scopes().has('all')):inScopeOwn(t.u);
+const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||ownsTask(t)||(t.who&&t.who===myName())),...escTasks(b)]};
 // newest first; once the deadline has passed a task moves to the archive
 const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
 const myTasks=()=>allTasks().filter(t=>!isOver(t)).sort(byNewest);
@@ -1007,6 +1009,16 @@ function nightCard(d){const over=deadline48(d)<NOW(),fl=FLIGHT_OF_DAY[WD(d)];
     const fo=D.fillin?fillIns().filter(f=>f.date===d&&f.u===u&&fillStatus(f)==='missing').length:0;if(fo)miss.push(fo===1?'1 fill-in':fo+' fill-ins');
     const cls=!D.ua?'':miss.length?(over?'late':'open'):'ok';return `<div class="u ${cls}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]}</span><span>${!D.ua?'…':miss.length?esc(miss.join(', ')):'Done'}</span></div>`};
   return `<div class="card night"><div class="d"><b>${dayLabel(d)}</b>${isLead()?`<span class="meta">${esc(weekLabel(d))}</span>`:''}</div><div class="units">${[fl,'662','ALIC'].filter(inScope).map(line).join('')}</div></div>`}
+// JAC HQ: every op night of the last four weeks whose Unit Attendance is not complete, per squadron
+function uaOverview(){if(!D.ua)return '';const from=iso(new Date(NOW().getTime()-28*DAY)),rows=[];
+  opNights(from,iso(new Date(NOW().getTime()-DAY))).forEach(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].forEach(u=>{const st=uaStatus(u,d);if(st!=='missing'&&st!=='partial')return;
+    const S=D.ua.sections[uaSec(u,d)],k=sqKey(u),late=deadline48(d)<NOW(),e=entry('setting','esc|ua-'+d+'-'+u)?.steps||{};
+    rows.push({d,u,k,st,n:S.cols[d],m:S.members,late,rem:Object.entries(e).map(([p,x])=>`${p==='Squadron IC'?SQ_IC[k]:p} reminded ${fmtAt(x.at)}`).join(', ')})}));
+  const by={};rows.forEach(r=>(by[r.k]=by[r.k]||[]).push(r));
+  return `<section><div class="head"><h2>Unit Attendance not complete</h2><span class="meta">The Squadron HQs fill it in within 48h of the night. Last four weeks</span></div>
+    <div class="card list">${rows.length?Object.entries(by).map(([k,rs])=>`<div class="row" style="grid-template-columns:minmax(0,220px) minmax(0,1fr)"><span><span class="t">${SQ_NAME[k]}</span><span class="meta">${sqDuty(k)==='Squadron 2IC'?'Squadron 2IC':SQ_IC[k]}</span></span>
+      <span style="display:grid;gap:4px">${rs.map(r=>`<span><b style="color:var(${r.late?'--neg':'--caution'})">${dayLabel(r.d)}</b> · ${UNIT_LABEL[r.u]} · ${r.st==='missing'?'nobody entered':`${r.n} of ${r.m} entered`}${r.late?' · past 48h':''}${r.rem?` <span class="meta">· ${esc(r.rem)}</span>`:''}</span>`).join('')}</span></div>`).join('')
+      :'<p class="empty" style="margin:0">All entered</p>'}</div><p class="note-line" style="margin:8px 0 0"><a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open the Unit Attendance sheet</a></p></section>`}
 function renderAdmin(){
   const all=myTasks(),open=all.filter(t=>!state.done.has(t.id)),over=0,shown=state.showAll?all:all.slice(0,8);
   const mine=d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope);
@@ -1021,6 +1033,7 @@ function renderAdmin(){
       <div class="units">${[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].map(u=>{const st=staffState(d,u);return `<div class="u ${st==='posted'?'ok':st==='draft'?'open':''}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]} staffing</span><span>${st==='posted'?'Posted':st==='draft'?'Draft':'Not set'}</span></div>`}).join('')}</div></a>`).join('')}</div>
     <div class="legend meta"><span><i style="background:var(--pos)"></i>Done, or summary posted</span><span><i style="background:var(--caution)"></i>Open, or staffing in draft</span><span><i style="background:var(--neg)"></i>Past 48h</span><span><i style="background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Not started</span></div>
     <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>`:''}
+  ${showSec('nights')&&scopes().has('all')?uaOverview():''}
   <section><div class="head"><h2>Needs you</h2><span class="meta">${open.length} open. Tick a task once it is done</span></div>
     <div class="legend meta" style="margin:-4px 0 12px"><span><i style="background:var(--neg)"></i>Overdue</span><span><i style="background:var(--caution)"></i>Due within 24h</span><span><i style="background:var(--line-strong)"></i>Due later</span><span><i style="background:var(--accent)"></i>No deadline, when you can</span></div>
     <div class="card list">${D.ua||D.roster?shown.map(taskRow).join('')||'<p class="empty" style="margin:0">Nothing open</p>':'<div class="skel" style="width:50%"></div><div class="skel" style="width:70%"></div>'}
