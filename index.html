@@ -404,6 +404,11 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .dlg label{display:grid;gap:4px;font-size:13px;color:var(--fg2)}
 .dlg input,.dlg select{height:36px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
 .dlg .acts{display:flex;justify-content:flex-end;gap:8px}
+.df-add{background:color-mix(in srgb,var(--pos) 15%,transparent)}.df-chg{background:color-mix(in srgb,var(--caution) 20%,transparent)}.df-del{background:color-mix(in srgb,var(--neg) 13%,transparent)}
+.df-del .t,div.df-del{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--neg) 70%,transparent)}
+.df-legend{display:inline-flex;gap:6px;align-items:center}.df-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-left:6px}
+.cr{display:grid;gap:10px}.cr-col{border:1px solid var(--line,#ddd);border-radius:8px;overflow:hidden;font-size:13px}.cr-col>div{padding:4px 10px;border-top:1px solid var(--line,#eee)}.cr-col>div:first-child{border-top:0}.cr-h{font-weight:500}
+.cre-row{grid-template-columns:minmax(0,1fr) 90px 90px;align-items:center}
 </style>
 <script>try{const t=localStorage.getItem('jac-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
@@ -1423,6 +1428,7 @@ function renderArsenalMatching(tabs,kind){
     <div class="card list">${open.map(row).join('')||'<p class="empty" style="margin:0">Nothing open, every line is matched or fixed</p>'}</div></section>
   ${choices.length?`<section><div class="head"><h2>Choices</h2><span class="meta">${choices.length} lines where the player picks on the CEFO page. Set one to give everyone the same</span></div><div class="card list">${choices.map(row).join('')}</div></section>`:''}
   ${kind==='stores'?amStores():amWear()+amHelmets()}
+  ${renderCRE(kind)}
   ${done.length?`<details class="am-done"><summary class="head" style="cursor:pointer"><h2 style="display:inline">Fixed</h2> <span class="meta">${done.length} lines, used for everyone${kind==='cefo'?' on the CEFO page':' on the Stores page'}. Open to change one</span></summary><div class="card list">${done.map(row).join('')}</div></details>`:''}
   <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores (identifiers per vehicle). Lines with “or” stay the player's choice</p>`}
 // Stores, per tab (A/B Coy: per company) and vehicle: which vehicle to spawn and its identifier. Players never see this
@@ -1891,9 +1897,11 @@ function storesBuild(v,s){const off=vehOff(STORES.data,s,v,curN(s)),it=c=>stores
   lines.push(`hint ${sqfStr('Stores loaded: '+v.role)};`);
   return{text:lines.join('\n'),mass,count:sum.size,left,noid}}
 // ---------- RLC presets: kept in the cockpit (Admin, JAC HQ); the Stores page copies them, each with its vehicle's identifier ----------
-const PR={d:null,loading:false,err:null,draft:null,req:{},q:{},found:{},cur:null,coy:'A'};
+const PR={d:null,loading:false,err:null,draft:null,req:{},q:{},found:{},cur:null,coy:'A',labels:{},ml:{},mc:{}};
 async function prLoad(){if(PR.loading)return;PR.loading=true;try{const r=await fetch('/api/presets',{cache:'no-store'});if(!r.ok)throw new Error(r.status);PR.d=await r.json();PR.err=null}catch(e){PR.err=String(e.message||e)}PR.loading=false;route(true)}
-const prName=c=>PR.d?.names?.[c]||PR.found.names?.[c]||c;
+const prName=c=>PR.d?.names?.[c]||PR.labels[c]||PR.d?.labels?.[c]||PR.found.names?.[c]||c;
+// the presets setting: the list and the labels of items typed in by hand that it uses
+const prPayload=list=>{const all={...(PR.d?.labels||{}),...PR.labels},used=new Set(list.flatMap(p=>p.items.map(x=>x[0])));return {list,labels:Object.fromEntries(Object.entries(all).filter(([c])=>used.has(c)))}};
 // every stores column once (A/B Coy tab once), to link a preset to: its identifier and its vehicle come from there
 function prCols(){const seen=new Set(),out=[];(SST.list||[]).forEach(d=>d.vehicles.forEach((v,n)=>{const key=d.tab.gid+'|'+stVk(v,n);if(seen.has(key)||stOff(v))return;seen.add(key);const L=colLabel(d,v,n);
   out.push({key,label:`${d.tab.name.replace(/\s*stores\s*/i,' ').trim()}: ${L.who}${L.what?' ('+L.what+')':''}`,words:`${d.tab.name} ${L.who} ${L.sheet}`})}));return out}
@@ -1941,6 +1949,88 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-prcopy],[d
   if(d.prcopy!=null)prCopy(d.prcopy,d.prcopy?(()=>{const p=PR.d.list.find(x=>x.id===d.prcopy);const st=p?.col?(SST.list||[]).find(x=>x.tab.gid===p.col.split('|')[0]):null;return st?.night?.coys?.length?(st.night.coys.includes(PR.coy)?PR.coy:'A'):''})():'',b)});
 
 // Admin: the presets. JAC HQ edits; No. 18 Squadron HQ asks for changes to the presets marked for it (the Chinook), JAC HQ approves
+// ---------- changes inline: added green, changed yellow, left out red; change requests as a copy of the sheet's column ----------
+const lc=c=>String(c).toLowerCase();
+// base and now as [[class, qty]]: every class in the base's order (left out ones stay where they were), then the added ones
+function itemDiff(base,now){const N=new Map(now.filter(x=>x[1]>0).map(([c,q])=>[lc(c),[c,q]])),B=new Set(base.map(x=>lc(x[0])));
+  const out=base.map(([c,q])=>{const n=N.get(lc(c));return n?{c:n[0],q:n[1],was:q,st:n[1]!==q?'chg':'same'}:{c,q:0,was:q,st:'del'}});
+  now.forEach(([c,q])=>{if(q>0&&!B.has(lc(c)))out.push({c,q,st:'add'})});return out}
+const dfCount=rows=>rows.filter(x=>x.st!=='same').length;
+const DF_LEGEND='<span class="df-legend meta"><i class="df-add"></i>added <i class="df-chg"></i>changed <i class="df-del"></i>left out</span>';
+// a cell's count set to q ('20x Smoke' -> '30x Smoke'; a cell without a count gets one)
+const crQty=(t,q)=>/^\s*[-•*]?\s*\d+\s*x\s*/i.test(t)?t.replace(/^(\s*[-•*]?\s*)\d+(\s*x\s*)/i,`$1${q}$2`):`${q}x ${t.replace(/^\s*[-•*]\s*/,'')}`;
+// a sheet column ({unit, role, cells, lines with ci}) against the classes it should have: the cells, each with its state
+function crFromItems(col,now,name){const want=new Map();now.forEach(([c,q])=>{if(q>0)want.set(lc(c),(want.get(lc(c))||0)+q)});
+  const cells=(col.cells||[]).map(t=>({t,st:'same'})),by=new Map();
+  col.lines.forEach(ln=>{if(ln.ci==null||ln.ident||ln.how==='skip'||!ln.opts?.length)return;const c=lc(ln.opts[0]);if(!by.has(c))by.set(c,[]);by.get(c).push(ln)});
+  by.forEach((lns,c)=>{const w=want.get(c)||0,sum=lns.reduce((a,l)=>a+(l.qty||1),0);if(w===sum)return;
+    if(!w){lns.forEach(l=>cells[l.ci]={...cells[l.ci],st:'del'});return}
+    const first=lns[0],q=w-(sum-(first.qty||1));if(q>0)cells[first.ci]={t:crQty(cells[first.ci].t,q),st:'chg',was:cells[first.ci].t};else cells[first.ci]={...cells[first.ci],st:'del'}});
+  now.forEach(([c,q])=>{if(q>0&&!by.has(lc(c)))cells.push({t:`${q}x ${name(c)}`,st:'add',c})});return cells}
+// only the changes made (base -> now) applied to the sheet's column: the rest stays as the sheet has it
+function crFromDelta(col,base,now,name){const sheet=new Map();col.lines.forEach(ln=>{if(ln.ci==null||ln.ident||ln.how==='skip'||!ln.opts?.length)return;const c=ln.opts[0];sheet.set(lc(c),[c,(sheet.get(lc(c))?.[1]||0)+(ln.qty||1)])});
+  itemDiff(base,now).forEach(x=>{if(x.st==='same')return;const k=lc(x.c),had=sheet.get(k)?.[1]||0,q=x.st==='del'?0:Math.max(0,had+(x.q-(x.was||0)));sheet.set(k,[sheet.get(k)?.[0]||x.c,q])});
+  return crFromItems(col,[...sheet.values()],name)}
+const CR_BG={add:'#b7e1cd',chg:'#fce8b2',del:'#f4c7c3'};
+// the change request: the column's head and cells, one cell per row, coloured; pasted into the sheet it keeps the colours
+function crHtml(head,cells){const td=(t,st)=>`<tr><td style="${st&&st!=='same'?`background:${CR_BG[st]};`:''}${st==='del'?'text-decoration:line-through;':''}">${esc(t)}</td></tr>`;
+  return `<table>${head.filter(Boolean).map(h=>td(h)).join('')}${cells.map(x=>td(x.t,x.st)).join('')}</table>`}
+function crText(head,cells){return [...head.filter(Boolean),...cells.map(x=>({add:'+ ',chg:'~ ',del:'- '}[x.st]||'  ')+x.t+(x.st==='chg'&&x.was?`   (was: ${x.was})`:''))].join('\n')}
+async function crCopy(head,cells){const html=crHtml(head,cells),text=crText(head,cells);
+  try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);toast('Copied. Paste it into the sheet or a message: the colours come along')}
+  catch(e){try{await navigator.clipboard.writeText(text);toast('Copied as text (+ added, ~ changed, - left out)')}catch(e2){toast('Could not copy')}}}
+// the preview: the column as the sheet will read, the changes coloured
+function crPreview(head,cells,key){const n=cells.filter(x=>x.st!=='same').length;
+  return `<div class="cr"><div class="cr-col">${head.filter(Boolean).map(h=>`<div class="cr-h">${esc(h)}</div>`).join('')}${cells.map(x=>`<div class="df-${x.st}">${esc(x.t)}${x.st==='chg'&&x.was?`<span class="meta"> was: ${esc(x.was)}</span>`:''}</div>`).join('')}</div>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-crcopy="${esc(key)}" ${n?'':'disabled'}>Copy the change request</button><span class="meta">${n?`${n} change${n>1?'s':''}`:'No change yet'}</span>${DF_LEGEND}</div></div>`}
+const CRX={};// key -> {head, cells} of the change requests on the page, for the copy button
+document.addEventListener('click',e=>{const b=e.target.closest('[data-crcopy]');if(!b)return;const x=CRX[b.dataset.crcopy];if(x)crCopy(x.head,x.cells)});
+
+// ---------- the change request editor: one column of a CEFO or stores tab, its lines changed, items added ----------
+const CRE={kind:null,gid:'',col:null,data:{},loading:{},edits:{},adds:[],q:'',found:[],ml:'',mc:''};
+async function creLoad(kind,gid){const k=kind+'|'+gid;if(CRE.data[k]||CRE.loading[k])return;CRE.loading[k]=true;
+  try{const r=await fetch(`/api/${kind}?tab=${encodeURIComponent(gid)}`,{cache:'no-store'});CRE.data[k]=r.ok?await r.json():{err:r.status}}catch(e){CRE.data[k]={err:String(e)}}CRE.loading[k]=false;route(true)}
+const creCols=d=>(d?.[d.roles?'roles':'vehicles']||[]).filter(v=>v.cells?.length);
+function creCells(col){const cells=col.cells.map(t=>({t,st:'same'}));
+  col.lines.forEach(ln=>{if(ln.ci==null)return;const e=CRE.edits[ln.ci];if(!e)return;
+    if(e.del)cells[ln.ci]={...cells[ln.ci],st:'del'};else if(e.q!=null&&e.q!==ln.qty)cells[ln.ci]={t:crQty(cells[ln.ci].t,e.q),st:'chg',was:cells[ln.ci].t}});
+  CRE.adds.forEach(a=>{if(a.q>0)cells.push({t:`${a.q}x ${a.n}`,st:'add',c:a.c})});return cells}
+function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:null,edits:{},adds:[],q:'',found:[]})}
+  const first=CRE.data[kind+'|'];if(!first){creLoad(kind,'');return `<section><div class="head"><h2>Change request</h2></div><p class="empty loading">Reading the tabs…</p></section>`}
+  const tabs=first.tabs||[first.tab].filter(Boolean),gid=CRE.gid||first.tab?.gid||'',d=CRE.data[kind+'|'+gid];if(!d)creLoad(kind,gid);
+  const cols=creCols(d),col=CRE.col!=null?cols[CRE.col]:null,name=v=>`${v.unit} / ${v.role}`;
+  const what=kind==='cefo'?'a role of a CEFO tab':'a vehicle of a stores tab';
+  let body='';
+  if(col){const lines=new Map(col.lines.filter(l=>l.ci!=null).map(l=>[l.ci,l])),head=[col.unit,col.role],cells=creCells(col),key='cre';CRX[key]={head,cells};
+    const row=(t,ci)=>{const ln=lines.get(ci),e=CRE.edits[ci]||{};if(!ln)return `<div class="row cre-row"><span class="meta">${esc(t)}</span><span></span><span></span></div>`;
+      const st=e.del?'del':e.q!=null&&e.q!==ln.qty?'chg':'same',c=ln.opts?.[0];
+      return `<div class="row cre-row df-${st}"><span><span class="t">${esc(ln.text)}</span>${c?`<span class="mono meta">${esc(c)}</span>`:''}</span>
+        ${e.del?'<span></span>':`<input type="number" min="1" step="1" value="${e.q??ln.qty}" data-creq="${ci}" aria-label="How many ${esc(ln.text)}" style="width:80px">`}
+        <button class="link" data-credel="${ci}">${e.del?'Restore':'Leave out'}</button></div>`};
+    body=`<div class="card list">${col.cells.map(row).join('')}
+      ${CRE.adds.map((a,j)=>`<div class="row cre-row df-add"><span><span class="t">${esc(a.n)}</span><span class="mono meta">${esc(a.c)}${a.manual?' · typed in':''}</span></span><input type="number" min="1" step="1" value="${a.q}" data-creaq="${j}" aria-label="How many ${esc(a.n)}" style="width:80px"><button class="link" data-creadel="${j}">Remove</button></div>`).join('')}
+      <div class="row" style="grid-template-columns:1fr;gap:8px"><input type="search" data-creq-s value="${esc(CRE.q)}" placeholder="Add an item: search the arsenal" aria-label="Search the arsenal">
+        ${CRE.found.map(f=>`<button class="link cefo-hit" data-creadd="${esc(f.c)}" data-cren="${esc(f.n)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center"><input type="text" data-creml value="${esc(CRE.ml)}" placeholder="Not in the arsenal: label" aria-label="Label"><input type="text" data-cremc value="${esc(CRE.mc)}" placeholder="Item class name" aria-label="Item class name" class="mono"><button class="btn" data-creman>Add</button></div></div></div>
+      <h3 style="margin:8px 0 0;font-size:14px;font-weight:500">The change request</h3>${crPreview(head,cells,key)}`}
+  return `<section id="cre"><div class="head"><h2>Change request</h2><span class="meta">Change ${what} and copy it for the sheet</span></div>
+    <div class="fields g2" style="padding:0 0 12px;border:0"><label>Tab<select data-cretab>${tabs.map(t=>`<option value="${esc(t.gid)}" ${t.gid===gid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
+      <label>${kind==='cefo'?'Role':'Vehicle'}<select data-crecol><option value="">Choose…</option>${cols.map((v,n)=>`<option value="${n}" ${n===CRE.col?'selected':''}>${esc(name(v))}</option>`).join('')}</select></label></div>
+    ${d?.err?'<p class="empty">Could not read this tab</p>':!d?'<p class="empty loading">Reading…</p>':body||'<p class="note-line">Pick one: its lines show here, you change counts, leave lines out and add items (from the arsenal, or typed in with label and class name). The copy is the sheet\'s column with the changes coloured</p>'}</section>`}
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.matches('[data-cretab]')){Object.assign(CRE,{gid:t.value,col:null,edits:{},adds:[]});route(true)}
+  else if(t.matches('[data-crecol]')){Object.assign(CRE,{col:t.value===''?null:+t.value,edits:{},adds:[]});route(true)}
+  else if(t.matches('[data-creq]')){const ci=+t.dataset.creq;CRE.edits[ci]={...(CRE.edits[ci]||{}),q:Math.max(1,parseInt(t.value)||1)};route(true)}
+  else if(t.matches('[data-creaq]')){CRE.adds[+t.dataset.creaq].q=Math.max(1,parseInt(t.value)||1);route(true)}
+  else if(t.matches('[data-creml]'))CRE.ml=t.value;else if(t.matches('[data-cremc]'))CRE.mc=t.value});
+document.addEventListener('input',e=>{const t=e.target;if(t.matches('[data-creml]'))CRE.ml=t.value;else if(t.matches('[data-cremc]'))CRE.mc=t.value;if(!t.matches('[data-creq-s]'))return;CRE.q=t.value;clearTimeout(t._t);
+  t._t=setTimeout(async()=>{if(CRE.q.trim().length<2){CRE.found=[];route(true)}else{const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(CRE.q)}`);CRE.found=r.ok?(await r.json()).slice(0,10):[];route(true)}
+    const n=document.querySelector('[data-creq-s]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-credel],[data-creadd],[data-creadel],[data-creman]');if(!b)return;const d=b.dataset;
+  if(d.credel!=null){const ci=+d.credel;CRE.edits[ci]={...(CRE.edits[ci]||{}),del:!CRE.edits[ci]?.del};route(true);return}
+  if(d.creadd){const x=CRE.adds.find(a=>lc(a.c)===lc(d.creadd));if(x)x.q++;else CRE.adds.push({c:d.creadd,n:d.cren||d.creadd,q:1});CRE.q='';CRE.found=[];route(true);return}
+  if(d.creadel!=null){CRE.adds.splice(+d.creadel,1);route(true);return}
+  if('creman'in d){const c=CRE.mc.trim(),n=CRE.ml.trim()||c;if(!c&&!n){toast('Give a label or a class name');return}CRE.adds.push({c:c||'(class name unknown)',n,q:1,manual:true});CRE.ml='';CRE.mc='';route(true)}});
 function renderPresets(){const head=`<div class="head"><h2>RLC presets</h2><span class="meta">What the Stores page copies</span></div>`;
   if(!PR.d){if(!PR.loading&&!PR.err)prLoad();return `<section id="presets">${head}<p class="empty ${PR.err?'':'loading'}">${PR.err?'Could not read the presets':'Reading the presets…'}</p></section>`}
   if(!SST.list&&!SST.loading)sstLoad();
@@ -1948,13 +2038,20 @@ function renderPresets(){const head=`<div class="head"><h2>RLC presets</h2><span
   // first import from the document: link each preset to its stores column by name
   if(PR.d.source==='doc'&&ed&&cols.length&&!PR.draft){PR.draft=lst.map(p=>({...p,col:p.col||prGuess(p.name,cols)}));return renderPresets()}
   const colName=k=>cols.find(c=>c.key===k)?.label||'';
-  const items=(p,i,can)=>`<div class="card list">${p.items.map(([c,q],j)=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 90px ${can?'70px':''}"><span class="t">${esc(prName(c))}</span><span class="mono meta">${esc(c)}</span>
-      ${can?`<input type="number" min="0" step="1" value="${q}" data-pritq="${i}|${j}" aria-label="How many ${esc(prName(c))}" style="width:80px"><button class="link" data-pritdel="${i}|${j}">Remove</button>`:`<span class="mono">${q}x</span>`}</div>`).join('')}
-    ${can?`<div class="row" style="grid-template-columns:1fr"><input type="search" data-prq="${i}" value="${esc(PR.q[i]||'')}" placeholder="Add from the arsenal: search" aria-label="Add an item to ${esc(p.name)}">${(PR.found[i]||[]).map(f=>`<button class="link cefo-hit" data-pradd="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}</div>`:''}</div>`;
+  // the items, with what changed against base inline: added green, changed yellow (was), left out red (Restore while editing)
+  const items=(p,i,can,base)=>{const rows=base?itemDiff(base,p.items):p.items.map(([c,q])=>({c,q,st:'same'}));
+    return `<div class="card list">${base&&dfCount(rows)?`<div class="row" style="grid-template-columns:1fr">${DF_LEGEND}</div>`:''}${rows.map(x=>{const j=p.items.findIndex(y=>y[0]===x.c&&y[1]>0);
+      return `<div class="row df-${x.st}" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 90px ${can?'70px':''}"><span class="t">${esc(prName(x.c))}${x.st==='chg'?`<span class="meta"> was ${x.was}x</span>`:x.st==='del'?`<span class="meta"> was ${x.was}x</span>`:''}</span><span class="mono meta">${esc(x.c)}</span>
+      ${x.st==='del'?`<span></span>${can?`<button class="link" data-prrestore="${i}|${x.was}|${esc(x.c)}">Restore</button>`:''}`:can?`<input type="number" min="0" step="1" value="${x.q}" data-pritq="${i}|${j}" aria-label="How many ${esc(prName(x.c))}" style="width:80px"><button class="link" data-pritdel="${i}|${j}">Remove</button>`:`<span class="mono">${x.q}x</span>`}</div>`}).join('')}
+    ${can?`<div class="row" style="grid-template-columns:1fr;gap:8px"><input type="search" data-prq="${i}" value="${esc(PR.q[i]||'')}" placeholder="Add from the arsenal: search" aria-label="Add an item to ${esc(p.name)}">${(PR.found[i]||[]).map(f=>`<button class="link cefo-hit" data-pradd="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center"><input type="text" data-prml="${i}" value="${esc(PR.ml[i]||'')}" placeholder="Not in the arsenal: label" aria-label="Label"><input type="text" class="mono" data-prmc="${i}" value="${esc(PR.mc[i]||'')}" placeholder="Item class name" aria-label="Item class name"><button class="btn" data-prman="${i}">Add</button></div></div>`:''}</div>`};
+  // the change request for the stores sheet: the preset's column as the sheet has it, changed to these items
+  const crFor=(p,now,base)=>{if(!base)return '';if(!p.col)return '';const[gid,...r]=p.col.split('|'),vk=r.join('|'),st=(SST.list||[]).find(x=>x.tab.gid===gid),n=st?st.vehicles.findIndex((v,j)=>stVk(v,j)===vk):-1;if(n<0)return '';
+    const col=st.vehicles[n],cells=crFromDelta(col,base,now,prName),key='pr|'+p.id,head=[st.tab.name,col.unit,col.role];CRX[key]={head,cells};if(!cells.some(x=>x.st!=='same'))return '';
+    return `<details class="st-list"><summary class="head" style="cursor:pointer"><h2 style="display:inline;font-size:14px">Change request for the stores sheet</h2> <span class="meta">${cells.filter(x=>x.st!=='same').length} changes against its column</span></summary>${crPreview(head,cells,key)}</details>`};
   // only for a preset that follows the stores sheet (the Chinook): what the sheet changed against our last seen preset
-  const vs=(p,i)=>{const d=p.sheet?prVsSheet(p):null;if(!d||!d.n)return '';const L=(t,a)=>a.length?`<div><b>${t}</b> ${a.map(esc).join(', ')}</div>`:'';
-    return `<div class="card" style="padding:12px;display:grid;gap:6px;box-shadow:inset 0 0 0 1px var(--caution)"><b>The stores sheet differs from our last preset (${d.n})</b>${L('Only in our last preset:',d.ours)}${L('Only in the sheet now:',d.sheet)}${L('Different count:',d.qty)}
-      <span class="meta">The presets already copy the sheet's items</span>${ed?`<span><button class="btn" data-prseen="${i}">Seen</button></span>`:''}</div>`};
+  const vs=(p,i)=>{const d=p.sheet?prVsSheet(p):null;if(!d||!d.n)return '';
+    return `<div class="card" style="padding:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:inset 0 0 0 1px var(--caution)"><span style="flex:1"><b>The stores sheet changed ${d.n} item${d.n>1?'s':''}</b> <span class="meta">marked in the list below, against our last seen preset. The presets already copy the sheet's items</span></span>${ed?`<button class="btn" data-prseen="${i}">Seen</button>`:''}</div>`};
   const rows=lst.map((p,i)=>{const r=reqs[p.id],can18=rq&&!ed&&p.req18&&!p.sheet,canI=(ed&&!p.sheet)||can18,dn=prVsSheet(p)?.n||0;
     return `<details class="pr" ${PR.open===p.id?'open':''} data-propen="${esc(p.id)}"><summary class="row" style="cursor:pointer;grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(p.name)}</span><span class="meta">${p.items.length} items${p.col?' · '+esc(colName(p.col)):' · no vehicle'}${p.sheet?' · follows the stores sheet':''}${p.req18&&!p.sheet?' · No. 18 Squadron HQ may ask for changes':''}</span></span><span style="display:flex;gap:6px">${dn&&p.sheet?`<span class="pill soon">Sheet changed (${dn})</span>`:''}${r?'<span class="pill soon">Change requested</span>':''}</span></summary>
       <div style="padding:12px 0;display:grid;gap:12px">
@@ -1965,10 +2062,12 @@ function renderPresets(){const head=`<div class="head"><h2>RLC presets</h2><span
       ${vs(p,i)}
       ${p.sheet?`<p class="note-line flush">${PR.d.sheet?.[p.id]?'These are the stores sheet\'s items: change them in the sheet':'Save first: then the stores sheet\'s items show here'}</p>`:''}
       ${r&&ed?`<div class="card" style="padding:12px;display:grid;gap:8px;box-shadow:inset 0 0 0 1px var(--caution)"><b>Change requested</b><span class="meta">${esc(r.by||'')} · ${esc((r.ts||'').slice(0,16).replace('T',' '))}${r.note?' · '+esc(r.note):''}</span>
-        <ul style="margin:0;padding-left:18px">${prDiff(p.items,r.items).map(x=>`<li>${esc(x)}</li>`).join('')||'<li>No change</li>'}</ul>
+        ${items({...p,items:r.items},'x',false,p.items)}${crFor(p,r.items,p.items)}
         <span style="display:flex;gap:12px"><button class="btn primary" data-prapprove="${esc(p.id)}">Approve</button><button class="link" data-prreject="${esc(p.id)}">Reject</button></span></div>`:''}
-      ${r&&!ed&&rq?`<p class="note-line flush">Your request is waiting for JAC HQ: ${prDiff(p.items,r.items).map(esc).join('; ')} <button class="link" data-prreject="${esc(p.id)}">Withdraw</button></p>`:''}
-      ${items(can18?{...p,items:PR.req[p.id]||p.items.map(x=>[...x])}:{...p,items:prItems(p)},can18?'r:'+p.id:i,canI)}
+      ${r&&!ed&&rq?`<div style="display:grid;gap:8px"><p class="note-line flush">Your request is waiting for JAC HQ <button class="link" data-prreject="${esc(p.id)}">Withdraw</button></p>${items({...p,items:r.items},'x',false,p.items)}${crFor(p,r.items,p.items)}</div>`:''}
+      ${r&&(ed||rq)?'':(()=>{const saved=PR.d.list.find(x=>x.id===p.id),now=can18?PR.req[p.id]||p.items.map(x=>[...x]):prItems(p),
+        base=can18?(PR.req[p.id]?p.items:null):p.sheet?(PR.d.sheet?.[p.id]?p.items:null):PR.draft?(saved?saved.items:[]):null;
+        return items({...p,items:now},can18?'r:'+p.id:i,canI,base)+crFor(p,now,base)})()}
       ${can18?`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><input type="text" data-prnote="${esc(p.id)}" placeholder="Why (optional)" style="flex:1;min-width:200px"><button class="btn primary" data-prask="${esc(p.id)}" ${PR.req[p.id]?'':'disabled'}>Ask JAC HQ for this change</button></div>`:''}
       </div></details>`}).join('');
   return `<section id="presets">${head}
@@ -1981,23 +2080,26 @@ document.addEventListener('toggle',e=>{const t=e.target;if(t.matches?.('details[
 document.addEventListener('change',e=>{const t=e.target;if(!PR.d)return;
   if(t.matches('[data-prf]')){const[i,k]=t.dataset.prf.split('|');PR.draft=prList();PR.draft[+i][k]=k==='req18'||k==='sheet'?t.checked:t.value||null;if(k==='name')PR.draft[+i].name=t.value;route(true);return}
   if(t.matches('[data-pritq]')){const[i,j]=t.dataset.pritq.split(/\|(?=\d+$)/);prSet(i,it=>{it[+j][1]=Math.max(0,parseInt(t.value)||0)});route(true)}});
-document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-prq]')||!PR.d)return;const i=t.dataset.prq;PR.q[i]=t.value;clearTimeout(t._t);
+document.addEventListener('input',e=>{const t=e.target;if(t.matches('[data-prml]')){PR.ml[t.dataset.prml]=t.value;return}if(t.matches('[data-prmc]')){PR.mc[t.dataset.prmc]=t.value;return}if(!t.matches('[data-prq]')||!PR.d)return;const i=t.dataset.prq;PR.q[i]=t.value;clearTimeout(t._t);
   t._t=setTimeout(async()=>{if(t.value.trim().length<2){PR.found[i]=[];route(true);return}const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);PR.found[i]=r.ok?(await r.json()).slice(0,10):[];
     PR.found.names=PR.found.names||{};PR.found[i].forEach(f=>PR.found.names[f.c]=f.n);route(true);const n=document.querySelector(`[data-prq="${i}"]`);if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)});
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-prseen],[data-pradd],[data-pritdel],[data-prdel],[data-pradd-preset],[data-prundo],[data-prsave],[data-prask],[data-prapprove],[data-prreject]');if(!b||!PR.d)return;const d=b.dataset;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-prrestore],[data-prman],[data-prseen],[data-pradd],[data-pritdel],[data-prdel],[data-pradd-preset],[data-prundo],[data-prsave],[data-prask],[data-prapprove],[data-prreject]');if(!b||!PR.d)return;const d=b.dataset;
   if(d.prseen){const i=+d.prseen,list=prList().map((p,j)=>j===i?{...p,items:(PR.d.sheet[p.id]||[]).map(x=>[...x])}:p);
-    if(await saveEntry('setting','presets',{list})){PR.draft=null;PR.d=null;toast('Seen');route(true)}return}
+    if(await saveEntry('setting','presets',prPayload(list))){PR.draft=null;PR.d=null;toast('Seen');route(true)}return}
+  if(d.prrestore){const id=d.prrestore.match(/^(r:[^|]*|\d+)\|(\d+)\|(.*)$/);if(!id)return;prSet(id[1],it=>{const x=it.find(y=>y[0]===id[3]);if(x)x[1]=+id[2];else it.push([id[3],+id[2]])});route(true);return}
+  if(d.prman!=null){const i=d.prman,c=(PR.mc[i]||'').trim(),n=(PR.ml[i]||'').trim();if(!c){toast('The class name is needed: RLC adds items by class');return}if(n)PR.labels[c]=n;
+    prSet(i,it=>{const x=it.find(y=>y[0]===c);if(x)x[1]++;else it.push([c,1])});PR.ml[i]='';PR.mc[i]='';route(true);return}
   if(d.pradd){const k=d.pradd.lastIndexOf('|'),i=d.pradd.slice(0,k),c=d.pradd.slice(k+1);prSet(i,it=>{const x=it.find(y=>y[0]===c);if(x)x[1]++;else it.push([c,1])});PR.q[i]='';PR.found[i]=[];route(true);return}
   if(d.pritdel){const[i,j]=d.pritdel.split(/\|(?=\d+$)/);prSet(i,it=>it.splice(+j,1));route(true);return}
   if(d.prdel){if(!confirm('Remove this preset for everyone (once saved)?'))return;PR.draft=prList();PR.draft.splice(+d.prdel,1);route(true);return}
   if('praddPreset'in d){PR.draft=prList();const id='preset-'+Date.now().toString(36);PR.draft.push({id,name:'NEW PRESET',items:[],col:null,req18:false});PR.open=id;route(true);return}
   if('prundo'in d){PR.draft=null;route(true);return}
   if('prsave'in d){const list=prList().map(p=>({id:p.id,name:(p.name||'').trim()||'PRESET',items:p.items.filter(x=>x[1]>0),col:p.col||null,req18:!!p.req18&&!p.sheet,sheet:!!p.sheet&&!!p.col}));
-    if(await saveEntry('setting','presets',{list})){PR.draft=null;PR.d=null;toast('Saved. The Stores page copies these now');route(true)}return}
+    if(await saveEntry('setting','presets',prPayload(list))){PR.draft=null;PR.d=null;PR.labels={};toast('Saved. The Stores page copies these now');route(true)}return}
   if(d.prask){const id=d.prask,note=document.querySelector(`[data-prnote="${id}"]`)?.value||'';
-    if(await saveEntry('setting','presetreq|'+id,{items:PR.req[id],note,by:ME?.orbat?.[0]?.name||ME?.name||''})){delete PR.req[id];PR.d=null;toast('Sent to JAC HQ');route(true)}return}
+    if(await saveEntry('setting','presetreq|'+id,{items:PR.req[id],note,by:ME?.orbat?.[0]?.name||ME?.name||'',labels:Object.fromEntries(PR.req[id].filter(x=>PR.labels[x[0]]).map(x=>[x[0],PR.labels[x[0]]]))})){delete PR.req[id];PR.d=null;toast('Sent to JAC HQ');route(true)}return}
   if(d.prapprove){const id=d.prapprove,r=PR.d.requests[id],list=(PR.d.source==='doc'?prList():PR.d.list).map(p=>p.id===id?{...p,items:r.items}:p);
-    if(await saveEntry('setting','presets',{list})&&await saveEntry('setting','presetreq|'+id,null)){PR.d=null;PR.draft=null;toast('Approved. The preset is changed for everyone');route(true)}return}
+    if(await saveEntry('setting','presets',prPayload(list))&&await saveEntry('setting','presetreq|'+id,null)){PR.d=null;PR.draft=null;toast('Approved. The preset is changed for everyone');route(true)}return}
   if(d.prreject){if(await saveEntry('setting','presetreq|'+d.prreject,null)){PR.d=null;route(true)}}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
   if('strlc'in d){if(b.disabled)return;b.disabled=true;busy(1);try{const r=await rlcExport(d.strlc==='one'?curN(s):null);try{await navigator.clipboard.writeText(r.text);toast(d.strlc==="one"?"Copied the preset. RLC: paste, Import":`Copied ${r.count} presets from ${r.tabs} tabs. RLC: paste, Import`)}catch(err){const ta=document.createElement('textarea');ta.value=r.text;ta.className='stores-cmd';ta.rows=4;ta.readOnly=true;b.after(ta);ta.focus();ta.select();toast('Selected, press Ctrl+C')}}

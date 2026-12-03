@@ -1498,9 +1498,11 @@ async def presets(request: Request):
     cat = cefo_mod.catalog()["by"]
     classes = ({c for p in lst for c, _ in p["items"]} | {c for r in reqs.values() for c, _ in r.get("items", [])}
                | {c for x in sheet.values() for c, _ in x})
-    names = {c: (cat.get(c.lower()) or {}).get("n") for c in classes}
+    # items typed in by hand (label and class name, not in the arsenal list) keep the label they were given
+    labels = {**{c: n for r in reqs.values() for c, n in (r.get("labels") or {}).items()}, **((latest_setting("presets") or {}).get("labels") or {})}
+    names = {c: (cat.get(c.lower()) or {}).get("n") or labels.get(c) for c in classes}
     return JSONResponse({"list": lst, "sheet": sheet, "source": source, "doc": f"https://docs.google.com/document/d/{PRESETS_DOC}/edit", "requests": reqs,
-                         "names": names, "can_edit": is_jac_hq(me), "can_request": can_vehlist(me)}, headers={"Cache-Control": "no-store"})
+                         "names": names, "labels": labels, "can_edit": is_jac_hq(me), "can_request": can_vehlist(me)}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/presets/rlc")

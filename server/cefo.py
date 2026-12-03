@@ -224,13 +224,15 @@ def parse_cefo(text: str) -> list[dict]:
             bits = [b.strip() for b in unit.splitlines() if b.strip()]
             unit, role = (bits[0], " ".join(bits[1:])) if len(bits) > 1 else (unit, unit)
         unit = " ".join(unit.split())
-        lines = []
+        lines, cells = [], []
         for r in rows[head + (2 if second else 1):]:
             if c < len(r) and r[c].strip():
+                # cells: the column as the sheet has it (for change requests); ci: a line's cell
+                cells.append(" ".join(r[c].split()))
                 qty, t = split_line(r[c])
                 if not NOT_ITEM.search(t):
-                    lines.append({"qty": qty, "text": t})
-        roles.append({"unit": unit.strip(), "role": role, "lines": lines})
+                    lines.append({"qty": qty, "text": t, "ci": len(cells) - 1})
+        roles.append({"unit": unit.strip(), "role": role, "lines": lines, "cells": cells})
     return roles
 
 
@@ -254,20 +256,21 @@ def parse_stores(text: str) -> list[dict]:
             if 0 <= k < len(units) and units[k].strip() and (d == 0 or k not in cols):
                 unit = units[k]
                 break
-        lines, group = [], ""
+        lines, cells, group = [], [], ""
         for r in rows[head + 2:]:
             cell = r[c] if c < len(r) else ""
             raw = BULLET.sub("", cell)
             if not raw.strip():
                 continue
+            cells.append(" ".join(cell.split()))
             if not QTY.match(raw) and not BULLET.match(cell):
                 group = " ".join(raw.split())
                 continue
             qty, t = split_line(raw)
             if t and not NOT_ITEM.search(t):
-                lines.append({"qty": qty, "text": t, **({"group": group} if group else {})})
+                lines.append({"qty": qty, "text": t, "ci": len(cells) - 1, **({"group": group} if group else {})})
         if lines:
-            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines})
+            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines, "cells": cells})
     return out
 
 
