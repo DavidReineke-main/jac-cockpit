@@ -458,9 +458,9 @@ async def add_entry(request: Request):
     etype, key, payload = body.get("type"), str(body.get("key", ""))[:100], body.get("payload")
     if etype not in ENTRY_TYPES or not key:
         raise HTTPException(400, "Unknown entry")
-    if etype == "setting" and key.startswith("helmetowner|"):
+    if etype == "setting" and key.startswith(("helmetowner|", "allowedwear|")):
         if not can_fix(me):
-            raise HTTPException(403, "Only the Squadron HQs and JAC HQ assign personal helmets")
+            raise HTTPException(403, "Only the Squadron HQs and JAC HQ set helmets and uniforms")
     elif etype == "setting" and key.startswith("stnight|"):
         # a night's stores: Squadron HQs and JAC HQ
         if not can_fix(me):
@@ -937,6 +937,9 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
         hit = _cefo_built[(kind, key)] = (stamp, out)
     out = apply_fixes(hit[1], all_fixes()) if fixed else hit[1]
     extra = {}
+    if kind == "cefo":
+        # what each unit may wear (Setup): {"helmet": {unit: [classes]}, "uniform": {...}}
+        extra["wear"] = {k: latest_setting("allowedwear|" + k) or {} for k in ("helmet", "uniform", "vest", "backpack", "beret", "rank")}
     if kind == "cefo" and out.get("helmets"):
         owners = await helmet_owners(out["helmets"])
         extra["helmets"] = [{**h, **owners.get(h["c"], {})} for h in out["helmets"]]

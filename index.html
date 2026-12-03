@@ -1325,8 +1325,37 @@ function renderArsenalMatching(tabs){
     <div class="card list">${open.map(row).join('')||'<p class="empty" style="margin:0">Nothing open, every line is matched or fixed</p>'}</div></section>
   ${choices.length?`<section><div class="head"><h2>Choices</h2><span class="meta">${choices.length} lines where the player picks on the CEFO page. Set one to give everyone the same</span></div><div class="card list">${choices.map(row).join('')}</div></section>`:''}
   ${done.length?`<section><div class="head"><h2>Fixed</h2><span class="meta">${done.length} lines, used by the CEFO and Stores pages for everyone</span></div><div class="card list">${done.map(row).join('')}</div></section>`:''}
+  ${amWear()}
   ${amHelmets()}
   <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores of a night. Lines with “or” stay the player's choice</p>`}
+// Helmets and uniforms a unit may wear: a matrix per kind; a unit with nothing set may wear everything
+const WEAR={tab:'helmet'};
+const WEAR_KINDS=[['helmet','Helmets'],['uniform','Uniforms'],['vest','Vests'],['backpack','Backpacks'],['beret','Berets']];
+function wearRows(kind){const d=CEFO.data,o=[];
+  if(kind==='helmet'){d.roles.forEach(r=>r.lines.forEach(l=>{if(l.personal)l.opts.forEach(c=>o.push(c))}));(d.helmets||[]).forEach(h=>o.push(h.c))}
+  else if(kind==='beret'){(d.berets||[]).forEach(x=>o.push(x.c));(d.info||[]).filter(x=>x.kind==='softcap').forEach(x=>(x.pick||[]).forEach(c=>o.push(c)))}
+  else{d.roles.forEach(r=>r.lines.forEach(l=>{if(l.how==='free'||cefoItem(l.opts[0])?.s===kind)l.opts.forEach(c=>{if(cefoItem(c)?.s===kind)o.push(c)})}));(d.free?.[kind]||[]).forEach(x=>o.push(x.c))}
+  return [...new Set(o)]}
+function amWear(){if(!CEFO.data)return '';const d=CEFO.data,units=[...new Set(d.roles.map(r=>r.unit))],kind=WEAR.tab,rows=wearRows(kind),cur=d.wear?.[kind]||{};
+  const owner=c=>(d.helmets||[]).find(h=>h.c===c)?.owner;
+  return `<section><div class="head"><h2>What each unit may wear</h2><div class="seg" role="tablist">${WEAR_KINDS.map(([k,l])=>`<button aria-pressed="${kind===k}" data-weartab="${k}">${l}</button>`).join('')}</div></div>
+    <div class="card"><div class="tbl"><table class="matrix"><thead><tr><th>${WEAR_KINDS.find(x=>x[0]===kind)[1]}</th>${units.map(u=>`<th>${esc(u)}<br><span class="meta">${cur[u]?cur[u].length+' allowed':'not set: all'}</span><br><button class="link" data-wearall="${esc(u)}">all</button> · <button class="link" data-wearnone="${esc(u)}">none</button></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(c=>`<tr><td><span class="t">${esc(itName(c))}</span>${owner(c)?` <span class="meta">${esc(owner(c))}</span>`:''}<br><span class="mono meta">${esc(c)}</span></td>${units.map(u=>`<td><input type="checkbox" data-wear="${esc(u)}|${esc(c)}" ${!cur[u]||cur[u].includes(c)?'checked':''} aria-label="${esc(u)} may wear ${esc(itName(c))}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="foot">On the CEFO page each role is offered only what its unit may wear; what the CEFO itself names stays. A unit with nothing set may wear everything. Changes count for everyone at once</div></div></section>
+  ${kind==='beret'?amBeretRanks():''}`}
+// the beret by rank (all units): what the basic CEFO and the step pick for someone of that rank, if the unit may wear it
+function amBeretRanks(){const d=CEFO.data,m=d.wear?.rank||{},seen=new Set(PEOPLE.map(p=>p.rank).filter(Boolean)),ranks=[...ALL_RANKS.filter(r=>seen.has(r)),...[...seen].filter(r=>!ALL_RANKS.includes(r)).sort()],opts=wearRows('beret');
+  return `<section><div class="head"><h2>Beret by rank</h2><span class="meta">Empty: by unit and rank (officer, warrant officer, other ranks)</span></div><div class="card list">${ranks.map(r=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)"><span class="t">${esc(r)}</span>
+    <select data-beretrank="${esc(r)}" aria-label="Beret for ${esc(r)}"><option value="">By unit and rank</option>${opts.map(c=>`<option value="${esc(c)}" ${m[r]===c?'selected':''}>${esc(itName(c))}</option>`).join('')}</select></div>`).join('')}</div></section>`}
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches('[data-beretrank]')||!CEFO.data)return;const m={...(CEFO.data.wear?.rank||{})};if(t.value)m[t.dataset.beretrank]=t.value;else delete m[t.dataset.beretrank];
+  saveEntry('setting','allowedwear|rank',m).then(ok=>{if(ok){CEFO.data.wear.rank=m;toast('Saved');route(true)}})});
+async function wearSave(kind,map){if(await saveEntry('setting','allowedwear|'+kind,map)){CEFO.data.wear=CEFO.data.wear||{};CEFO.data.wear[kind]=map;route(true)}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-weartab],[data-wearall],[data-wearnone]');if(!b||!CEFO.data)return;const d=b.dataset,kind=WEAR.tab,map={...(CEFO.data.wear?.[kind]||{})};
+  if(d.weartab){WEAR.tab=d.weartab;route(true);return}
+  if(d.wearall!=null){delete map[d.wearall];wearSave(kind,map);return}
+  if(d.wearnone!=null){map[d.wearnone]=[];wearSave(kind,map);return}});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches('[data-wear]')||!CEFO.data)return;const i=t.dataset.wear.indexOf('|'),u=t.dataset.wear.slice(0,i),c=t.dataset.wear.slice(i+1),kind=WEAR.tab,map={...(CEFO.data.wear?.[kind]||{})};
+  const l=new Set(map[u]||wearRows(kind));t.checked?l.add(c):l.delete(c);map[u]=[...l];wearSave(kind,map)});
 // Personal helmets (4IB mod): who owns which; the CEFO step and the basic CEFO give everyone their own
 function amHelmets(){if(!CEFO.data){if(!CEFO.loading&&!CEFO.err)cefoLoad();return ''}const hs=CEFO.data.helmets||[];if(!hs.length)return '';
   const names=[...new Set(PEOPLE.map(p=>p.name).filter(Boolean))].sort((a,b)=>a.split(' ').pop().localeCompare(b.split(' ').pop()));
@@ -1429,30 +1458,48 @@ function cefoRole(){const s=cefoStore(),roles=CEFO.data.roles,gid=CEFO.data.tab.
 function lineKeys(role){const n={};return role.lines.map(l=>{const k=l.text.toLowerCase().replace(/\s+/g,' ').trim();n[k]=(n[k]||0)+1;return n[k]>1?k+'#'+n[k]:k})}
 // the choices of a line: its classes, for a pilot helmet also every personal 4IB helmet
 const CHOICE_RX=/^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*\/\s*/i;
-function lineOpts(ln){const o=[...ln.opts];if(ln.personal)(CEFO.data.helmets||[]).forEach(h=>{if(!o.includes(h.c))o.push(h.c)});return o}
+// what a unit may wear (Setup, Arsenal matching, Helmets / Uniforms); a unit with nothing set may wear everything
+const wearList=(kind,role)=>CEFO.data.wear?.[kind]?.[role.unit]||null;
+const wearOk=(kind,role,c)=>{const l=wearList(kind,role);return !l||l.includes(c)};
+// a line's choices: its classes (the CEFO's own always), for a helmet line also the personal 4IB helmets; only what the unit may wear
+function lineOpts(ln,role){const o=[...ln.opts];if(ln.personal)(CEFO.data.helmets||[]).forEach(h=>{if(!o.includes(h.c))o.push(h.c)});
+  const kind=ln.personal?'helmet':ln.how==='free'?cefoItem(ln.opts[0])?.s:null;return kind?o.filter((c,i)=>i===0&&!ln.personal||wearOk(kind,role,c)||c===ln.opts[0]):o}
 // a personal helmet: yours (Setup, Arsenal matching, Personal helmets; else the name on the helmet), else the CEFO's
 const myHelmet=()=>{const me=ME?.orbat?.[0]?.name;return me?(CEFO.data.helmets||[]).find(h=>h.owner&&nameKey(h.owner)===nameKey(me)):null};
 // your own helmet is the default where the CEFO names a 4IB pilot helmet; elsewhere (IHADSS) it is offered, the CEFO's stays first
-function lineDefault(ln){if(ln.personal&&/^4IB_/i.test(ln.opts[0]||'')){const own=myHelmet();if(own)return own.c}return ln.opts[0]||null}
+// the default of a line, picked smartly where it can:
+// helmet: your own if your unit may wear it (where the CEFO names a 4IB helmet), the doctor's helmet for a doctor or MERT medic,
+// else the CEFO's first that the unit may wear; free uniform: the best fit of the unit (flight suit for pilot or crew)
+function lineDefault(ln,role){
+  if(ln.personal){const own=myHelmet(),pos=((ME?.orbat||[]).map(p=>p.pos||'').join(' ')),o=lineOpts(ln,role);
+    if(own&&/^4IB_/i.test(ln.opts[0]||'')&&o.includes(own.c))return own.c;
+    if(/doctor|\bdr\b|mert|medic/i.test(pos)&&o.includes('4IB_Doctor'))return '4IB_Doctor';
+    return ln.opts.find(c=>wearOk('helmet',role,c))||ln.opts[0]||null}
+  if(ln.how==='free'&&cefoItem(ln.opts[0])?.s==='uniform'){const rk=uniformRank(role),o=lineOpts(ln,role).filter(c=>wearOk('uniform',role,c)).sort((a,b)=>rk(a)-rk(b));if(o.length)return o[0]}
+  return ln.opts[0]||null}
 const info=kind=>(CEFO.data.info||[]).filter(x=>x.kind===kind);
 const forRole=(x,role)=>!x.roles||new RegExp(x.roles,'i').test(role.role);
 // the softcap everyone carries: the beret of the unit (by rank for the RAF and RAMC), else a boonie
 function softDefault(role){const b=c=>(CEFO.data.berets||[]).find(x=>x.c.toLowerCase()===c.toLowerCase())?.c,rk=(ME?.orbat?.[0]?.rank)||'',u=role.unit;
-  const off=/^(Plt Off|Fg Off|Flt Lt|Sqn Ldr|Wg Cdr|Gp Capt|Air Cdre|2Lt|Lt|Capt|Maj|Lt Col|Col)\b/.test(rk),wo=/^(WO|MACr)/.test(rk);
+  // set in Setup (Beret by rank) and allowed for the unit
+  const set=rankBeret(role);if(set)return set;
+  const off=/^(Plt Off|Fg Off|Flt Lt|Sqn Ldr|Wg Cdr|Gp Capt|Air Cdre|2Lt|Lt|Capt|Maj|Lt Col|Col)\b/.test(rk),wo=/^(WO|MAcr)/i.test(rk);
   const c=/662|AAC/.test(u)?b('4IB_Beret_AAC'):/Medical|RAMC|3 MED/i.test(u)?b(off?'4IB_Beret_RAMCoff':'4IB_Beret_RAMC'):/SCOTS|RSDG/i.test(u)?b('4IB_Beret_RSDG'):/YORK|Infantry/i.test(u)?b('4IB_Beret_YORKS'):/12 MI/i.test(u)?b('4IB_Beret_12MI'):b(off?'4IB_Beret_RAFoff':wo?'4IB_Beret_RAFwo':'4IB_Beret_RAFenl');
-  return c||info('softcap')[0]?.pick?.[0]||null}
+  return (c&&wearOk('beret',role,c)?c:softOpts(role,true)[0])||c||info('softcap')[0]?.pick?.[0]||null}
 const SOFT_RX=/beret|boonie|bushhat/i;
+// the beret set for your rank in Setup (Beret by rank), if your unit may wear it
+const rankBeret=role=>{const c=CEFO.data.wear?.rank?.[(ME?.orbat?.[0]?.rank)||''];return c&&wearOk('beret',role,c)?c:null};
 // uniforms of the role's own unit first: its flight suit (No. 18 pilot or crew, 662), then its UBAC and rolled UBAC
 function uniformRank(role){const u=role.unit,r=role.role;
   const own=/No\. 18/.test(u)?[new RegExp('^Flight_Suit_RAF1_uniform_'+(/crew/i.test(r)?'Crew':'Pilot'),'i'),/^Flight_Suit_RAF1/i,/_RAF$/i]
     :/662/.test(u)?[/^Flight_Suit_AAC/i,/_AAC$/i]:/ALIC/.test(u)?[new RegExp('_RAFR_'+(/jtac/i.test(r)?'JTAC':'FAC')+'$','i'),/_RAFR(_\w+)?$/i]
     :/Medical|3 MED|RAMC/i.test(u)?[/_RAMS$/i]:/SCOTS|RSDG/i.test(u)?[/_SDG$/i]:/YORK|Infantry/i.test(u)?[/_RYorks$/i]:/12 MI/i.test(u)?[/_12MI$/i]:/JAC HQ/.test(u)?[/_RAF$/i]:[];
   return c=>{const i=own.findIndex(x=>x.test(c));return i<0?(/^BZD_UBAC(_Rolled)?$/i.test(c)?50:99):i}}
-function softOpts(role){const d=softDefault(role),o=[...(CEFO.data.berets||[]).map(x=>x.c),...(info('softcap')[0]?.pick||[])];return[...new Set([d,...o].filter(Boolean))]}
+function softOpts(role,raw){const o=[...(CEFO.data.berets||[]).map(x=>x.c),...(info('softcap')[0]?.pick||[])].filter(c=>wearOk('beret',role,c));if(raw)return o;const d=softDefault(role);return[...new Set([d,...o].filter(Boolean))]}
 // what the loadout holds: the CEFO's lines with your picks, then the information lines
 function cefoLines(role,kit){const keys=lineKeys(role),k=kit&&!kit.basic?kit:{},out=[],warn=[];
   const ehp=info('swap')[0],free=info('free')[0];
-  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const p=k.picks?.[keys[i]];let c=p&&lineOpts(ln).includes(p)?p:lineDefault(ln);
+  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const p=k.picks?.[keys[i]];let c=p&&lineOpts(ln,role).includes(p)?p:lineDefault(ln,role);
     if(!c){warn.push(`${ln.text}: not found in the arsenal`);return}
     if(ehp&&k.extras?.[ehp.id]&&ehp.from.includes(c))c=ehp.to;
     const sl=cefoItem(c)?.s;if(free&&k.free?.[sl]&&['uniform','vest','backpack'].includes(sl)&&!out.some(x=>x.freed===sl)){c=k.free[sl];out.push({qty:ln.qty,c,text:ln.text,freed:sl});return}
@@ -1460,7 +1507,7 @@ function cefoLines(role,kit){const keys=lineKeys(role),k=kit&&!kit.basic?kit:{},
   if(free)['uniform','vest','backpack'].forEach(sl=>{if(k.free?.[sl]&&!out.some(x=>cefoItem(x.c)?.s===sl))out.push({qty:1,c:k.free[sl],text:`${sl[0].toUpperCase()+sl.slice(1)} (your choice)`,freed:sl})});
   info('add').forEach(x=>x.items.forEach(([c,n])=>{if(!out.some(l=>l.c===c))out.push({qty:n,c,text:x.text,info:1})}));
   // the softcap: the column's own beret if it has one (your pick replaces it), else one is added
-  info('softcap').forEach(x=>{const own=out.find(l=>SOFT_RX.test(l.c));if(own){if(k.soft)own.c=k.soft;return}const c=k.soft||softDefault(role);if(c)out.push({qty:1,c,text:'Softcap (beret or boonie)',info:1})});
+  info('softcap').forEach(x=>{const own=out.find(l=>SOFT_RX.test(l.c));if(own){own.c=k.soft||rankBeret(role)||own.c;return}const c=k.soft||softDefault(role);if(c)out.push({qty:1,c,text:'Softcap (beret or boonie)',info:1})});
   info('extra').filter(x=>forRole(x,role)).forEach(x=>{const v=k.extras?.[x.id];if(!v)return;
     if(x.pick){const c=x.pick.includes(v)?v:x.pick[0];out.push({qty:1,c,text:x.label,info:1})}else x.items.forEach(([c,n])=>out.push({qty:n,c,text:x.label,info:1}))});
   info('when').forEach(x=>{if(out.some(l=>x.if.includes(l.c)))x.items.forEach(([c,n])=>out.push({qty:n,c,text:x.text,info:1}))});
@@ -1498,7 +1545,7 @@ function cefoDiff(role,kit){if(!kit?.snap)return null;const now=new Map(snapOf(r
   const added=[...now].filter(([k])=>!was.has(k)).map(([k,v])=>({k,...v})),removed=[...was].filter(([k])=>!now.has(k)).map(([k,v])=>({k,...v})),
     count=[...now].filter(([k,v])=>was.has(k)&&was.get(k).q!==v.q).map(([k,v])=>({k,t:v.t,from:was.get(k).q,to:v.q}));
   // a pick that is no longer one of the line's choices (the line changed, or it was set for everyone)
-  const keys=lineKeys(role),lost=kit.basic?[]:role.lines.map((ln,i)=>({ln,i,k:keys[i],p:kit.picks?.[keys[i]]})).filter(x=>x.p&&!lineOpts(x.ln).includes(x.p));
+  const keys=lineKeys(role),lost=kit.basic?[]:role.lines.map((ln,i)=>({ln,i,k:keys[i],p:kit.picks?.[keys[i]]})).filter(x=>x.p&&!lineOpts(x.ln,role).includes(x.p));
   const log=(CEFO.data.changelog||[]).filter(x=>x.date>(kit.snap.log||''));
   const n=added.length+removed.length+count.length+lost.length;return n||log.length?{added,removed,count,lost,log,n}:null}
 // what needs your attention: the role you saved (or copied) last on this tab
@@ -1507,14 +1554,14 @@ function cefoAlert(){if(!CEFO.data)return null;const s=cefoStore();for(const r o
 function cefoSteps(role,kit,only){const keys=lineKeys(role),st=[];
   const free=info('free')[0];
   // a step for the lines that leave a choice ('Choose: A or B', 'A/B') and for a personal helmet; other lines take their default
-  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||ln.fixed||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
-    st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. ${/^4IB_/i.test(ln.opts[0]||'')?'Pick your personal helmet if you have one':'Your personal helmet is here too'}`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln)})});
+  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln,role);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||ln.fixed||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
+    st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. ${/^4IB_/i.test(ln.opts[0]||'')?'Pick your personal helmet if you have one':'Your personal helmet is here too'}`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln,role)})});
   if(!only){
     if(free){const sl=['uniform','vest','backpack'];sl.forEach(s=>{const base=cefoLines(role,{basic:1}).lines,cur=base.find(l=>cefoItem(l.c)?.s===s)?.c,
       fl=role.lines.find(l=>l.how==='free'&&cefoItem(l.opts[0])?.s===s),rk=s==='uniform'?uniformRank(role):()=>0,
-      o=[...new Set([cur,...[...new Set([...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)])].sort((a,b)=>rk(a)-rk(b))].filter(Boolean))];
+      o=[...new Set([cur,...[...new Set([...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)])].filter(c=>wearOk(s,role,c)).sort((a,b)=>rk(a)-rk(b))].filter(Boolean))];
       if(o.length>1)st.push({id:'f:'+s,kind:'free',slot:s,title:`Your ${s}`,sub:`${free.text} The first one is what the CEFO says`,opts:o,def:cur})})}
-    if(info('softcap').length){const cb=role.lines.map(lineDefault).find(c=>c&&SOFT_RX.test(c)),d=cb||softDefault(role);
+    if(info('softcap').length){const cb=role.lines.map(l=>lineDefault(l,role)).find(c=>c&&SOFT_RX.test(c)),d=rankBeret(role)||cb||softDefault(role);
       st.push({id:'soft',kind:'soft',title:'Beret or boonie',sub:info('softcap')[0].text,opts:[...new Set([d,...softOpts(role)])],def:d})}
     const ex=info('extra').filter(x=>forRole(x,role)),ehp=info('swap')[0],hasPlugs=ehp&&cefoLines(role,{basic:1}).lines.some(l=>ehp.from.includes(l.c));
     if(ex.length||hasPlugs)st.push({id:'extras',kind:'extras',title:'Extras you may take',sub:'From the important information of the CEFO. Only what applies to you',ex,ehp:hasPlugs?ehp:null})}
@@ -1527,7 +1574,7 @@ function wizSet(st,kit,v){if(st.kind==='line'){if(v===st.def)delete kit.picks[st
   if(st.kind==='free'){if(v===st.def)delete kit.free[st.slot];else kit.free[st.slot]=v}if(st.kind==='soft'){if(v===st.def)delete kit.soft;else kit.soft=v}}
 function wizSave(role){const w=CEFO.wiz,s=cefoStore(),kit={...w.kit,basic:w.mode==='changes'&&s.kits[w.role]?.basic?true:undefined,saved:new Date().toISOString(),snap:snapOf(role)};
   if(kit.basic){delete kit.picks;delete kit.free;delete kit.extras;delete kit.soft}
-  else{const keys=lineKeys(role);Object.keys(kit.picks||{}).forEach(k=>{const i=keys.indexOf(k);if(i<0||!lineOpts(role.lines[i]).includes(kit.picks[k]))delete kit.picks[k]})}
+  else{const keys=lineKeys(role);Object.keys(kit.picks||{}).forEach(k=>{const i=keys.indexOf(k);if(i<0||!lineOpts(role.lines[i],role).includes(kit.picks[k]))delete kit.picks[k]})}
   s.kits[w.role]=kit;cefoSave(s);return kit}
 function optRow(st,o,cur){const e=cefoItem(o),h=(CEFO.data.helmets||[]).find(x=>x.c===o);
   return `<label class="pick-row ${o===cur?'on':''}"><input type="radio" name="wiz" value="${esc(o)}" ${o===cur?'checked':''} data-wizpick>
@@ -1561,7 +1608,7 @@ function renderCefo(){
   const basic=cefoBuild(role,null),mine=custom?cefoBuild(role,kit):null,shown=CEFO.wiz?cefoBuild(role,CEFO.wiz.kit):mine||basic,diff=cefoDiff(role,kit),alert=cefoAlert();
   const wt=info('weight')[0],lim=wt?.kg?.[0]||30,kg=KG(shown.mass);
   const bar=(name,b)=>b.c?`<div class="cefo-box"><div class="head"><span>${name}</span><span class="mono">${Math.round(b.used)} / ${b.cap}</span></div><div class="cefo-bar"><i style="width:${Math.min(100,b.cap?b.used/b.cap*100:0)}%" class="${b.used>b.cap?'over':''}"></i></div><span class="meta">${esc(itName(b.c))}</span></div>`:`<div class="cefo-box"><span class="meta">No ${name.toLowerCase()}</span></div>`;
-  const changed=custom?(()=>{const keys=lineKeys(role),n=[];role.lines.forEach((ln,i)=>{const p=kit.picks?.[keys[i]];if(p&&p!==lineDefault(ln))n.push(itName(p))});
+  const changed=custom?(()=>{const keys=lineKeys(role),n=[];role.lines.forEach((ln,i)=>{const p=kit.picks?.[keys[i]];if(p&&p!==lineDefault(ln,role))n.push(itName(p))});
     Object.values(kit.free||{}).forEach(c=>n.push(itName(c)));if(kit.soft)n.push(itName(kit.soft));info('extra').forEach(x=>{if(kit.extras?.[x.id])n.push(x.label)});if(kit.extras?.ehp)n.push('EHP');return n})():[];
   const tag={add:'In every loadout',extra:'Step by step, Extras',free:'Step by step',softcap:'In every loadout, beret by unit',when:'Added when it applies',swap:'Step by step, Extras',weight:'Shown with the weight'};
   const list=`<details class="card cefo-list"><summary>What is in the ${custom?'loadout':'basic CEFO'} (${shown.lines.length} lines)</summary><div class="list">${shown.lines.map(l=>{const e=cefoItem(l.c);
@@ -1703,22 +1750,20 @@ function renderStores(){
       ${nd&&ed?(()=>{const prev=Object.keys(entriesOf('setting')).filter(x=>x.startsWith(`stnight|${D2.tab.gid}|`)).map(x=>x.split('|')[2]).filter(x=>x!==nd).sort().reverse();
         return prev.length?`<label class="tab-pick"><span class="meta">Copy from</span><select data-stcopynight><option value="">Another night…</option>${prev.map(x=>`<option value="${x}">${esc(dayLabel(x))}</option>`).join('')}</select></label>`:''})():''}</div>
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>{const miss=nd&&x.lines.some((ln,i)=>ln.ident&&!vehPick(D2,s,x,n,i,ln));return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}${miss?' <i class="dot-alert" title="Identifier not set for this night"></i>':''}</button>`}).join('')}</div></div>`).join('')}</div>
-    <div class="cefo-grid"><div>${list}</div>
-      <aside class="cefo-side"><section><div class="head"><h2>Script</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
-        <span class="meta">${out.count} different items for the ${esc(v.role)}</span>
-        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-stempty ${s.empty?'checked':''}> Empty it first</label>
-        ${out.noid.length?`<div class="note-line flush" style="color:var(--caution)">${nd?'Identifier not set for this night':'Identifiers are set per night: pick a night above'}</div>`:''}
-        ${out.left.length?`<div class="note-line flush">Not in the script, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}
-        <button class="btn primary" data-stcopy>Copy the script</button>
-        <p class="note-line flush">Zeus: put Execute Code (ZEN) on the vehicle and paste. Debug console: look at the vehicle, paste and press Local Exec. Run it once, it adds to the cargo</p>
-        <details><summary class="meta">Show the script</summary><textarea id="stores-text" class="stores-cmd" rows="10" readonly>${esc(out.text)}</textarea></details>
-        ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</div></section>
+    ${(()=>{const jac=isMember(),
+      rlc=`<div style="display:grid;gap:8px"><button class="btn ${jac?'primary':''}" data-strlc>Copy everything for RLC</button><span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as RLC presets${nd?', with this night\'s identifiers':''}. In the RLC store: paste into the presets field, Import (replaces your saved presets), then pick the vehicle, the preset, Append</span></div>`,
+      scr=`<div style="display:grid;gap:8px"><button class="btn ${jac?'':'primary'}" data-stcopy>Copy the script for the ${esc(v.role)}</button><span class="meta">${out.count} items, ${kg.toFixed(1)} kg. Zeus: Execute Code (ZEN) on the vehicle and paste. Debug console: look at the vehicle, paste, Local Exec. Run it once, it adds to the cargo</span>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-stempty ${s.empty?'checked':''}> Empty it first</label></div>`;
+      return `<section><div class="head"><h2>Import</h2></div><div class="card" style="padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${jac?rlc+scr:scr+rlc}
+        ${out.noid.length?`<div class="note-line flush" style="color:var(--caution);grid-column:1/-1">${nd?'Identifier not set for this night':'Identifiers are set per night: pick a night above'}</div>`:''}
+        ${out.left.length?`<div class="note-line flush" style="grid-column:1/-1">Not in the script, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}</div></section>`})()}
+    <details class="st-list" ${nd&&ed&&out.noid.length?'open':''}><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in the ${esc(v.role)}</h2> <span class="meta">${v.lines.length} lines${ed||!nd?', untick or change':''}</span></summary>
+      ${list}
+      <details><summary class="meta">Show the script</summary><textarea id="stores-text" class="stores-cmd" rows="10" readonly>${esc(out.text)}</textarea></details>
+      ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</details>
       ${nd&&D2.vehicles.some(x=>x.lines.some(l=>l.ident))?`<section><div class="head"><h2>Identifiers, ${esc(dayLabel(nd))}</h2></div><div class="card cefo-info">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.lines.some(l=>l.ident)).map(([x,n])=>{const ids=x.lines.map((ln,i)=>ln.ident?vehPick(D2,s,x,n,i,ln):undefined).filter(c=>c!==undefined);
         return `<div><span>${esc(x.role)}${x.unit&&!/^stores$/i.test(x.unit)?` <span class="meta">${esc(x.unit)}</span>`:''}</span><span class="meta" style="${ids.some(c=>!c)?'color:var(--caution)':''}">${ids.map(c=>c?esc(storesItem(c)?.n||c):'Not set').join(', ')}</span></div>`}).join('')}</div></section>`:''}
-      <section><div class="head"><h2>RLC presets</h2></div><div class="card" style="padding:16px;display:grid;gap:12px">
-        <span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as presets for the Royal Logistics Corps store, with your picks</span>
-        <button class="btn" data-strlc>Copy all for RLC</button>
-        <p class="note-line flush">In the RLC store: paste into the presets field and press Import. That replaces your saved RLC presets. Then pick the vehicle as inventory, the preset, and Append</p></div></section></aside></div>`}
+`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind],[data-strlc]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
   if('strlc'in d){if(b.disabled)return;b.disabled=true;busy(1);try{const r=await rlcExport();try{await navigator.clipboard.writeText(r.text);toast(`Copied ${r.count} presets from ${r.tabs} tabs. RLC: paste, Import`)}catch(err){const ta=document.createElement('textarea');ta.value=r.text;ta.className='stores-cmd';ta.rows=4;ta.readOnly=true;b.after(ta);ta.focus();ta.select();toast('Selected, press Ctrl+C')}}
     catch(err){toast('Could not read the stores tabs')}finally{b.disabled=false;busy(-1)}return}
@@ -1729,7 +1774,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-stve
   if(d.stset){const[i,c]=d.stset.split('|'),f=(STORES.found[s.cur+'|'+i]||[]).find(x=>x.c===c);if(f){STORES.extra[c]=f;s.extraItems=s.extraItems||{};s.extraItems[c]=f}
     delete STORES.q[s.cur+'|'+i];if(STORES.data.night){storesSave(s);stNightSet(curN(s),(x,lk)=>{x.picks=x.picks||{};x.picks[lk[+i]]=c});return}
     (s.picks[s.cur]=s.picks[s.cur]||{})[i]=c;storesSave(s);route(true);return}
-  if('stcopy'in d){const t=storesBuild(storesVeh(s),s).text;try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into Execute Code on the vehicle')}catch(err){const ta=$('#stores-text');ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
+  if('stcopy'in d){const t=storesBuild(storesVeh(s),s).text;try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into Execute Code on the vehicle')}catch(err){const ta=$('#stores-text');ta.closest('.st-list').open=true;ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
 document.addEventListener('change',e=>{const t=e.target;if(!STORES.data||!t.matches('[data-stpick],[data-sttake],[data-sttab],[data-stempty]'))return;const s=storesState();
   if(t.matches('[data-sttab]')){s.tab=t.value;storesSave(s);STORES.data=null;STORES.q={};STORES.found={};storesLoad();route(true);return}
   if(t.matches('[data-stempty]')){s.empty=t.checked;storesSave(s);route(true);return}
