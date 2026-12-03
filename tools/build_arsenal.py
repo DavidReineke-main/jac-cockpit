@@ -597,6 +597,20 @@ def main():
         if name:
             items.append({"c": c.name, "n": name, "s": "facewear", "m": num(get(c, "mass"), 0)})
 
+    # vehicles, for the Stores page (which one to spawn for a stores column): class -> display name, kind
+    veh = {}
+    for k, c in V.kids.items():
+        if num(get(c, "scope"), 0) < 2 or num(get(c, "isBackpack"), 0) == 1:
+            continue
+        ch = chain(c)
+        kind = next((x for x in ("Helicopter", "Plane", "Tank", "Wheeled_APC_F", "Car", "Ship", "StaticWeapon") if x in ch), None)
+        name = text(get(c, "displayName"))
+        if kind and name:
+            veh[c.name] = {"n": name, "k": kind, "f": text(get(c, "faction")) or ""}
+    VOUT = OUT.with_name("vehicles.json")
+    VOUT.write_text(json.dumps(veh, separators=(",", ":"), ensure_ascii=False))
+    VOUT.chmod(0o644)
+    print(f"{len(veh)} vehicles -> {VOUT}", file=sys.stderr)
     for e in items:
         for k in ("m", "load"):
             if k in e:

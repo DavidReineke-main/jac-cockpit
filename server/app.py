@@ -461,7 +461,7 @@ async def add_entry(request: Request):
     if etype == "setting" and key.startswith(("helmetowner|", "allowedwear|")):
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set helmets and uniforms")
-    elif etype == "setting" and key.startswith("stnight|"):
+    elif etype == "setting" and key.startswith(("stnight|", "stspawn|")):
         # a night's stores: Squadron HQs and JAC HQ
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set the stores")
@@ -949,6 +949,14 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
         ab = bool(re.search(r"\bA\s*/\s*B\b", pick["name"], re.I))
         key = (night if night in ("A", "B") else "A") if ab else "std"
         extra["night"] = {"date": key, "coys": ["A", "B"] if ab else [], **(latest_setting(f"stnight|{pick['gid']}|{key}") or {})}
+        # which vehicle to spawn for each column: set in Setup (stspawn|<gid>|<n>|<unit> / <role>), else guessed from the spawner's list
+        sp = cefo_mod.spawn_families()
+        extra["spawn"] = {"missions": sp["missions"], "fams": sp["fams"], "veh": {}}
+        for n, v in enumerate(out["vehicles"]):
+            vk = f"{n}|{v['unit']} / {v['role']}"
+            got = latest_setting(f"stspawn|{pick['gid']}|{vk}")
+            fam = got if got is not None else cefo_mod.guess_family(f"{v['unit']} {v['role']}", sp["fams"])
+            extra["spawn"]["veh"][vk] = {"fam": fam or None, "set": got is not None}
     return JSONResponse({**out, "tab": pick, "tabs": tabs, **extra}, headers={"Cache-Control": "no-store"})
 
 

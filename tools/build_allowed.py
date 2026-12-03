@@ -72,7 +72,13 @@ def main():
     cats: dict[str, list[str]] = {}
     kits: dict[str, list[str]] = {}
     missions = []
+    vvs: dict[str, list[str]] = {}
     for pbo in sorted(src.glob("*.pbo")):
+        # the vehicle spawner's lists (VVS_Car, VVS_Air, ...): which vehicles the mission offers, for the Stores page
+        cfg = pbo_file(pbo, "VVS/configuration.sqf")
+        if cfg is not None:
+            vvs[pbo.stem] = [c for k, v in arrays(strip_comments(cfg.decode("utf-8", "replace"))).items()
+                             if k in ("VVS_Car", "VVS_Air", "VVS_Ship", "VVS_Armored", "VVS_Autonomous", "VVS_Support") for c in v]
         raw = pbo_file(pbo, "Scripts/loadouts.sqf")
         if raw is None:
             continue
@@ -91,7 +97,7 @@ def main():
     if not missions:
         sys.exit(f"no Scripts/loadouts.sqf in {src}")
     every = sorted({c for k, v in cats.items() if k != "RLC" for c in v}, key=str.lower)
-    data = {"missions": missions, "cats": cats, "all": every, "kits": kits}
+    data = {"missions": missions, "cats": cats, "all": every, "kits": kits, "vvs": vvs}
     text = json.dumps(data, indent=1, sort_keys=True)
     if OUT.exists() and OUT.read_text() == text:
         print(f"unchanged, {len(every)} classes from {len(missions)} missions", file=sys.stderr)

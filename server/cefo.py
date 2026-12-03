@@ -308,6 +308,48 @@ def build_stores(text: str) -> dict:
     return {"vehicles": vehicles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["built"] or 0)}
 
 
+VEHICLES = ALLOWED.with_name("vehicles.json")
+_veh: dict = {"mtime": None}
+
+
+def spawn_families() -> dict:
+    """The vehicles the missions' spawner (VVS) offers, by family: the display name without its colour, '(W)' or '(D)'.
+    {family: {mission: {"c": class, "n": name}}}; 'missions' as the files name them."""
+    m = (VEHICLES.stat().st_mtime if VEHICLES.exists() else None, allowed()["mtime"])
+    if m != _veh["mtime"]:
+        names = json.loads(VEHICLES.read_text()) if m[0] else {}
+        vvs = json.loads(ALLOWED.read_text()).get("vvs", {}) if ALLOWED.exists() else {}
+        fams: dict = {}
+        for mission, classes in vvs.items():
+            for c in classes:
+                n = names.get(c, {}).get("n") or c
+                fam = re.sub(r"\s*\((?:W|D|WD|Wd|Green|Sand|Desert|Woodland)\)\s*$", "", n).strip()
+                if fam == c:  # no display name: the class without its colour ('_WD', '_D', '_Green')
+                    fam = re.sub(r"_(?:WD|Wd|W|D|Dd|Green|Sand)(?:_[A-Z])?$", "", c)
+                fams.setdefault(fam, {}).setdefault(mission, {"c": c, "n": n})
+        _veh.update(mtime=m, fams=dict(sorted(fams.items(), key=lambda x: x[0].lower())), missions=list(vvs))
+    return _veh
+
+
+# words the sheet uses for a vehicle the spawner names differently
+VEH_WORDS = {"boxer": "stryker icv", "logi": "logi", "50.cal": "m2", "ambulance": "mev", "medical": "mev", "passenger": ""}
+
+
+def guess_family(text: str, fams: dict) -> str | None:
+    """The spawner family a stores column most likely means ('Husky Logi' -> 'Husky Logi HMG'), or None."""
+    t = text.lower()
+    for k, v in VEH_WORDS.items():
+        t = t.replace(k, f"{k} {v}")
+    want = words(t)
+    best, score = None, 0.0
+    for fam in fams:
+        have = words(fam)
+        sc = len(want & have) / len(have) if have else 0
+        if sc > score:
+            best, score = fam, sc
+    return best if score >= 0.5 else None
+
+
 def item_view(e: dict, wanted: set[str]) -> dict:
     """What the page needs of a class; a weapon's magazines and attachments only as far as the loadout uses them."""
     v = {k: e[k] for k in ("c", "n", "s", "m", "load", "ammo") if k in e}
