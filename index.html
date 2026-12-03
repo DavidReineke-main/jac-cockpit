@@ -1432,7 +1432,8 @@ const CHOICE_RX=/^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*\/\s*/i;
 function lineOpts(ln){const o=[...ln.opts];if(ln.personal)(CEFO.data.helmets||[]).forEach(h=>{if(!o.includes(h.c))o.push(h.c)});return o}
 // a personal helmet: yours (Setup, Arsenal matching, Personal helmets; else the name on the helmet), else the CEFO's
 const myHelmet=()=>{const me=ME?.orbat?.[0]?.name;return me?(CEFO.data.helmets||[]).find(h=>h.owner&&nameKey(h.owner)===nameKey(me)):null};
-function lineDefault(ln){if(ln.personal){const own=myHelmet();if(own)return own.c}return ln.opts[0]||null}
+// your own helmet is the default where the CEFO names a 4IB pilot helmet; elsewhere (IHADSS) it is offered, the CEFO's stays first
+function lineDefault(ln){if(ln.personal&&/^4IB_/i.test(ln.opts[0]||'')){const own=myHelmet();if(own)return own.c}return ln.opts[0]||null}
 const info=kind=>(CEFO.data.info||[]).filter(x=>x.kind===kind);
 const forRole=(x,role)=>!x.roles||new RegExp(x.roles,'i').test(role.role);
 // the softcap everyone carries: the beret of the unit (by rank for the RAF and RAMC), else a boonie
@@ -1501,7 +1502,7 @@ function cefoSteps(role,kit,only){const keys=lineKeys(role),st=[];
   const free=info('free')[0];
   // a step for the lines that leave a choice ('Choose: A or B', 'A/B') and for a personal helmet; other lines take their default
   role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||ln.fixed||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
-    st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. Pick your personal helmet if you have one`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln)})});
+    st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. ${/^4IB_/i.test(ln.opts[0]||'')?'Pick your personal helmet if you have one':'Your personal helmet is here too'}`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln)})});
   if(!only){
     if(free){const sl=['uniform','vest','backpack'];sl.forEach(s=>{const base=cefoLines(role,{basic:1}).lines,cur=base.find(l=>cefoItem(l.c)?.s===s)?.c,
       fl=role.lines.find(l=>l.how==='free'&&cefoItem(l.opts[0])?.s===s),o=[...new Set([cur,...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)].filter(Boolean))];
