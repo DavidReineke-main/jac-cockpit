@@ -464,7 +464,7 @@ async def add_entry(request: Request):
     elif etype == "setting" and key.startswith("stnight|"):
         # a night's stores: Squadron HQs and JAC HQ
         if not can_fix(me):
-            raise HTTPException(403, "Only the Squadron HQs and JAC HQ set a night's stores")
+            raise HTTPException(403, "Only the Squadron HQs and JAC HQ set the stores")
     elif etype == "setting" and (key == "cefoaccess" or key.startswith("cefofix|")):
         if not (can_fix(me) if key.startswith("cefofix|") else is_hq(me["roles"])):
             raise HTTPException(403, "You do not have access to the arsenal matching")
@@ -943,9 +943,12 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
     if kind == "cefo" and out.get("helmets"):
         owners = await helmet_owners(out["helmets"])
         extra["helmets"] = [{**h, **owners.get(h["c"], {})} for h in out["helmets"]]
-    if kind == "stores" and night and re.fullmatch(r"\d{4}-\d{2}-\d{2}", night):
-        # what is set for this tab on that night: per vehicle its identifier, picks and lines left out
-        extra["night"] = {"date": night, **(latest_setting(f"stnight|{pick['gid']}|{night}") or {})}
+    if kind == "stores":
+        # what is set for this tab, for everyone: per vehicle its identifier, picks and lines left out.
+        # One set per tab; the A/B Coy tab has one for A Coy and one for B Coy ('night' is the company asked for)
+        ab = bool(re.search(r"\bA\s*/\s*B\b", pick["name"], re.I))
+        key = (night if night in ("A", "B") else "A") if ab else "std"
+        extra["night"] = {"date": key, "coys": ["A", "B"] if ab else [], **(latest_setting(f"stnight|{pick['gid']}|{key}") or {})}
     return JSONResponse({**out, "tab": pick, "tabs": tabs, **extra}, headers={"Cache-Control": "no-store"})
 
 

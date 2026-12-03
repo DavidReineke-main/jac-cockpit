@@ -1327,7 +1327,7 @@ function renderArsenalMatching(tabs){
   ${done.length?`<section><div class="head"><h2>Fixed</h2><span class="meta">${done.length} lines, used by the CEFO and Stores pages for everyone</span></div><div class="card list">${done.map(row).join('')}</div></section>`:''}
   ${amWear()}
   ${amHelmets()}
-  <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores of a night. Lines with “or” stay the player's choice</p>`}
+  <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores (identifiers per vehicle). Lines with “or” stay the player's choice</p>`}
 // Helmets and uniforms a unit may wear: a matrix per kind; a unit with nothing set may wear everything
 const WEAR={tab:'helmet'};
 const WEAR_KINDS=[['helmet','Helmets'],['uniform','Uniforms'],['vest','Vests'],['backpack','Backpacks'],['beret','Berets']];
@@ -1666,10 +1666,11 @@ const STORES={data:null,loading:false,err:null,extra:{},q:{},found:{}};
 // the tab, the vehicle per tab, picks and unticked lines per vehicle ('<gid>|<n>|<unit> / <vehicle>'), the empty option
 const storesStore=()=>store('jac-stores-v1')||{};
 const storesSave=s=>store('jac-stores-v1',s);
-/* A night: stores are set per tab and night for everyone (who may: command, arsenal matching access, the Night IC/2IC),
-   above all the vehicle identifiers, which differ per vehicle and night. Without a night the picks are your own, in this browser */
-function storesNight(){const s=storesStore();if(s.night===undefined){const n=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY)))[0];return n||''}return s.night}
-const stNightChoices=()=>{const a=opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+21*DAY))),n=storesNight();return n&&!a.includes(n)?[...a,n].sort():a};
+/* The stores are set per tab for everyone by the Squadron HQs and JAC HQ, above all each vehicle's identifier.
+   The A/B Coy tab has a set for A Coy and one for B Coy (stnight|<gid>|A / B, else stnight|<gid>|std) */
+// no dates: one set per stores tab for everyone; on the A/B Coy tab one for A Coy and one for B Coy (your last pick)
+function storesNight(){return storesStore().coy||'A'}
+const coyLabel=c=>c==='std'?'':c+' Coy';
 // a night is set by the Squadron HQs and JAC HQ; a line with 'or' (A or B, A/B) stays everyone's own choice on top of it
 const stCanNight=()=>MODE==='server'&&isMember()&&amCanFix();
 const stIsOr=ln=>!ln.ident&&ln.opts.length+(ln.alts||[]).length>1&&CHOICE_RX.test(ln.text);
@@ -1696,18 +1697,20 @@ const curN=s=>STORES.data.vehicles.findIndex((v,n)=>storesKey(v,n)===s.cur);
 function storesPick(s,i,ln){const n=curN(s);return vehPick(STORES.data,s,STORES.data.vehicles[n],n,i,ln)}
 // a change to the night is saved for everyone at once
 async function stNightSet(n,fn){const d=STORES.data,v=d.vehicles[n],night=JSON.parse(JSON.stringify(d.night||{})),veh=night.veh=night.veh||{},x=veh[stVk(v,n)]=veh[stVk(v,n)]||{picks:{},off:[]};
-  fn(x,stLineKeys(v));const payload={veh};if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,payload)){d.night={date:d.night.date,...payload};route(true)}}
+  fn(x,stLineKeys(v));const payload={veh};if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,payload)){d.night={...d.night,...payload};route(true)}}
 /* RLC (Ratworks Royal Logistics Corps): its preset import reads 'RLC-presets!^name!class!amount!…' and replaces all presets of the player.
    So the export always carries every vehicle of every stores tab, with your picks and unticked lines */
 const rlcName=(tab,v)=>[tab.name.replace(/\s*stores\s*/i,' ').trim(),/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' - ').replace(/[!^]/g,'').replace(/\s+/g,' ').trim();
 async function rlcExport(){const s=storesStore(),tabs=STORES.data.tabs||[STORES.data.tab],out=['RLC-presets'],names=new Set();let nv=0;
-  const night=STORES.data.night?.date;
-  const all=await Promise.all(tabs.map(t=>t.gid===STORES.data.tab.gid?STORES.data:fetch('/api/stores?tab='+encodeURIComponent(t.gid)+(night?'&night='+night:'')).then(r=>r.ok?r.json():null)));
-  all.forEach(d=>{if(!d)return;d.vehicles.forEach((v,n)=>{const off=vehOff(d,s,v,n),sum=new Map();
+  // every tab; the A/B Coy tab once per company, with that company's identifiers
+  const get=(gid,coy)=>gid===STORES.data.tab.gid&&STORES.data.night?.date===coy?STORES.data:fetch('/api/stores?tab='+encodeURIComponent(gid)+'&night='+coy).then(r=>r.ok?r.json():null);
+  const first=await Promise.all(tabs.map(t=>get(t.gid,'A'))),all=[];
+  for(const d of first){if(!d)continue;all.push(d);for(const c of (d.night?.coys||[]).slice(1)){const x=await get(d.tab.gid,c);if(x)all.push(x)}}
+  all.forEach(d=>{if(!d)return;const sfx=(d.night?.coys||[]).length?' '+coyLabel(d.night.date):'';d.vehicles.forEach((v,n)=>{const off=vehOff(d,s,v,n),sum=new Map();
     v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=vehPick(d,s,v,n,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
-    if(!sum.size)return;let nm=rlcName(d.tab,v),k=2;while(names.has(nm))nm=rlcName(d.tab,v)+' '+k++;names.add(nm);nv++;
+    if(!sum.size)return;let nm=rlcName(d.tab,v)+sfx,k=2;while(names.has(nm))nm=rlcName(d.tab,v)+sfx+' '+k++;names.add(nm);nv++;
     out.push('^'+nm);sum.forEach((q,c)=>{if(!/[!^]/.test(c))out.push(c,String(q))})})});
-  return{text:out.join('!'),count:nv,tabs:all.filter(Boolean).length}}
+  return{text:out.join('!'),count:nv,tabs:first.filter(Boolean).length}}
 // SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
 const SQF_CMD=sl=>sl==='magazine'?'addMagazineCargoGlobal':['primary','handgun','launcher','binocular'].includes(sl)?'addWeaponCargoGlobal':sl==='backpack'?'addBackpackCargoGlobal':'addItemCargoGlobal';
 const sqfStr=t=>'"'+String(t).replace(/"/g,'""')+'"';
@@ -1730,13 +1733,13 @@ function renderStores(){
   const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight():true,ro=nd&&!ed?'disabled':'';
   const units=[...new Set(D2.vehicles.map(x=>x.unit))];
   const fx=amCanFix()&&ed,row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1||ln.ident||stIsOr(ln);
-    const sel=ln.ident?`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}><option value="">${nd?'Choose the identifier for this night':'Set per night'}</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}</select>`
+    const sel=ln.ident?`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}><option value="">${nd?'Choose the identifier':'Choose the identifier'}</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}</select>`
       :`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${stIsOr(ln)?'':ro}>${[...new Set([...ln.opts,...(stIsOr(ln)?ln.alts||[]:[]),...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
     const q=STORES.q[k+'|'+i];
     return `<div class="row cefo-row ${off.has(i)||skip?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
       ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} ${ro} aria-label="Load ${esc(ln.text)}">`}
       <span class="mono">${ln.qty}x</span>
-      <span><span class="t">${esc(ln.text)}</span>${ln.ident?`<span class="meta" style="${nd&&!c?'color:var(--caution)':''}">${nd?(c?'Set for this night':'Not set for this night yet'):'Each vehicle has its own, set per night'}</span>`:''}${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
+      <span><span class="t">${esc(ln.text)}</span>${ln.ident?`<span class="meta" style="${nd&&!c?'color:var(--caution)':''}">${c?'This vehicle\'s own':'Not set yet'}</span>`:''}${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
       <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':ln.ident?sel:!c?`<span class="st late">Not found in the arsenal</span>${fx?` <button class="link" data-stfind="${i}">Search</button>`:''}`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many&&fx?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
       ${q!=null?`<input type="search" data-stq="${i}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(STORES.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-stset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
   // lines under a heading in the sheet ('81mm (Smoke)') stay together
@@ -1744,24 +1747,22 @@ function renderStores(){
   const list=groups.map(({g,idx})=>`<section>${g?`<div class="head"><h2>${esc(g)}</h2></div>`:''}<div class="card list">${idx.map(i=>row(v.lines[i],i)).join('')}</div></section>`).join('');
   const kg=KG(out.mass);
   return `${pageHead('Stores',`The ${esc(v.role)}${v.unit&&!/^stores$/i.test(v.unit)?` (${esc(v.unit)})`:''} column of the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>. Untick what stays out, copy, run it on the vehicle`,tools)}
-    <div class="st-night card"><label class="tab-pick"><span class="meta">Night</span><select data-stnight><option value="" ${nd?'':'selected'}>No night: my own picks</option>${stNightChoices().map(d=>`<option value="${d}" ${d===nd?'selected':''}>${esc(dayLabel(d))}</option>`).join('')}</select></label>
-      <label class="tab-pick"><span class="meta">Other date</span><input type="date" data-stnightdate value="${esc(nd)}"></label>
-      <span class="meta" style="flex:1;min-width:200px">${nd?(ed?`What you set here is for everyone on ${esc(dayLabel(nd))}, on the ${esc(D2.tab.name)} only`:`Set by the Squadron HQs and JAC HQ for ${esc(dayLabel(nd))}. Only the lines with “or” are yours to choose`):'Your own picks, in this browser. Pick a night to set the identifiers for everyone'}</span>
-      ${nd&&ed?(()=>{const prev=Object.keys(entriesOf('setting')).filter(x=>x.startsWith(`stnight|${D2.tab.gid}|`)).map(x=>x.split('|')[2]).filter(x=>x!==nd).sort().reverse();
-        return prev.length?`<label class="tab-pick"><span class="meta">Copy from</span><select data-stcopynight><option value="">Another night…</option>${prev.map(x=>`<option value="${x}">${esc(dayLabel(x))}</option>`).join('')}</select></label>`:''})():''}</div>
-    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>{const miss=nd&&x.lines.some((ln,i)=>ln.ident&&!vehPick(D2,s,x,n,i,ln));return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}${miss?' <i class="dot-alert" title="Identifier not set for this night"></i>':''}</button>`}).join('')}</div></div>`).join('')}</div>
+    ${(D2.night?.coys||[]).length?`<div class="st-night card"><div class="seg" role="group" aria-label="Company">${D2.night.coys.map(c=>`<button aria-pressed="${c===nd}" data-stcoy="${c}">${c} Coy</button>`).join('')}</div>
+      <span class="meta" style="flex:1;min-width:200px">The A/B Coy stores with the ${esc(coyLabel(nd))} identifiers${ed?'. What you set is for everyone in '+esc(coyLabel(nd)):''}</span>
+      ${ed?`<button class="link" data-stcopycoy="${D2.night.coys.find(c=>c!==nd)}">Copy everything but the identifiers from ${D2.night.coys.find(c=>c!==nd)} Coy</button>`:''}</div>`:''}
+    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>{const miss=nd&&x.lines.some((ln,i)=>ln.ident&&!vehPick(D2,s,x,n,i,ln));return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}${miss?' <i class="dot-alert" title="Identifier not set yet"></i>':''}</button>`}).join('')}</div></div>`).join('')}</div>
     ${(()=>{const jac=isMember(),
-      rlc=`<div style="display:grid;gap:8px"><button class="btn ${jac?'primary':''}" data-strlc>Copy everything for RLC</button><span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as RLC presets${nd?', with this night\'s identifiers':''}. In the RLC store: paste into the presets field, Import (replaces your saved presets), then pick the vehicle, the preset, Append</span></div>`,
+      rlc=`<div style="display:grid;gap:8px"><button class="btn ${jac?'primary':''}" data-strlc>Copy everything for RLC</button><span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as RLC presets${(D2.night?.coys||[]).length?', A/B Coy once for each company':''}. In the RLC store: paste into the presets field, Import (replaces your saved presets), then pick the vehicle, the preset, Append</span></div>`,
       scr=`<div style="display:grid;gap:8px"><button class="btn ${jac?'':'primary'}" data-stcopy>Copy the script for the ${esc(v.role)}</button><span class="meta">${out.count} items, ${kg.toFixed(1)} kg. Zeus: Execute Code (ZEN) on the vehicle and paste. Debug console: look at the vehicle, paste, Local Exec. Run it once, it adds to the cargo</span>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-stempty ${s.empty?'checked':''}> Empty it first</label></div>`;
       return `<section><div class="head"><h2>Import</h2></div><div class="card" style="padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${jac?rlc+scr:scr+rlc}
-        ${out.noid.length?`<div class="note-line flush" style="color:var(--caution);grid-column:1/-1">${nd?'Identifier not set for this night':'Identifiers are set per night: pick a night above'}</div>`:''}
+        ${out.noid.length?`<div class="note-line flush" style="color:var(--caution);grid-column:1/-1">Identifier not set yet${ed?': choose it in the list below':', the Squadron HQs and JAC HQ set it'}</div>`:''}
         ${out.left.length?`<div class="note-line flush" style="grid-column:1/-1">Not in the script, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}</div></section>`})()}
     <details class="st-list" ${nd&&ed&&out.noid.length?'open':''}><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in the ${esc(v.role)}</h2> <span class="meta">${v.lines.length} lines${ed||!nd?', untick or change':''}</span></summary>
       ${list}
       <details><summary class="meta">Show the script</summary><textarea id="stores-text" class="stores-cmd" rows="10" readonly>${esc(out.text)}</textarea></details>
       ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</details>
-      ${nd&&D2.vehicles.some(x=>x.lines.some(l=>l.ident))?`<section><div class="head"><h2>Identifiers, ${esc(dayLabel(nd))}</h2></div><div class="card cefo-info">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.lines.some(l=>l.ident)).map(([x,n])=>{const ids=x.lines.map((ln,i)=>ln.ident?vehPick(D2,s,x,n,i,ln):undefined).filter(c=>c!==undefined);
+      ${nd&&D2.vehicles.some(x=>x.lines.some(l=>l.ident))?`<section><div class="head"><h2>Identifiers${coyLabel(nd)?', '+coyLabel(nd):''}</h2></div><div class="card cefo-info">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.lines.some(l=>l.ident)).map(([x,n])=>{const ids=x.lines.map((ln,i)=>ln.ident?vehPick(D2,s,x,n,i,ln):undefined).filter(c=>c!==undefined);
         return `<div><span>${esc(x.role)}${x.unit&&!/^stores$/i.test(x.unit)?` <span class="meta">${esc(x.unit)}</span>`:''}</span><span class="meta" style="${ids.some(c=>!c)?'color:var(--caution)':''}">${ids.map(c=>c?esc(storesItem(c)?.n||c):'Not set').join(', ')}</span></div>`}).join('')}</div></section>`:''}
 `}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-stveh],[data-stcopy],[data-stload],[data-stset],[data-streset],[data-stfind],[data-strlc]');if(!b||!STORES.data)return;const s=storesState(),d=b.dataset;
@@ -1785,11 +1786,13 @@ document.addEventListener('change',e=>{const t=e.target;if(!STORES.data||!t.matc
   const i=t.dataset.stpick;if(t.value==='?'){STORES.q[s.cur+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-stq="${i}"]`)?.focus(),0);return}
   if(nd&&!(stIsOr(STORES.data.vehicles[n].lines[i])&&!stCanNight())){stNightSet(n,(x,lk)=>{x.picks=x.picks||{};if(t.value)x.picks[lk[i]]=t.value;else delete x.picks[lk[i]]});return}
   (s.picks[s.cur]=s.picks[s.cur]||{})[i]=t.value;storesSave(s);route(true)});
-document.addEventListener('change',async e=>{const t=e.target;if(!STORES.data||!t.matches('[data-stnight],[data-stnightdate],[data-stcopynight]'))return;const s=storesStore();
-  if(t.matches('[data-stcopynight]')){if(!t.value)return;const d=STORES.data,src=entry('setting',`stnight|${d.tab.gid}|${t.value}`);
-    if(!src||!confirm(`Use what was set for ${dayLabel(t.value)} on ${dayLabel(d.night.date)}? It replaces this night's settings`))return;
-    if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,src)){d.night={date:d.night.date,...src};toast('Copied');route(true)}return}
-  s.night=t.value||'';storesSave(s);STORES.data=null;storesLoad();route(true)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-stcoy],[data-stcopycoy]');if(!b||!STORES.data)return;const s=storesStore(),d=STORES.data;
+  if(b.dataset.stcoy){s.coy=b.dataset.stcoy;storesSave(s);STORES.data=null;storesLoad();route(true);return}
+  const from=b.dataset.stcopycoy,src=entry('setting',`stnight|${d.tab.gid}|${from}`);if(!src){toast(`Nothing set for ${from} Coy yet`);return}
+  if(!confirm(`Take the picks and the lines left out from ${from} Coy? The identifiers of ${d.night.date} Coy stay`))return;
+  const veh={};Object.entries(src.veh||{}).forEach(([k,x])=>{const own=d.night.veh?.[k]||{},v=d.vehicles.find((y,n)=>stVk(y,n)===k),idk=new Set(v?stLineKeys(v).filter((_,i)=>v.lines[i].ident):[]);
+    const picks={};Object.entries(x.picks||{}).forEach(([lk,c])=>{if(!idk.has(lk))picks[lk]=c});Object.entries(own.picks||{}).forEach(([lk,c])=>{if(idk.has(lk))picks[lk]=c});veh[k]={picks,off:x.off||[]}});
+  if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,{veh})){d.night={...d.night,veh};toast('Copied');route(true)}});
 document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-stq]')||!STORES.data)return;const s=storesState(),key=s.cur+'|'+t.dataset.stq;STORES.q[key]=t.value;
   clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){STORES.found[key]=[];route(true);return}
     const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);STORES.found[key]=r.ok?(await r.json()).slice(0,12):[];
