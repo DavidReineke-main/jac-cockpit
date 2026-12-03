@@ -583,7 +583,7 @@ const scopes=()=>state.viewAs?new Set(state.viewAs.scopes):realScopes();
 const tierOf=sc=>sc==='all'?4:sc.startsWith('sq:')?3:/^(fl|night):/.test(sc)?2:1;
 const realTop=()=>Math.max(0,...[...realScopes()].map(tierOf));
 const isLead=()=>[...scopes()].some(x=>x==='all'||x.startsWith('sq:'));
-const showSec=k=>!pol().hide.includes('admin.'+k)&&({cycle:isLead(),roster:scopes().has('all')}[k]??true);
+const showSec=k=>!pol().hide.includes('admin.'+k)&&({cycle:isLead(),roster:scopes().has('all'),vehicles:MODE==='server'&&(scopes().has('all')||scopes().has('sq:No. 18'))}[k]??true);
 const covers=u=>{const s=realScopes();return s.has('all')||(u.startsWith('18')?s.has('sq:No. 18')||s.has('fl:'+u):s.has('sq:'+u))};
 const SQ_OF={'18':'No. 18','662':'No. 662','ALIC':'ALIC'};
 function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes(type))return false;const s=scopes();if(s.has('all'))return true;
@@ -984,7 +984,36 @@ function renderAdmin(){
       ${state.showArch?archTasks().map(taskRow).join(''):''}
       ${archTasks().length?`<div class="more"><button class="link" data-arch>${state.showArch?'Hide archive':`Archive (${archTasks().length})`}</button></div>`:''}
       ${all.length>8?`<div class="more"><button class="link" data-more>${state.showAll?'Show fewer':`Show ${all.length-8} more`}</button></div>`:''}</div></section>
-  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}`}
+  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}${showSec('vehicles')?renderVehList():''}`}
+// The vehicle list: which vehicle each position of a company drives. The Stores page shows it to the players (with the class
+// of each mission's spawner) and Setup links each stores column to a position. No. 18 Squadron HQ and JAC HQ edit it
+const VL={d:null,loading:false,draft:null,err:null};
+async function vlLoad(){if(VL.loading)return;VL.loading=true;try{const r=await fetch('/api/vehicles',{cache:'no-store'});if(!r.ok)throw new Error(r.status);VL.d=await r.json();VL.err=null}catch(e){VL.err=String(e.message||e)}VL.loading=false;route(true)}
+const vlRows=()=>VL.draft||(VL.d?.rows||[]).map(r=>({coy:r.coy||'',cs:r.cs||'',pos:r.pos||'',fam:r.fam||''}));
+function renderVehList(){const head=`<div class="head"><h2>Vehicle list</h2><span class="meta">Which vehicle each position drives, by company</span></div>`;
+  if(!VL.d){if(!VL.loading&&!VL.err)vlLoad();return `<section id="vehicles">${head}<p class="empty ${VL.err?'':'loading'}">${VL.err?'Could not read the vehicle list':'Reading the vehicle list…'}</p></section>`}
+  const d=VL.d,ms=d.missions||[],rows=vlRows(),ed=d.can_edit&&!state.viewAs,fams=Object.keys(d.fams||{}),dirty=!!VL.draft;
+  const cell=(m,f)=>{const c=d.fams?.[f]?.missions?.[m];return c?`<span class="mono">${esc(c)}</span>`:f?'<span class="meta" style="color:var(--caution)">Not in the spawner</span>':''};
+  return `<section id="vehicles">${head}
+    ${d.source==='doc'?`<p class="note-line">Read from the <a class="link" href="${esc(d.doc)}" target="_blank" rel="noopener">Google Doc</a>. ${ed?'Once you save here, the cockpit keeps its own list and the document is no longer read':''}</p>`:''}
+    <div class="card"><div class="tbl"><table><thead><tr><th>Company</th><th>Callsign</th><th>Position</th><th>Vehicle</th>${ms.map(m=>`<th>${esc(missionLabel(m))}</th>`).join('')}${ed?'<th></th>':''}</tr></thead>
+    <tbody>${rows.map((r,i)=>ed?`<tr><td><input type="text" data-vl="${i}|coy" value="${esc(r.coy)}" style="width:7em" aria-label="Company"></td><td><input type="text" data-vl="${i}|cs" value="${esc(r.cs)}" style="width:8em" aria-label="Callsign"></td>
+        <td><input type="text" data-vl="${i}|pos" value="${esc(r.pos)}" aria-label="Position"></td>
+        <td><select data-vl="${i}|fam" aria-label="Vehicle"><option value="">Choose…</option>${fams.map(f=>`<option value="${esc(f)}" ${f===r.fam?'selected':''}>${esc(f)}${Object.keys(d.fams[f].missions||{}).length?'':' (in no spawner)'}</option>`).join('')}</select></td>
+        ${ms.map(m=>`<td>${cell(m,r.fam)}</td>`).join('')}<td><button class="link" data-vldel="${i}" aria-label="Remove ${esc(r.pos)}">Remove</button></td></tr>`
+      :`<tr><td>${esc(r.coy)}</td><td class="mono">${esc(r.cs)}</td><td>${esc(r.pos)}</td><td>${esc(r.fam||'')}</td>${ms.map(m=>`<td>${cell(m,r.fam)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    ${ed?`<div class="foot" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="link" data-vladd>Add a row</button><span style="flex:1"></span>${dirty?'<button class="link" data-vlundo>Undo</button>':''}<button class="btn primary" data-vlsave ${dirty||d.source==='doc'?'':'disabled'}>Save for everyone</button></div>`
+      :'<div class="foot">No. 18 Squadron HQ and JAC HQ edit this list</div>'}</div></section>`}
+document.addEventListener('input',e=>{const t=e.target;if(!t.matches('input[data-vl]'))return;const[i,k]=t.dataset.vl.split('|');VL.draft=vlRows();VL.draft[+i][k]=t.value;
+  const b=document.querySelector('[data-vlsave]');if(b)b.disabled=false});
+document.addEventListener('change',e=>{const t=e.target;if(!t.matches('select[data-vl]'))return;const[i,k]=t.dataset.vl.split('|');VL.draft=vlRows();VL.draft[+i][k]=t.value;route(true)});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-vladd],[data-vldel],[data-vlundo],[data-vlsave]');if(!b||!VL.d)return;
+  if('vladd'in b.dataset){const r=vlRows();r.push({coy:r[r.length-1]?.coy||'',cs:'',pos:'',fam:''});VL.draft=r;route(true);return}
+  if(b.dataset.vldel){const r=vlRows();r.splice(+b.dataset.vldel,1);VL.draft=r;route(true);return}
+  if('vlundo'in b.dataset){VL.draft=null;route(true);return}
+  const rows=vlRows().map(r=>({coy:r.coy.trim(),cs:r.cs.trim(),pos:r.pos.trim(),fam:r.fam})).filter(r=>r.pos);
+  if(rows.some(r=>!r.fam)){toast('Choose a vehicle for every position');return}
+  if(await saveEntry('setting','vehlist',{rows})){VL.draft=null;VL.d=null;SST.list=null;STORES.data=null;toast('Saved. The Stores page shows it now');route(true)}});
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
@@ -1358,9 +1387,9 @@ function amStores(){if(!SST.list){if(!SST.loading)sstLoad();return `<section><di
 function amVehDoc(){const d=SST.list?.[0];if(!d?.spawn)return '';const sp=d.spawn,ms=sp.missions||[];
   return `<section><div class="head"><h2>Vehicle list</h2><a class="link" href="${esc(sp.doc)}" target="_blank" rel="noopener">Open the document</a></div>
     <div class="card"><div class="tbl"><table><thead><tr><th>Company</th><th>Callsign</th><th>Position</th><th>Vehicle</th>${ms.map(m=>`<th>${esc(missionLabel(m))}</th>`).join('')}</tr></thead>
-    <tbody>${(sp.rows||[]).map(r=>`<tr><td>${esc(r.coy)}</td><td class="mono">${esc(r.cs)}</td><td>${esc(r.pos)}</td><td>${esc(r.vehicle)} ${esc(r.type)}<br><span class="meta" style="${r.fam?'':'color:var(--caution)'}">${r.fam?esc(r.fam):'Not found in the mod'}</span></td>
+    <tbody>${(sp.rows||[]).map(r=>`<tr><td>${esc(r.coy)}</td><td class="mono">${esc(r.cs)}</td><td>${esc(r.pos)}</td><td>${r.fam?esc(r.fam):`${esc(r.vehicle||'')} ${esc(r.type||'')}<br><span class="meta" style="color:var(--caution)">Not found in the mod</span>`}</td>
       ${ms.map(m=>`<td>${r.missions?.[m]?`<span class="mono">${esc(r.missions[m].c)}</span>${r.missions[m].known===false&&/^4IB_/i.test(r.missions[m].c)?'<br><span class="meta" style="color:var(--caution)">Not in the 4IB mod: a typo in the mission?</span>':''}`:`<span class="meta" style="color:var(--caution)">Not in the spawner</span>${r.classes?.length?`<br><span class="mono meta">${r.classes.map(esc).join(', ')}</span>`:''}`}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${4+ms.length}" class="meta">Could not read the document</td></tr>`}</tbody></table></div>
-    <div class="foot">Read from the document every few minutes: change the vehicles there. Each stores column above is one of its positions</div></div></section>`}
+    <div class="foot">Edit it under <a class="link" href="#admin">Admin, Vehicle list</a> (No. 18 Squadron HQ and JAC HQ). Each stores column above is one of its positions</div></div></section>`}
 const storesItemOf=(d,c)=>d.items?.[c]||STORES.extra?.[c];
 document.addEventListener('change',async e=>{const t=e.target;if(!t.matches('[data-sstspawn],[data-sstid]')||!SST.list)return;
   if(t.dataset.sstspawn){const[di,n]=t.dataset.sstspawn.split('|').map(Number),d=SST.list[di],v=d.vehicles[n],vk=stVk(v,n);
@@ -1846,7 +1875,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',paintThem
 /* ---------- sign-in ---------- */
 /* ---------- Rules: what the posts below you may do and must do ---------- */
 const DENY_LABEL={submit:'Send entries to Google Forms',receipt:'Use the receipt tools',check:'Tick checklists and run checks',staffing:'Edit staffing',setting:'Change settings',roles:'Edit roles'};
-const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster',prep:'Night prep',loa:'LOA check',setup:'Setup'};
+const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster','admin.vehicles':'Admin: vehicle list',prep:'Night prep',loa:'LOA check',setup:'Setup'};
 const EVERY_LABEL={night:'every op night',week:'every week',once:'once'};
 function ruleTargets(){const top=realTop(),o=[],T={sq:3,fl:2,self:1},NAME={sq:'Squadron leads',fl:'Flight ICs',self:'Everyone else'},
   UNITS={sq:['No. 18','No. 662','ALIC'],fl:['No. 18','18A','18B','18C'],self:['No. 18','18A','18B','18C','No. 662','ALIC']};

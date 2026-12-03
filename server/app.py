@@ -458,7 +458,14 @@ async def add_entry(request: Request):
     etype, key, payload = body.get("type"), str(body.get("key", ""))[:100], body.get("payload")
     if etype not in ENTRY_TYPES or not key:
         raise HTTPException(400, "Unknown entry")
-    if etype == "setting" and key.startswith(("helmetowner|", "allowedwear|")):
+    if etype == "setting" and key == "vehlist":
+        # the vehicle list (Admin): No. 18 Squadron HQ and JAC HQ
+        if not can_vehlist(me):
+            raise HTTPException(403, "Only No. 18 Squadron HQ and JAC HQ edit the vehicle list")
+        rows = payload.get("rows") if isinstance(payload, dict) else None
+        if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("pos", ""), str) for r in rows):
+            raise HTTPException(400, "The vehicle list needs rows")
+    elif etype == "setting" and key.startswith(("helmetowner|", "allowedwear|")):
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set helmets and uniforms")
     elif etype == "setting" and key.startswith(("stnight|", "stspawn|")):
@@ -584,7 +591,7 @@ async def submit_form(form: str, request: Request):
 TIER = {"self": 1, "fl": 2, "sq": 3}
 POLICY_UNITS = {"No. 18", "No. 662", "ALIC", "18A", "18B", "18C"}
 DENIABLE = {"check", "submit", "receipt", "staffing", "setting", "roles"}
-PAGES = {"orbat", "admin", "prep", "loa", "setup", "admin.cycle", "admin.nights", "admin.fillins", "admin.roster"}
+PAGES = {"orbat", "admin", "prep", "loa", "setup", "admin.cycle", "admin.nights", "admin.fillins", "admin.roster", "admin.vehicles"}
 EVERY = {"night", "week", "once"}
 
 
@@ -958,6 +965,14 @@ VEHICLE_DOC = os.environ.get("VEHICLE_DOC", "1hR_FzcRtCEHDEwMqbnLI0dXo_dDfQ-fnsL
 _vdoc: dict = {"at": 0.0, "rows": None}
 
 
+async def vehicle_rows(max_age: int = CACHE_SECONDS) -> tuple[list[dict], str]:
+    """The vehicle list: as edited in the cockpit (Admin, setting 'vehlist'); until then as read from the Google Doc."""
+    own = latest_setting("vehlist")
+    if isinstance(own, dict) and isinstance(own.get("rows"), list):
+        return [dict(r) for r in own["rows"]], "cockpit"
+    return [dict(r) for r in await vehicle_doc(max_age)], "doc"
+
+
 async def vehicle_doc(max_age: int = CACHE_SECONDS) -> list[dict]:
     if _vdoc["rows"] is not None and time.time() - _vdoc["at"] < max_age:
         return _vdoc["rows"]
@@ -981,9 +996,10 @@ async def spawn_answer(pick: dict, vehicles: list[dict], fresh: bool = False) ->
     """Per stores column the position of the vehicle list it is (set in Setup as stspawn|<gid>|<vk>, '' = none; else matched
     by name), and per company the vehicle of that position with the class each mission's spawner has."""
     sp = cefo_mod.spawn_families()
-    rows = await vehicle_doc(30 if fresh else CACHE_SECONDS)
+    rows, source = await vehicle_rows(30 if fresh else CACHE_SECONDS)
     for r in rows:
-        r["fam"] = cefo_mod.resolve_family(r["vehicle"], r["type"], sp["fams"])
+        # a row edited in the cockpit names its vehicle family; one from the document has vehicle and type to resolve
+        r["fam"] = r.get("fam") or cefo_mod.resolve_family(r.get("vehicle", ""), r.get("type", ""), sp["fams"])
         f = sp["fams"].get(r["fam"]) if r["fam"] else None
         r["missions"] = {m: (f["missions"].get(m) if f else None) for m in sp["missions"]}
         r["classes"] = f["classes"] if f else []
@@ -996,7 +1012,7 @@ async def spawn_answer(pick: dict, vehicles: list[dict], fresh: bool = False) ->
         pos = got if isinstance(got, str) else cefo_mod.match_position(f"{v['unit']} {v['role']}", positions)
         veh[vk] = {"pos": pos or None, "set": isinstance(got, str),
                    "by": [r for r in rows if pos and r["pos"] == pos and (coys is None or r["coy"] in coys)]}
-    return {"missions": sp["missions"], "doc": f"https://docs.google.com/document/d/{VEHICLE_DOC}/edit", "rows": rows,
+    return {"missions": sp["missions"], "doc": f"https://docs.google.com/document/d/{VEHICLE_DOC}/edit", "rows": rows, "source": source,
             "positions": positions, "coys": coys, "veh": veh}
 
 
@@ -1046,6 +1062,11 @@ def fix_access() -> list[str]:
 def is_sqn_hq(roles: list[dict]) -> bool:
     """Squadron HQ and above: JAC HQ (all) or a squadron lead (sq:...)."""
     return any(r["scope"] == "all" or r["scope"].startswith("sq:") for r in roles)
+
+
+def can_vehlist(me: dict | None) -> bool:
+    """The vehicle list: No. 18 Squadron HQ and JAC HQ."""
+    return bool(me) and any(r["scope"] in ("all", "sq:No. 18") for r in me.get("roles", []))
 
 
 def can_fix(me: dict | None) -> bool:
@@ -1212,6 +1233,20 @@ async def warm_cefo():
 @app.get("/api/cefo")
 async def cefo(tab: str = "", fresh: int = 0):
     return await cefo_answer("cefo", tab, fresh)
+
+
+@app.get("/api/vehicles")
+async def vehicles(request: Request):
+    """The vehicle list for Admin: its rows (resolved), every vehicle family with what each mission's spawner has."""
+    me = await current(request)
+    if not me:
+        raise HTTPException(401)
+    sp = cefo_mod.spawn_families()
+    ans = await spawn_answer({"name": "", "gid": ""}, [])
+    fams = {f: {"missions": {m: x["c"] for m, x in v["missions"].items()}, "classes": v["classes"]} for f, v in sp["fams"].items()
+            if v["missions"] or any(c.lower().startswith("4ib_") for c in v["classes"])}
+    return JSONResponse({**{k: ans[k] for k in ("missions", "doc", "rows", "source")}, "fams": fams, "can_edit": can_vehlist(me)},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/stores")
