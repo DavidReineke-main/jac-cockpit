@@ -459,11 +459,9 @@ async def add_entry(request: Request):
     if etype not in ENTRY_TYPES or not key:
         raise HTTPException(400, "Unknown entry")
     if etype == "setting" and key.startswith("stnight|"):
-        # a night's stores: arsenal matching access, flight/squadron command, or the Night IC/2IC of that night
-        scopes = {r["scope"] for r in me["roles"]}
-        date = key.split("|")[-1]
-        if not (can_fix(me) or any(sc == "all" or sc.startswith(("sq:", "fl:")) or (sc.startswith("act:") and sc.endswith(":" + date)) for sc in scopes)):
-            raise HTTPException(403, "Only command, those with arsenal matching access, or the Night IC/2IC set a night's stores")
+        # a night's stores: Squadron HQs and JAC HQ
+        if not can_fix(me):
+            raise HTTPException(403, "Only the Squadron HQs and JAC HQ set a night's stores")
     elif etype == "setting" and (key == "cefoaccess" or key.startswith("cefofix|")):
         if not (can_fix(me) if key.startswith("cefofix|") else is_hq(me["roles"])):
             raise HTTPException(403, "You do not have access to the arsenal matching")
@@ -965,7 +963,8 @@ def is_sqn_hq(roles: list[dict]) -> bool:
 
 
 def can_fix(me: dict | None) -> bool:
-    return bool(me) and (is_sqn_hq(me.get("roles", [])) or str(me.get("forum_uid") or "") in fix_access())
+    """Arsenal matching and the stores of a night: Squadron HQs and JAC HQ only (the player's own 'or' choices are not edits)."""
+    return bool(me) and is_sqn_hq(me.get("roles", []))
 
 
 def fix_key(text: str) -> str:

@@ -1292,7 +1292,6 @@ function rankMay(part){const r=myRank18();if(!r)return false;const i=RANKS['18']
 /* Setup has two tabs: General, and Arsenal matching (who may fix the CEFO/Stores lines the matcher is unsure about) */
 // with "view as" the viewed post counts: Squadron HQ and above may fix (a member on the access list only as themselves)
 const amCanFix=()=>state.viewAs?isLead():!!AM.access?.can_fix;
-const amCanGrant=()=>state.viewAs?scopes().has('all'):!!AM.access?.can_grant;
 function renderSetup(sub){if(MODE==='server'&&isMember()&&!AM.access&&!AM.aLoading)amAccess();
   const am=sub==='arsenal'&&amCanFix(),tabs=amCanFix()?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['arsenal','Arsenal matching']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?'arsenal':'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
   return am?renderArsenalMatching(tabs):renderSetupGeneral(tabs)}
@@ -1321,20 +1320,14 @@ function renderArsenalMatching(tabs){
           <span class="meta">${skip?'':sel.length>1?`Player chooses from ${sel.length}`:sel.length?'One class':'Tick at least one'}</span>
           <button class="btn ${x.fix||x.choice?'':'primary'}" data-amfix="${k}" ${!skip&&!sel.length?'disabled':''}>${x.fix?'Change':x.choice?'Set for everyone':'Fix for everyone'}</button>${x.fix?`<button class="link" data-amclear="${k}" title="${x.choice?'Leave the choice to the player again':'Back to what the matcher found'}">Undo</button>`:''}</span>
         ${q!=null?`<input type="search" data-amq="${k}" value="${esc(q)}" placeholder="Search the arsenal" style="width:100%">${(AM.found[k]||[]).map(f=>`<button class="link cefo-hit" data-amset="${k}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
-  const people=[...new Map(PEOPLE.filter(p=>p.uid).map(p=>[String(p.uid),p])).values()],uids=new Set(AM.access.uids),granted=people.filter(p=>uids.has(String(p.uid)));
-  const gq=AM.grantQ.trim().toLowerCase(),hits=gq.length>1?people.filter(p=>!uids.has(String(p.uid))&&(p.name+' '+(p.rank||'')).toLowerCase().includes(gq)).slice(0,8):[];
   return head+`
   <section><div class="head"><h2>To decide</h2><span class="meta">${open.length} open</span></div>
     <div class="card list">${open.map(row).join('')||'<p class="empty" style="margin:0">Nothing open, every line is matched or fixed</p>'}</div></section>
   ${choices.length?`<section><div class="head"><h2>Choices</h2><span class="meta">${choices.length} lines where the player picks on the CEFO page. Set one to give everyone the same</span></div><div class="card list">${choices.map(row).join('')}</div></section>`:''}
   ${done.length?`<section><div class="head"><h2>Fixed</h2><span class="meta">${done.length} lines, used by the CEFO and Stores pages for everyone</span></div><div class="card list">${done.map(row).join('')}</div></section>`:''}
-  <section><div class="head"><h2>Access</h2><span class="meta">Who else may fix lines here. Squadron HQs and JAC HQ always may</span></div>
-    <div class="card list">${granted.map(p=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(pname(p))}</span><span class="meta">${esc(p.pos||'')}${p.pos&&p.sq?', ':''}${esc(p.sq||'')}</span></span><span class="right">${amCanGrant()?`<button class="link" data-amrevoke="${esc(p.uid)}">Remove</button>`:''}</span></div>`).join('')||'<p class="empty" style="margin:0">Nobody else yet</p>'}
-      ${amCanGrant()?`<div class="row" style="grid-template-columns:minmax(0,1fr)"><input type="text" id="am-grant" data-amgrant value="${esc(AM.grantQ)}" placeholder="Add a member: type a name" aria-label="Add a member">
-        ${hits.map(p=>`<button class="link cefo-hit" data-amadd="${esc(p.uid)}">${esc(pname(p))} <span class="meta">${esc(p.sq||'')}</span></button>`).join('')}</div>`:''}</div></section>`}
-async function amSaveAccess(uids){if(await saveEntry('setting','cefoaccess',uids)){AM.access.uids=uids;AM.grantQ='';route(true)}}
+  <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores of a night. Lines with “or” stay the player's choice</p>`}
 async function amFix(k,payload){const ok=await saveEntry('setting',k,payload);if(!ok)return;CEFO.data=null;CEFO.pending=null;setTimeout(cefoChecks,500);STORES.data=null;delete AM.pick[k];delete AM.q[k];delete AM.sel[k];delete AM.skip[k];toast(payload?'Fixed for everyone':'Undone');await amLoad()}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-setuptab],[data-amfix],[data-amclear],[data-amset],[data-amadd],[data-amrevoke],[data-amdef],[data-amfind]');if(!b)return;const d=b.dataset;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-setuptab],[data-amfix],[data-amclear],[data-amset],[data-amdef],[data-amfind]');if(!b)return;const d=b.dataset;
   if(d.amdef){const i=d.amdef.lastIndexOf('|'),k=d.amdef.slice(0,i),c=d.amdef.slice(i+1);AM.sel[k]=[c,...AM.sel[k].filter(x=>x!==c)];route(true);return}
   if(d.amfind){AM.q[d.amfind]='';route(true);setTimeout(()=>document.querySelector(`[data-amq="${d.amfind}"]`)?.focus(),0);return}
   if(d.setuptab!=null){location.hash=d.setuptab?'setup-'+d.setuptab:'setup';return}
@@ -1342,14 +1335,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-setu
   if(d.amclear){b.disabled=true;await amFix(d.amclear,null);return}
   if(d.amset){const i=d.amset.lastIndexOf('|'),k=d.amset.slice(0,i),c=d.amset.slice(i+1),f=(AM.found[k]||[]).find(x=>x.c===c);
     if(f&&!(AM.extra[k]=AM.extra[k]||[]).some(e=>e.c===c))AM.extra[k].push(f);amSel(AM.list.find(x=>x.key===k));if(!AM.sel[k].includes(c))AM.sel[k].push(c);delete AM.q[k];route(true);return}
-  if(d.amadd){await amSaveAccess([...new Set([...AM.access.uids,String(d.amadd)])]);return}
-  if(d.amrevoke){await amSaveAccess(AM.access.uids.filter(u=>u!==String(d.amrevoke)));return}});
+});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.matches('[data-amskip]')){AM.skip[t.dataset.amskip]=t.checked;route(true);return}
   if(!t.matches('[data-amopt]'))return;const i=t.dataset.amopt.lastIndexOf('|'),k=t.dataset.amopt.slice(0,i),c=t.dataset.amopt.slice(i+1),sel=amSel(AM.list.find(x=>x.key===k));
   AM.sel[k]=t.checked?[...sel.filter(x=>x!==c),c]:sel.filter(x=>x!==c);route(true)});
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.matches('[data-amgrant]')){AM.grantQ=t.value;route(true);return}
   if(!t.matches('[data-amq]'))return;const k=t.dataset.amq;AM.q[k]=t.value;
   clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){AM.found[k]=[];route(true);return}
     const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);AM.found[k]=r.ok?(await r.json()).slice(0,12):[];
@@ -1612,7 +1603,9 @@ const storesSave=s=>store('jac-stores-v1',s);
    above all the vehicle identifiers, which differ per vehicle and night. Without a night the picks are your own, in this browser */
 function storesNight(){const s=storesStore();if(s.night===undefined){const n=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY)))[0];return n||''}return s.night}
 const stNightChoices=()=>{const a=opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+21*DAY))),n=storesNight();return n&&!a.includes(n)?[...a,n].sort():a};
-const stCanNight=d=>MODE==='server'&&isMember()&&(amCanFix()||[...scopes()].some(x=>x==='all'||/^(sq|fl):/.test(x)||x.startsWith('act:')&&x.endsWith(':'+d)));
+// a night is set by the Squadron HQs and JAC HQ; a line with 'or' (A or B, A/B) stays everyone's own choice on top of it
+const stCanNight=()=>MODE==='server'&&isMember()&&amCanFix();
+const stIsOr=ln=>!ln.ident&&ln.opts.length+(ln.alts||[]).length>1&&CHOICE_RX.test(ln.text);
 async function storesLoad(fresh){if(STORES.loading)return;STORES.loading=true;STORES.err=null;busy(1);const tab=storesStore().tab||'',night=storesNight();
   try{const r=await fetch(`/api/stores?tab=${encodeURIComponent(tab)}${night?'&night='+night:''}${fresh?'&fresh=1':''}`,{cache:'no-store'});
     if(r.status===404&&tab){const s=storesStore();delete s.tab;storesSave(s);STORES.loading=false;busy(-1);return storesLoad(fresh)}
@@ -1628,7 +1621,8 @@ const stVk=(v,n)=>n+'|'+v.unit+' / '+v.role;
 function stLineKeys(v){const c={};return v.lines.map(l=>{const k=l.text.toLowerCase().replace(/\s+/g,' ').trim();c[k]=(c[k]||0)+1;return c[k]>1?k+'#'+c[k]:k})}
 // the class of line i of vehicle n in data d: the night's choice, else yours (no night), else the default; identifiers have no default
 function vehPick(d,s,v,n,i,ln){const ok=p=>p&&(ln.opts.includes(p)||(ln.alts||[]).includes(p)||d.items[p]||STORES.extra[p]);
-  const p=d.night?d.night.veh?.[stVk(v,n)]?.picks?.[stLineKeys(v)[i]]:s.picks?.[d.tab.gid+'|'+stVk(v,n)]?.[i];
+  const own=s.picks?.[d.tab.gid+'|'+stVk(v,n)]?.[i],p=d.night?d.night.veh?.[stVk(v,n)]?.picks?.[stLineKeys(v)[i]]:own;
+  if(d.night&&stIsOr(ln)&&ok(own))return own;
   if(ok(p))return p;return ln.how==='skip'||ln.ident?null:ln.opts[0]||null}
 function vehOff(d,s,v,n){if(d.night){const off=new Set(d.night.veh?.[stVk(v,n)]?.off||[]),lk=stLineKeys(v);return new Set(lk.map((k,i)=>off.has(k)?i:-1).filter(i=>i>=0))}return new Set(s.off?.[d.tab.gid+'|'+stVk(v,n)]||[])}
 const curN=s=>STORES.data.vehicles.findIndex((v,n)=>storesKey(v,n)===s.cur);
@@ -1666,11 +1660,11 @@ function renderStores(){
   if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus or presets for RLC')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
   const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
-  const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight(nd):true,ro=nd&&!ed?'disabled':'';
+  const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight():true,ro=nd&&!ed?'disabled':'';
   const units=[...new Set(D2.vehicles.map(x=>x.unit))];
-  const fx=amCanFix()&&ed,row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1||ln.ident;
+  const fx=amCanFix()&&ed,row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1||ln.ident||stIsOr(ln);
     const sel=ln.ident?`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}><option value="">${nd?'Choose the identifier for this night':'Set per night'}</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}</select>`
-      :`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}>${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
+      :`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${stIsOr(ln)?'':ro}>${[...new Set([...ln.opts,...(stIsOr(ln)?ln.alts||[]:[]),...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
     const q=STORES.q[k+'|'+i];
     return `<div class="row cefo-row ${off.has(i)||skip?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
       ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} ${ro} aria-label="Load ${esc(ln.text)}">`}
@@ -1685,7 +1679,7 @@ function renderStores(){
   return `${pageHead('Stores',`The ${esc(v.role)}${v.unit&&!/^stores$/i.test(v.unit)?` (${esc(v.unit)})`:''} column of the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>. Untick what stays out, copy, run it on the vehicle`,tools)}
     <div class="st-night card"><label class="tab-pick"><span class="meta">Night</span><select data-stnight><option value="" ${nd?'':'selected'}>No night: my own picks</option>${stNightChoices().map(d=>`<option value="${d}" ${d===nd?'selected':''}>${esc(dayLabel(d))}</option>`).join('')}</select></label>
       <label class="tab-pick"><span class="meta">Other date</span><input type="date" data-stnightdate value="${esc(nd)}"></label>
-      <span class="meta" style="flex:1;min-width:200px">${nd?(ed?`What you set here is for everyone on ${esc(dayLabel(nd))}, on the ${esc(D2.tab.name)} only`:`Set by command or the Night IC for ${esc(dayLabel(nd))}. Read only for you`):'Your own picks, in this browser. Pick a night to set the identifiers for everyone'}</span>
+      <span class="meta" style="flex:1;min-width:200px">${nd?(ed?`What you set here is for everyone on ${esc(dayLabel(nd))}, on the ${esc(D2.tab.name)} only`:`Set by the Squadron HQs and JAC HQ for ${esc(dayLabel(nd))}. Only the lines with “or” are yours to choose`):'Your own picks, in this browser. Pick a night to set the identifiers for everyone'}</span>
       ${nd&&ed?(()=>{const prev=Object.keys(entriesOf('setting')).filter(x=>x.startsWith(`stnight|${D2.tab.gid}|`)).map(x=>x.split('|')[2]).filter(x=>x!==nd).sort().reverse();
         return prev.length?`<label class="tab-pick"><span class="meta">Copy from</span><select data-stcopynight><option value="">Another night…</option>${prev.map(x=>`<option value="${x}">${esc(dayLabel(x))}</option>`).join('')}</select></label>`:''})():''}</div>
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>{const miss=nd&&x.lines.some((ln,i)=>ln.ident&&!vehPick(D2,s,x,n,i,ln));return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}${miss?' <i class="dot-alert" title="Identifier not set for this night"></i>':''}</button>`}).join('')}</div></div>`).join('')}</div>
@@ -1724,7 +1718,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!STORES.data||!t.matc
     if(nd){stNightSet(n,(x,lk)=>{const o=new Set(x.off||[]);t.checked?o.delete(lk[i]):o.add(lk[i]);x.off=[...o]});return}
     const o=new Set(s.off[s.cur]||[]);t.checked?o.delete(i):o.add(i);s.off[s.cur]=[...o];storesSave(s);route(true);return}
   const i=t.dataset.stpick;if(t.value==='?'){STORES.q[s.cur+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-stq="${i}"]`)?.focus(),0);return}
-  if(nd){stNightSet(n,(x,lk)=>{x.picks=x.picks||{};if(t.value)x.picks[lk[i]]=t.value;else delete x.picks[lk[i]]});return}
+  if(nd&&!(stIsOr(STORES.data.vehicles[n].lines[i])&&!stCanNight())){stNightSet(n,(x,lk)=>{x.picks=x.picks||{};if(t.value)x.picks[lk[i]]=t.value;else delete x.picks[lk[i]]});return}
   (s.picks[s.cur]=s.picks[s.cur]||{})[i]=t.value;storesSave(s);route(true)});
 document.addEventListener('change',async e=>{const t=e.target;if(!STORES.data||!t.matches('[data-stnight],[data-stnightdate],[data-stcopynight]'))return;const s=storesStore();
   if(t.matches('[data-stcopynight]')){if(!t.value)return;const d=STORES.data,src=entry('setting',`stnight|${d.tab.gid}|${t.value}`);
