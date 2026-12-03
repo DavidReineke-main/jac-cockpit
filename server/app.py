@@ -1052,7 +1052,8 @@ def UNSURE(ln: dict) -> bool:
 
 def IS_CHOICE(ln: dict) -> bool:
     """A 'Choose: A or B' line with more than one class: the player picks, unless it is set for everyone in Setup."""
-    return len(ln.get("opts", [])) > 1 and bool(CHOICE.search(ln["text"])) and not UNSURE(ln)
+    # a personal helmet line has its own step on the CEFO page (owners in Setup, Personal helmets): nothing to decide here
+    return len(ln.get("opts", [])) > 1 and bool(CHOICE.search(ln["text"])) and not UNSURE(ln) and not ln.get("personal")
 
 
 _review: dict = {"at": 0, "list": None}
