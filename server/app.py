@@ -949,15 +949,55 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
         ab = bool(re.search(r"\bA\s*/\s*B\b", pick["name"], re.I))
         key = (night if night in ("A", "B") else "A") if ab else "std"
         extra["night"] = {"date": key, "coys": ["A", "B"] if ab else [], **(latest_setting(f"stnight|{pick['gid']}|{key}") or {})}
-        # which vehicle to spawn for each column: set in Setup (stspawn|<gid>|<n>|<unit> / <role>), else guessed from the spawner's list
-        sp = cefo_mod.spawn_families()
-        extra["spawn"] = {"missions": sp["missions"], "fams": sp["fams"], "veh": {}}
-        for n, v in enumerate(out["vehicles"]):
-            vk = f"{n}|{v['unit']} / {v['role']}"
-            got = latest_setting(f"stspawn|{pick['gid']}|{vk}")
-            fam = got if got is not None else cefo_mod.guess_family(f"{v['unit']} {v['role']}", sp["fams"])
-            extra["spawn"]["veh"][vk] = {"fam": fam or None, "set": got is not None}
+        extra["spawn"] = await spawn_answer(pick, out["vehicles"])
     return JSONResponse({**out, "tab": pick, "tabs": tabs, **extra}, headers={"Cache-Control": "no-store"})
+
+
+# the 4IB vehicle list (a Google Doc): which vehicle each position of a company drives; the source of truth for the Stores
+VEHICLE_DOC = os.environ.get("VEHICLE_DOC", "1hR_FzcRtCEHDEwMqbnLI0dXo_dDfQ-fnsL3wSMKi5WA")
+_vdoc: dict = {"at": 0.0, "rows": None}
+
+
+async def vehicle_doc(max_age: int = CACHE_SECONDS) -> list[dict]:
+    if _vdoc["rows"] is not None and time.time() - _vdoc["at"] < max_age:
+        return _vdoc["rows"]
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+            r = await c.get(f"https://docs.google.com/document/d/{VEHICLE_DOC}/export", params={"format": "txt"})
+        if r.status_code == 200 and "text/plain" in r.headers.get("content-type", ""):
+            _vdoc.update(at=time.time(), rows=cefo_mod.parse_vehicle_doc(r.content.decode("utf-8-sig", "replace")))
+    except httpx.HTTPError:
+        pass
+    return _vdoc["rows"] or []
+
+
+def coys_of_tab(name: str) -> list[str] | None:
+    """The companies a stores tab is for: 'A/B Coy Stores' -> A/B Coy, 'C Coy Stores' -> C Coy, others (FSG, JAC) -> all."""
+    m = re.match(r"^\s*([A-Z](?:\s*/\s*[A-Z])*)\s+Coy\b", name, re.I)
+    return [m.group(1).replace(" ", "").upper() + " Coy"] if m else None
+
+
+async def spawn_answer(pick: dict, vehicles: list[dict], fresh: bool = False) -> dict:
+    """Per stores column the position of the vehicle list it is (set in Setup as stspawn|<gid>|<vk>, '' = none; else matched
+    by name), and per company the vehicle of that position with the class each mission's spawner has."""
+    sp = cefo_mod.spawn_families()
+    rows = await vehicle_doc(30 if fresh else CACHE_SECONDS)
+    for r in rows:
+        r["fam"] = cefo_mod.resolve_family(r["vehicle"], r["type"], sp["fams"])
+        f = sp["fams"].get(r["fam"]) if r["fam"] else None
+        r["missions"] = {m: (f["missions"].get(m) if f else None) for m in sp["missions"]}
+        r["classes"] = f["classes"] if f else []
+    positions = list(dict.fromkeys(r["pos"] for r in rows))
+    coys = coys_of_tab(pick["name"])
+    veh = {}
+    for n, v in enumerate(vehicles):
+        vk = f"{n}|{v['unit']} / {v['role']}"
+        got = latest_setting(f"stspawn|{pick['gid']}|{vk}")
+        pos = got if isinstance(got, str) else cefo_mod.match_position(f"{v['unit']} {v['role']}", positions)
+        veh[vk] = {"pos": pos or None, "set": isinstance(got, str),
+                   "by": [r for r in rows if pos and r["pos"] == pos and (coys is None or r["coy"] in coys)]}
+    return {"missions": sp["missions"], "doc": f"https://docs.google.com/document/d/{VEHICLE_DOC}/edit", "rows": rows,
+            "positions": positions, "coys": coys, "veh": veh}
 
 
 async def helmet_owners(helmets: list[dict]) -> dict:

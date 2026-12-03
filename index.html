@@ -1333,6 +1333,9 @@ function renderArsenalMatching(tabs){
   <p class="note-line">Only the Squadron HQs and JAC HQ fix lines here and set the stores (identifiers per vehicle). Lines with “or” stay the player's choice</p>`}
 // Stores, per tab (A/B Coy: per company) and vehicle: which vehicle to spawn and its identifier. Players never see this
 const SST={list:null,loading:false};
+// what to spawn for a stores column, per company: callsign, position, vehicle, and the class of each mission's spawner
+function spawnLines(d,sp,cls){const ms=d.spawn?.missions||[];if(!sp?.by?.length)return sp?.pos?'Nothing for this position':'';
+  return sp.by.map(r=>`<b>${esc(r.coy)}</b> ${esc(r.cs)}: ${esc(r.fam||r.vehicle+' '+r.type)}${ms.map(m=>r.missions?.[m]?`<br>${esc(missionLabel(m))}: ${cls?`<span class="mono">${esc(r.missions[m].c)}</span>`:esc(r.missions[m].n)}`:`<br>${esc(missionLabel(m))}: <span style="color:var(--caution)">not in the spawner</span>`).join('')}`).join('<br>')}
 const missionLabel=m=>{const[a,b]=m.split('.');return a.replace(/^(Operation|Updated)_/i,'').replace(/_/g,' ')+(b?' ('+b.replace(/^.*_/,'').replace(/^./,x=>x.toUpperCase())+')':'')};
 async function sstLoad(){if(SST.loading)return;SST.loading=true;busy(1);try{
   const first=await fetch('/api/stores',{cache:'no-store'}).then(r=>r.json()),tabs=first.tabs||[first.tab],out=[];
@@ -1344,16 +1347,24 @@ function amStores(){if(!SST.list){if(!SST.loading)sstLoad();return `<section><di
   const miss=sstMissing(),ms=SST.list[0]?.spawn?.missions||[],fams=Object.keys(SST.list[0]?.spawn?.fams||{});
   return `<section><div class="head"><h2>Stores: vehicles and identifiers</h2><span class="meta" style="${miss?'color:var(--caution)':''}">${miss?miss+' identifier'+(miss>1?'s':'')+' not set':'All identifiers set'}</span></div>
     ${SST.list.map((d,di)=>`<h3 style="margin:16px 0 8px;font-size:14px;font-weight:500">${esc(d.tab.name)}${coyLabel(d.night?.date)?' · '+esc(coyLabel(d.night.date)):''}</h3><div class="card list" style="margin-bottom:12px">
-      ${d.vehicles.map((v,n)=>{const vk=stVk(v,n),sp=d.spawn?.veh?.[vk]||{},keys=stLineKeys(v),fam=sp.fam?d.spawn.fams[sp.fam]:null;
+      ${d.vehicles.map((v,n)=>{const vk=stVk(v,n),sp=d.spawn?.veh?.[vk]||{},keys=stLineKeys(v);
         return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);align-items:start"><span><span class="t">${esc(v.role)}</span><span class="meta">${esc(/^stores$/i.test(v.unit)?'':v.unit)}</span></span>
-          <span style="display:grid;gap:4px"><select data-sstspawn="${di}|${n}" aria-label="Vehicle to spawn for ${esc(v.role)}"><option value="">No vehicle</option>${fams.map(f=>`<option value="${esc(f)}" ${f===sp.fam?'selected':''}>${esc(f)}</option>`).join('')}</select>
-            <span class="meta">${fam?ms.map(m=>fam[m]?`${esc(missionLabel(m))}: <span class="mono">${esc(fam[m].c)}</span>`:`${esc(missionLabel(m))}: <span style="color:var(--caution)">not in the spawner</span>`).join('<br>'):''}${sp.fam&&!sp.set?'<br><span style="color:var(--caution)">Guessed from the name, check it</span>':''}</span></span>
+          <span style="display:grid;gap:4px"><select data-sstspawn="${di}|${n}" aria-label="Position in the vehicle list for ${esc(v.role)}"><option value="" ${sp.set&&!sp.pos?'selected':''}>Not in the vehicle list</option>${(d.spawn?.positions||[]).map(p=>`<option value="${esc(p)}" ${p===sp.pos?'selected':''}>${esc(p)}</option>`).join('')}</select>
+            <span class="meta">${spawnLines(d,sp,true)}${sp.pos&&!sp.set?'<br>Matched by name':''}</span></span>
           <span style="display:grid;gap:4px">${v.lines.map((ln,j)=>ln.ident?(()=>{const c=d.night?.veh?.[vk]?.picks?.[keys[j]];return `<select data-sstid="${di}|${n}|${j}" aria-label="${esc(ln.text)} for ${esc(v.role)}" ${c?'':'style="border-color:var(--caution)"'}><option value="">${esc(ln.text)}: not set</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(storesItemOf(d,o)?.n||o)}</option>`).join('')}</select>`})():'').join('')||'<span class="meta">No identifier</span>'}</span></div>`}).join('')}</div>`).join('')}
-    <p class="note-line">The Stores page shows each player the vehicle to spawn (the variant of the mission) and puts the identifier into the RLC presets</p></section>`}
+    <p class="note-line">The Stores page shows each player the vehicle to spawn (the variant of the mission) and puts the identifier into the RLC presets</p></section>
+  ${amVehDoc()}`}
+// the 4IB vehicle list as read from its document, and what each line resolves to
+function amVehDoc(){const d=SST.list?.[0];if(!d?.spawn)return '';const sp=d.spawn,ms=sp.missions||[];
+  return `<section><div class="head"><h2>Vehicle list</h2><a class="link" href="${esc(sp.doc)}" target="_blank" rel="noopener">Open the document</a></div>
+    <div class="card"><div class="tbl"><table><thead><tr><th>Company</th><th>Callsign</th><th>Position</th><th>Vehicle</th>${ms.map(m=>`<th>${esc(missionLabel(m))}</th>`).join('')}</tr></thead>
+    <tbody>${(sp.rows||[]).map(r=>`<tr><td>${esc(r.coy)}</td><td class="mono">${esc(r.cs)}</td><td>${esc(r.pos)}</td><td>${esc(r.vehicle)} ${esc(r.type)}<br><span class="meta" style="${r.fam?'':'color:var(--caution)'}">${r.fam?esc(r.fam):'Not found in the mod'}</span></td>
+      ${ms.map(m=>`<td>${r.missions?.[m]?`<span class="mono">${esc(r.missions[m].c)}</span>${r.missions[m].known===false&&/^4IB_/i.test(r.missions[m].c)?'<br><span class="meta" style="color:var(--caution)">Not in the 4IB mod: a typo in the mission?</span>':''}`:`<span class="meta" style="color:var(--caution)">Not in the spawner</span>${r.classes?.length?`<br><span class="mono meta">${r.classes.map(esc).join(', ')}</span>`:''}`}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${4+ms.length}" class="meta">Could not read the document</td></tr>`}</tbody></table></div>
+    <div class="foot">Read from the document every few minutes: change the vehicles there. Each stores column above is one of its positions</div></div></section>`}
 const storesItemOf=(d,c)=>d.items?.[c]||STORES.extra?.[c];
 document.addEventListener('change',async e=>{const t=e.target;if(!t.matches('[data-sstspawn],[data-sstid]')||!SST.list)return;
   if(t.dataset.sstspawn){const[di,n]=t.dataset.sstspawn.split('|').map(Number),d=SST.list[di],v=d.vehicles[n],vk=stVk(v,n);
-    if(await saveEntry('setting',`stspawn|${d.tab.gid}|${vk}`,t.value)){SST.list.filter(x=>x.tab.gid===d.tab.gid).forEach(x=>{x.spawn.veh[vk]={fam:t.value||null,set:true}});STORES.data=null;route(true)}return}
+    if(await saveEntry('setting',`stspawn|${d.tab.gid}|${vk}`,t.value)){SST.list=null;STORES.data=null;route(true)}return}
   const[di,n,j]=t.dataset.sstid.split('|').map(Number),d=SST.list[di],v=d.vehicles[n],vk=stVk(v,n),veh=JSON.parse(JSON.stringify(d.night?.veh||{})),x=veh[vk]=veh[vk]||{picks:{},off:[]};
   x.picks=x.picks||{};const lk=stLineKeys(v)[j];if(t.value)x.picks[lk]=t.value;else delete x.picks[lk];
   if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,{veh})){d.night={...d.night,veh};STORES.data=null;route(true)}});
@@ -1738,7 +1749,7 @@ async function rlcExport(only){const s=storesStore(),tabs=STORES.data.tabs||[STO
   if(only!=null)all.push(STORES.data);else for(const d of first){if(!d)continue;all.push(d);for(const c of (d.night?.coys||[]).slice(1)){const x=await get(d.tab.gid,c);if(x)all.push(x)}}
   all.forEach(d=>{if(!d)return;const sfx=(d.night?.coys||[]).length?' '+coyLabel(d.night.date):'';d.vehicles.forEach((v,n)=>{if(only!=null&&n!==only)return;const off=vehOff(d,s,v,n),sum=new Map();
     v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=vehPick(d,s,v,n,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
-    if(!sum.size)return;const fm=d.spawn?.veh?.[stVk(v,n)]?.fam,base=rlcName(d.tab,v)+sfx+(fm&&!rlcName(d.tab,v).toLowerCase().includes(fm.toLowerCase())?' ['+fm.replace(/[!^]/g,'')+']':'');let nm=base,k=2;while(names.has(nm))nm=base+' '+k++;names.add(nm);nv++;
+    if(!sum.size)return;const fm=[...new Set((d.spawn?.veh?.[stVk(v,n)]?.by||[]).map(r=>r.fam).filter(Boolean))].join(' / '),base=rlcName(d.tab,v)+sfx+(fm&&!rlcName(d.tab,v).toLowerCase().includes(fm.toLowerCase())?' ['+fm.replace(/[!^]/g,'')+']':'');let nm=base,k=2;while(names.has(nm))nm=base+' '+k++;names.add(nm);nv++;
     out.push('^'+nm);sum.forEach((q,c)=>{if(!/[!^]/.test(c))out.push(c,String(q))})})});
   return{text:out.join('!'),count:nv,tabs:first.filter(Boolean).length}}
 // SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
@@ -1781,8 +1792,8 @@ function renderStores(){
       <span class="meta" style="flex:1;min-width:200px">Your company</span></div>`:''}
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>`<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}</button>`).join('')}</div></div>`).join('')}</div>
     ${(()=>{const how=`In the RLC store: paste into the presets field and press Import (that replaces your saved RLC presets). Then pick the vehicle as inventory, the preset, and Append`;
-      const sp=D2.spawn?.veh?.[stVk(v,vn)],fam=sp?.fam?D2.spawn.fams[sp.fam]:null,ms=D2.spawn?.missions||[];
-      const spawn=`<section><div class="head"><h2>Spawn</h2></div><div class="card" style="padding:16px;display:grid;gap:6px">${fam?`<span class="t">${esc(sp.fam)}</span>${ms.filter(m=>fam[m]).map(m=>`<span class="meta">${esc(missionLabel(m))}: ${esc(fam[m].n)} <span class="mono">${esc(fam[m].c)}</span></span>`).join('')}`:'<span class="meta">No vehicle set for this column</span>'}</div></section>`;
+      const sp=D2.spawn?.veh?.[stVk(v,vn)];
+      const spawn=`<section><div class="head"><h2>Spawn</h2></div><div class="card" style="padding:16px;display:grid;gap:6px;line-height:1.6">${sp?.by?.length?`<span class="meta" style="color:inherit">${spawnLines(D2,sp,false)}</span>`:'<span class="meta">Not in the vehicle list</span>'}</div></section>`;
       return spawn+`<section><div class="head"><h2>RLC presets</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
         <div style="display:grid;gap:8px;align-content:start"><button class="btn ${isMember()?'primary':''}" data-strlc>Copy everything</button><span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs${(D2.night?.coys||[]).length?', A/B Coy once for each company':''}</span></div>
         <div style="display:grid;gap:8px;align-content:start"><button class="btn ${isMember()?'':'primary'}" data-strlc="one">Copy only the ${esc(v.role)}${coyLabel(nd)?' ('+esc(coyLabel(nd))+')':''}</button><span class="meta">${out.count} different items</span></div>

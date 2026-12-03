@@ -312,42 +312,116 @@ VEHICLES = ALLOWED.with_name("vehicles.json")
 _veh: dict = {"mtime": None}
 
 
+COLOUR = re.compile(r"\s*\((?:W|D|WD|Wd|Green|Sand|Desert|Woodland)\)\s*$")
+
+
+def fam_of(c: str, n: str) -> str:
+    """A vehicle's family: its display name without the colour ('Husky HMG (W)' -> 'Husky HMG'); without a name the class
+    without its colour suffix."""
+    if n and n != c:
+        return COLOUR.sub("", n).strip()
+    return re.sub(r"_(?:WD|Wd|W|D|Dd|Green|Sand)(?:_[A-Z])?$", "", c)
+
+
 def spawn_families() -> dict:
-    """The vehicles the missions' spawner (VVS) offers, by family: the display name without its colour, '(W)' or '(D)'.
-    {family: {mission: {"c": class, "n": name}}}; 'missions' as the files name them."""
+    """Our vehicles by family: the 4IB mod's and whatever the missions' spawner (VVS) lists.
+    fams: {family: {"classes": [...], "missions": {mission: {"c", "n"}}}} (missions: the spawner of that mission has it)."""
     m = (VEHICLES.stat().st_mtime if VEHICLES.exists() else None, allowed()["mtime"])
     if m != _veh["mtime"]:
         names = json.loads(VEHICLES.read_text()) if m[0] else {}
         vvs = json.loads(ALLOWED.read_text()).get("vvs", {}) if ALLOWED.exists() else {}
         fams: dict = {}
+        for c, e in names.items():
+            if c.lower().startswith(("4ib_", "rksla3_foxhound_4ib")):
+                fams.setdefault(fam_of(c, e["n"]), {"classes": [], "missions": {}})["classes"].append(c)
         for mission, classes in vvs.items():
             for c in classes:
                 n = names.get(c, {}).get("n") or c
-                fam = re.sub(r"\s*\((?:W|D|WD|Wd|Green|Sand|Desert|Woodland)\)\s*$", "", n).strip()
-                if fam == c:  # no display name: the class without its colour ('_WD', '_D', '_Green')
-                    fam = re.sub(r"_(?:WD|Wd|W|D|Dd|Green|Sand)(?:_[A-Z])?$", "", c)
-                fams.setdefault(fam, {}).setdefault(mission, {"c": c, "n": n})
-        _veh.update(mtime=m, fams=dict(sorted(fams.items(), key=lambda x: x[0].lower())), missions=list(vvs))
+                f = fams.setdefault(fam_of(c, n), {"classes": [], "missions": {}})
+                if c not in f["classes"]:
+                    f["classes"].append(c)
+                f["missions"].setdefault(mission, {"c": c, "n": n, "known": c in names})
+        _veh.update(mtime=m, fams=dict(sorted(fams.items(), key=lambda x: x[0].lower())), missions=list(vvs), names=names)
     return _veh
 
 
-# words the sheet uses for a vehicle the spawner names differently
-VEH_WORDS = {"boxer": "stryker icv", "logi": "logi", "50.cal": "m2", "ambulance": "mev", "medical": "mev", "passenger": ""}
+# words of the vehicle list ('Coyote', 'FSG GMG LOGI') as the mod names its vehicles
+VEH_WORDS = {"pax": "passenger", "logistics": "logi", "gmg": "gmg mk 19", "hmg": "hmg m2", "foxhound": "foxhound rksla3"}
 
 
-def guess_family(text: str, fams: dict) -> str | None:
-    """The spawner family a stores column most likely means ('Husky Logi' -> 'Husky Logi HMG'), or None."""
-    t = text.lower()
-    for k, v in VEH_WORDS.items():
-        t = t.replace(k, f"{k} {v}")
-    want = words(t)
+def resolve_family(vehicle: str, typ: str, fams: dict) -> str | None:
+    """The family a line of the vehicle list means: 'Coyote' + 'PAX HMG' -> 'Coyote Passenger HMG'.
+    Every word of the family has to fit; most fitting words win, then a family the spawner has, then the shorter name."""
+    t = f"{vehicle} {'' if typ.strip().upper() in ('N/A', 'NA', '-') else typ}".lower()
+    want = set()
+    for w in re.findall(r"[a-z0-9]+", t):
+        want |= set(VEH_WORDS.get(w, w).split()) | {w}
+    veh = vehicle.lower().split()[0] if vehicle.strip() else ""
+    best = None
+    for fam, f in fams.items():
+        have = {w for w in re.findall(r"[a-z0-9]+", fam.lower()) if w not in ("4ib",)}
+        if not veh or veh not in have or not have <= want | {"m2", "icv"} - set():
+            continue
+        hit = len(have & want)
+        key = (hit, bool(f["missions"]), -len(have))
+        if best is None or key > best[0]:
+            best = (key, fam)
+    return best[1] if best else None
+
+
+def parse_vehicle_doc(text: str) -> list[dict]:
+    """The 4IB vehicle list (a Google Doc as text): per company a table Callsign, Position, Vehicle, Type."""
+    rows, coy, cells = [], "", None
+    def flush():
+        if cells:
+            for k in range(0, len(cells) - 3, 4):
+                cs, pos, veh, typ = cells[k:k + 4]
+                if pos:
+                    rows.append({"coy": coy, "cs": cs, "pos": pos, "vehicle": veh, "type": typ})
+    for raw in text.replace("\ufeff", "").splitlines():
+        line = " ".join(raw.split())
+        m = re.match(r"^([A-Z](?:\s*/\s*[A-Z])*)\s+Company$", line, re.I)
+        if m and not raw.startswith("\t"):
+            flush()
+            coy, cells = m.group(1).replace(" ", "") + " Coy", None
+            continue
+        if line.lower() == "callsign":
+            cells = []
+            continue
+        if cells is None:
+            continue
+        cells.append(line)
+        if len(cells) == 3 and cells == ["Position", "Vehicle", "Type"]:
+            cells = []
+    flush()
+    return rows
+
+
+# a stores column and a position of the vehicle list: the words they share ('Platoon Sgt' ~ '7 Platoon Sgt')
+POS_WORDS = {"sergeant": "sgt", "cqms": "cqsm", "csm": "csm", "mechanised": "section", "medical": "med", "ambulance": "med",
+             "mortar": "mortar", "guns": "fsg"}
+
+
+def match_position(text: str, positions: list[str]) -> str | None:
+    def ws(x):
+        out = set()
+        for w in re.findall(r"[a-z0-9]+", x.lower()):
+            out |= {w, POS_WORDS.get(w, w)}
+        if "company sergeant major" in x.lower():
+            out.add("csm")
+        if re.search(r"\bsection\b|mechanised", x, re.I):
+            out.add("commanders")
+        return out - {"stores", "vehicle", "no", "squadron", "the", "of", "company", "major", "1", "2", "3", "7"}
+    want = ws(text)
     best, score = None, 0.0
-    for fam in fams:
-        have = words(fam)
-        sc = len(want & have) / len(have) if have else 0
-        if sc > score:
-            best, score = fam, sc
-    return best if score >= 0.5 else None
+    for p in positions:
+        have = ws(p)
+        if not have:
+            continue
+        sc = len(want & have) / len(have)
+        if sc > score or (sc == score and best and len(have) > len(ws(best))):
+            best, score = p, sc
+    return best if score >= 0.99 else None
 
 
 def item_view(e: dict, wanted: set[str]) -> dict:
