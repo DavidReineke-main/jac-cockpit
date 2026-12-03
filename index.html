@@ -1442,6 +1442,12 @@ function softDefault(role){const b=c=>(CEFO.data.berets||[]).find(x=>x.c.toLower
   const c=/662|AAC/.test(u)?b('4IB_Beret_AAC'):/Medical|RAMC|3 MED/i.test(u)?b(off?'4IB_Beret_RAMCoff':'4IB_Beret_RAMC'):/SCOTS|RSDG/i.test(u)?b('4IB_Beret_RSDG'):/YORK|Infantry/i.test(u)?b('4IB_Beret_YORKS'):/12 MI/i.test(u)?b('4IB_Beret_12MI'):b(off?'4IB_Beret_RAFoff':wo?'4IB_Beret_RAFwo':'4IB_Beret_RAFenl');
   return c||info('softcap')[0]?.pick?.[0]||null}
 const SOFT_RX=/beret|boonie|bushhat/i;
+// uniforms of the role's own unit first: its flight suit (No. 18 pilot or crew, 662), then its UBAC and rolled UBAC
+function uniformRank(role){const u=role.unit,r=role.role;
+  const own=/No\. 18/.test(u)?[new RegExp('^Flight_Suit_RAF1_uniform_'+(/crew/i.test(r)?'Crew':'Pilot'),'i'),/^Flight_Suit_RAF1/i,/_RAF$/i]
+    :/662/.test(u)?[/^Flight_Suit_AAC/i,/_AAC$/i]:/ALIC/.test(u)?[new RegExp('_RAFR_'+(/jtac/i.test(r)?'JTAC':'FAC')+'$','i'),/_RAFR(_\w+)?$/i]
+    :/Medical|3 MED|RAMC/i.test(u)?[/_RAMS$/i]:/SCOTS|RSDG/i.test(u)?[/_SDG$/i]:/YORK|Infantry/i.test(u)?[/_RYorks$/i]:/12 MI/i.test(u)?[/_12MI$/i]:/JAC HQ/.test(u)?[/_RAF$/i]:[];
+  return c=>{const i=own.findIndex(x=>x.test(c));return i<0?(/^BZD_UBAC(_Rolled)?$/i.test(c)?50:99):i}}
 function softOpts(role){const d=softDefault(role),o=[...(CEFO.data.berets||[]).map(x=>x.c),...(info('softcap')[0]?.pick||[])];return[...new Set([d,...o].filter(Boolean))]}
 // what the loadout holds: the CEFO's lines with your picks, then the information lines
 function cefoLines(role,kit){const keys=lineKeys(role),k=kit&&!kit.basic?kit:{},out=[],warn=[];
@@ -1505,7 +1511,8 @@ function cefoSteps(role,kit,only){const keys=lineKeys(role),st=[];
     st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. ${/^4IB_/i.test(ln.opts[0]||'')?'Pick your personal helmet if you have one':'Your personal helmet is here too'}`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln)})});
   if(!only){
     if(free){const sl=['uniform','vest','backpack'];sl.forEach(s=>{const base=cefoLines(role,{basic:1}).lines,cur=base.find(l=>cefoItem(l.c)?.s===s)?.c,
-      fl=role.lines.find(l=>l.how==='free'&&cefoItem(l.opts[0])?.s===s),o=[...new Set([cur,...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)].filter(Boolean))];
+      fl=role.lines.find(l=>l.how==='free'&&cefoItem(l.opts[0])?.s===s),rk=s==='uniform'?uniformRank(role):()=>0,
+      o=[...new Set([cur,...[...new Set([...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)])].sort((a,b)=>rk(a)-rk(b))].filter(Boolean))];
       if(o.length>1)st.push({id:'f:'+s,kind:'free',slot:s,title:`Your ${s}`,sub:`${free.text} The first one is what the CEFO says`,opts:o,def:cur})})}
     if(info('softcap').length){const cb=role.lines.map(lineDefault).find(c=>c&&SOFT_RX.test(c)),d=cb||softDefault(role);
       st.push({id:'soft',kind:'soft',title:'Beret or boonie',sub:info('softcap')[0].text,opts:[...new Set([d,...softOpts(role)])],def:d})}

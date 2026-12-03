@@ -27,8 +27,8 @@ DEFAULT_NAME = {"cefo": "JAC & 3 MED CEFO", "stores": "JAC & 3 MED STORES"}
 
 # offered when a CEFO column names no uniform, by unit
 FREE_UNIFORM = {
-    "No. 18": ["BZD_UBAC_RAF", "BZD_UBAC_Rolled_RAF", "mpx_mtp_raf_uniform", "UK3CB_BAF_U_CombatUniform_MTP"],
-    "No. 662": ["BZD_UBAC_AAC", "BZD_UBAC_Rolled_AAC", "UK3CB_BAF_U_CombatUniform_MTP"],
+    "No. 18": ["BZD_UBAC_RAF", "BZD_UBAC_Rolled_RAF", "Flight_Suit_RAF1_uniform_Pilot", "Flight_Suit_RAF1_uniform_Crew"],
+    "No. 662": ["BZD_UBAC_AAC", "BZD_UBAC_Rolled_AAC", "Flight_Suit_AAC_uniform"],
     "ALIC": ["BZD_UBAC_RAFR", "BZD_UBAC_Rolled_RAFR", "BZD_UBAC_RAFR_JTAC", "BZD_UBAC_RAFR_FAC"],
     "Medical": ["BZD_UBAC_RAMS", "BZD_UBAC_Rolled_RAMS", "mpx_mtp_ramc_uniform"],
     "SCOTS DG": ["BZD_UBAC_SDG", "BZD_UBAC_Rolled_SDG", "UK3CB_BAF_U_CombatUniform_MTP"],
@@ -448,7 +448,7 @@ def arsenal_lists() -> dict:
     berets = [v(e) for e in cat["items"] if e["s"] == "headgear" and re.match(r"^4IB_Beret", e["c"], re.I)]
     # the mod repo is newer than the missions' loadouts.sqf (it still names old BZD/Virtus classes): what the list names
     # and our mods still have, plus our mods' current uniforms and Virtus vests
-    CURRENT = {"uniform": r"^(BZD_UBAC|mpx_mtp_\w+_uniform$)", "vest": r"^(BZD_Virtus_|mpx_virtus|mpx_webbing)", "backpack": r"^$"}
+    CURRENT = {"uniform": r"^(BZD_UBAC|Flight_Suit_)", "vest": r"^(BZD_Virtus_|mpx_virtus|mpx_webbing)", "backpack": r"^$"}
     free = {}
     for slot, group in (("uniform", "Uniforms"), ("vest", "Vests"), ("backpack", "Backpacks")):
         got = [cat["by"][c.lower()] for c in al["cats"].get(group, []) if c.lower() in cat["by"] and cat["by"][c.lower()]["s"] == slot]
