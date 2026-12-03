@@ -458,7 +458,10 @@ async def add_entry(request: Request):
     etype, key, payload = body.get("type"), str(body.get("key", ""))[:100], body.get("payload")
     if etype not in ENTRY_TYPES or not key:
         raise HTTPException(400, "Unknown entry")
-    if etype == "setting" and key.startswith("stnight|"):
+    if etype == "setting" and key.startswith("helmetowner|"):
+        if not can_fix(me):
+            raise HTTPException(403, "Only the Squadron HQs and JAC HQ assign personal helmets")
+    elif etype == "setting" and key.startswith("stnight|"):
         # a night's stores: Squadron HQs and JAC HQ
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set a night's stores")
@@ -934,10 +937,39 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night
         hit = _cefo_built[(kind, key)] = (stamp, out)
     out = apply_fixes(hit[1], all_fixes()) if fixed else hit[1]
     extra = {}
+    if kind == "cefo" and out.get("helmets"):
+        owners = await helmet_owners(out["helmets"])
+        extra["helmets"] = [{**h, **owners.get(h["c"], {})} for h in out["helmets"]]
     if kind == "stores" and night and re.fullmatch(r"\d{4}-\d{2}-\d{2}", night):
         # what is set for this tab on that night: per vehicle its identifier, picks and lines left out
         extra["night"] = {"date": night, **(latest_setting(f"stnight|{pick['gid']}|{night}") or {})}
     return JSONResponse({**out, "tab": pick, "tabs": tabs, **extra}, headers={"Cache-Control": "no-store"})
+
+
+async def helmet_owners(helmets: list[dict]) -> dict:
+    """Whose personal 4IB helmet is whose: set in Setup (helmetowner|<class>, '' = nobody), else by the name on the helmet
+    ('4IB Griff', '4IB L. Smith') when exactly one person of the ORBAT has that surname (and initial)."""
+    try:
+        names = sorted({p["name"] for p in await people() if p.get("name")})
+    except HTTPException:
+        names = []
+    with db() as con:
+        rows = con.execute("select key, payload from entries where type='setting' and key like 'helmetowner|%' order by id").fetchall()
+    set_ = {k.split("|", 1)[1]: json.loads(v) for k, v in rows}
+    out = {}
+    for h in helmets:
+        c = h["c"].lower()
+        if c in set_ and set_[c] is not None:
+            out[h["c"]] = {"owner": set_[c] or None, "set": True}
+            continue
+        m = re.match(r"^4IB\s+(?:([A-Z])\.\s*)?([A-Za-z'-]+)$", h["n"].strip())
+        if not m:
+            continue
+        ini, sur = m.group(1), m.group(2).lower()
+        hits = [n for n in names if n.split()[-1].lower() == sur and (not ini or n.upper().startswith(ini + "."))]
+        if len(hits) == 1:
+            out[h["c"]] = {"owner": hits[0]}
+    return out
 
 
 # ---------- arsenal matching: lines the matcher is unsure about, fixed for everyone ----------
