@@ -984,7 +984,7 @@ function renderSheet(){const root=$('#sheet-root'),p=PEOPLE.find(x=>x.id===state
   if(!p&&state.course){root.innerHTML=`<div class="scrim" data-close></div><aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><button class="btn x" data-close aria-label="Close">Close</button>${renderCourseSheet(state.course)}</aside>`;root.querySelector('.x').focus();return}
   if(!p){root.innerHTML='';return}
   const g=progress(p),can=canManage(p),L=g.k?LADDERS[g.k]:null;
-  const reqRow=c=>{const ok=p.done.has(c);return `<div class="req ${ok?'ok':''}"><span class="ic" aria-hidden="true"></span><span><button class="link" data-course="${esc(c)}" style="font-size:14px;color:inherit" title="Who else is missing ${esc(c)}">${esc(c)}</button></span><span>${!ok&&can?`<a class="link" href="${esc(forumSearch(c))}" target="_blank" rel="noopener" title="Search the forum for the ${esc(c)} course post">Nominate</a>`:''}</span></div>`};
+  const reqRow=c=>{const ok=p.done.has(c);return `<div class="req ${ok?'ok':''}"><span class="ic" aria-hidden="true"></span><span><button class="link" data-course="${esc(c)}" style="font-size:14px;color:inherit" title="Who else is missing ${esc(c)}">${esc(c)}</button></span><span>${!ok&&can?`<button class="link" data-course="${esc(c)}" data-coursego="post" title="Write the forum post for a ${esc(c)} course">Post course</button>`:''}</span></div>`};
   let body='';
   if(!g.k)body=`<p class="note-line">No rank ladder in SOP 9-7 for ${esc(p.sq)}</p>`;
   else if(g.unknown)body=`<p class="note-line">${esc(p.rank)} is not part of the ${esc(L.label)} ladder in SOP 9-7. The sheet may still show a rank from before the restructure</p>`;
@@ -995,7 +995,7 @@ function renderSheet(){const root=$('#sheet-root'),p=PEOPLE.find(x=>x.id===state
     <div><span class="mono" style="color:var(--fg3)">${esc(p.rank||'No rank')}</span><h2 id="sheet-title">${esc(p.name)}</h2></div>
     <dl class="kv2"><dt>Unit</dt><dd>${esc(p.sq)}</dd><dt>Flight</dt><dd>${esc(p.fl||'–')}</dd><dt>Position</dt><dd>${esc(p.pos||'–')}</dd>${p.wings?`<dt>Wings</dt><dd class="mono">${esc(p.wings)}</dd>`:''}</dl>
     ${body}<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">${promo}${p.uid?`<a class="link" href="${FORUM}/user-${esc(p.uid)}.html" target="_blank" rel="noopener">Forum profile</a><a class="link" href="${FORUM}/search.php?${qs({action:'finduserthreads',uid:p.uid})}" target="_blank" rel="noopener">Their threads</a>`:''}</div>
-    <p class="note-line">${can?'Course results are entered in the course tracker. Promotions are posted in the forum Admin Centre. Nominate searches the forum for the course post':isMember()?'Read only. Managing this member needs their squadron or flight command':'Sign in to manage members'}</p></aside>`;
+    <p class="note-line">${can?'Course results are entered in the course tracker. Promotions are posted in the forum Admin Centre. Post course opens that course: who is missing it and the forum post to announce it':isMember()?'Read only. Managing this member needs their squadron or flight command':'Sign in to manage members'}</p></aside>`;
   root.querySelector('.x').focus()}
 
 /* ===== Admin ===== */
@@ -1401,7 +1401,7 @@ async function amLoad(){if(AM.loading)return;AM.loading=true;AM.err=null;busy(1)
   try{const r=await fetch('/api/arsenal/review',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);AM.list=await r.json()}
   catch(e){AM.err=String(e.message||e)}AM.loading=false;busy(-1);if(state.view==='setup')route(true)}
 function renderArsenalMatching(tabs,kind){
-  const head=pageHead('Setup',kind==='stores'?'The stores: lines the matcher is not sure about, each vehicle\'s identifier and its position in the vehicle list. What you set here counts for everyone':'The CEFOs: lines the matcher is not sure about, the choices they leave to the player, what each unit may wear and whose helmet is whose. What you set here counts for everyone',tabs);
+  const head=pageHead('Setup',kind==='stores'?'The stores: lines the matcher is not sure about, each vehicle\'s identifier. What you set here counts for everyone':'The CEFOs: lines the matcher is not sure about, the choices they leave to the player, what each unit may wear and whose helmet is whose. What you set here counts for everyone',tabs);
   if(!AM.list){if(!AM.loading&&!AM.err)amLoad();return head+`<p class="empty ${AM.err?'':'loading'}">${AM.err?'Could not read: '+esc(AM.err):'Reading all CEFO and stores tabs…'}</p>`}
   const mine=AM.list.filter(x=>!x.kinds||x.kinds.includes(kind)),open=mine.filter(x=>!x.fix&&!x.choice),choices=mine.filter(x=>!x.fix&&x.choice),done=mine.filter(x=>x.fix);
   // a line can get several classes: then the player chooses on the CEFO page (the default first); the stores take the default
@@ -1429,8 +1429,8 @@ function renderArsenalMatching(tabs,kind){
 const SST={list:null,loading:false};
 // a stores column, always as who (the position in the vehicle list) and what (its vehicle); the sheet's own words as where it is from.
 // Two columns of one position (two medical vehicles) keep the sheet's name as who
-function colLabel(d,v,n){const sp=d.spawn?.veh?.[stVk(v,n)],sheet=[/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' / ');
-  const fams=[...new Set((sp?.by||[]).map(r=>r.fam).filter(Boolean))].join(' / ');
+function colLabel(d,v,n,perCoy){const sp=d.spawn?.veh?.[stVk(v,n)],sheet=[/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' / ');
+  const one=perCoy&&(d.night?.coys||[]).length?d.night.date:null,fams=[...new Set((sp?.by||[]).filter(r=>!one||new RegExp('\\b'+one+'\\b').test(r.coy.replace('/',' '))).map(r=>r.fam).filter(Boolean))].join(' / ');
   const dup=sp?.pos&&d.vehicles.some((x,m)=>m!==n&&d.spawn?.veh?.[stVk(x,m)]?.pos===sp.pos);
   return {who:sp?.pos&&!dup?sp.pos:v.role,what:fams||(sp?.pos&&!dup?'':''),sheet}}
 // what to spawn for a stores column, per company: callsign, position, vehicle, and the class of each mission's spawner
@@ -1456,9 +1456,7 @@ function amStores(){if(!SST.list){if(!SST.loading)sstLoad();return `<section><di
   return `<section><div class="head"><h2>Stores: vehicles and identifiers</h2><span class="meta" style="${miss?'color:var(--caution)':''}">${miss?miss+' identifier'+(miss>1?'s':'')+' not set':'All identifiers set'}</span></div>
     ${sstGroups().map(g=>`<h3 style="margin:16px 0 8px;font-size:14px;font-weight:500">${esc(g.label)}</h3><div class="card list" style="margin-bottom:12px">
       ${g.tabs.map(({d,di})=>d.vehicles.map((v,n)=>{if(stOff(v))return '';const vk=stVk(v,n),sp=d.spawn?.veh?.[vk]||{},keys=stLineKeys(v);
-        return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.1fr);align-items:start">${(()=>{const L=colLabel(d,v,n);return `<span><span class="t">${esc(L.who)}</span>${L.what?`<span class="meta" style="color:inherit">${esc(L.what)}</span>`:''}<span class="meta">Sheet: ${esc(d.tab.name)}${L.sheet?' · '+esc(L.sheet):''}</span></span>`})()}
-          <span style="display:grid;gap:4px"><select data-sstspawn="${di}|${n}" aria-label="Position in the vehicle list for ${esc(v.role)}"><option value="" ${sp.set&&!sp.pos?'selected':''}>Not in the vehicle list</option>${(d.spawn?.positions||[]).map(p=>`<option value="${esc(p)}" ${p===sp.pos?'selected':''}>${esc(p)}</option>`).join('')}</select>
-            <span class="meta">${spawnLines(d,sp,true)}${sp.pos&&!sp.set?'<br>Matched by name':''}</span></span>
+        return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start">${(()=>{const L=colLabel(d,v,n,true);return `<span style="display:grid"><span class="t">${esc(L.who)}</span>${L.what?`<span class="meta" style="color:inherit">${esc(L.what)}</span>`:''}<span class="meta">Sheet: ${esc(d.tab.name)}${L.sheet?' · '+esc(L.sheet):''}</span></span>`})()}
           <span style="display:grid;gap:4px">${v.lines.map((ln,j)=>ln.ident?(()=>{const c=d.night?.veh?.[vk]?.picks?.[keys[j]];return `<select data-sstid="${di}|${n}|${j}" aria-label="${esc(ln.text)} for ${esc(v.role)}" ${c?'':'style="border-color:var(--caution)"'}><option value="">${esc(ln.text)}: not set</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(storesItemOf(d,o)?.n||o)}</option>`).join('')}</select>`})():'').join('')||'<span class="meta">No identifier</span>'}</span></div>`}).join('')).join('')}</div>`).join('')}
     <p class="note-line">The Stores page shows each player the vehicle to spawn (the variant of the mission) and puts the identifier into the RLC presets</p></section>
   ${showSec('presets')?renderPresets():''}${showSec('vehicles')?renderVehList():''}`}
@@ -2224,7 +2222,7 @@ document.addEventListener('click',async e=>{
   if(d.staffunit){state.staffUnit=d.staffunit;state.draft=null;state.saveMsg='';route(true);return}
   if('postsummary'in d){if(!draftFor().crews.some(c=>c.slots.some(x=>x.who))){toast('Add the crew first. An empty staffing is not ticked');return}const ms=$('#ms');try{await navigator.clipboard.writeText(ms.value);toast('Copied. Staffing ticked in the checklist')}catch(err){ms.focus();ms.select();toast('Selected, press Ctrl+C. Staffing ticked in the checklist')}
     await postSummary();route(true);return}
-  if(d.course){state.course=d.course;state.open=null;renderSheet();return}
+  if(d.course){state.course=d.course;state.open=null;renderSheet();if(d.coursego==='post'){const t=$('#course-post');t?.closest('div')?.scrollIntoView({block:'start'});document.querySelector('[data-cp="date"]')?.focus({preventScroll:true})}return}
   if(d.night){state.night=d.night;state.draft=null;state.saveMsg='';state.rc=null;state.rcStep=0;route();return}
   if(d.copyprev){const st=JSON.parse(JSON.stringify(entry('staffing',d.copyprev)));const{postedAt,...rest}=st;state.draft={key:state.night+'|'+staffUnitFor(state.night),st:{...rest,warno:'',opo:'',notes:''}};staffChanged(true);return}
   if('addcrew'in d){const st=draftFor();st.crews.push(newCrew(st.crews.length+1,staffUnitFor(state.night)));staffChanged(true);return}

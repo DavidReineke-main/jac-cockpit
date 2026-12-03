@@ -1085,7 +1085,58 @@ async def preset_list() -> tuple[list[dict], str]:
     out = [{"id": preset_id(p["name"], taken), "col": None, "req18": bool(re.search(r"chinook", p["name"], re.I)),
             "sheet": bool(re.search(r"chinook", p["name"], re.I)), **p}
            for p in parse_rlc(_pdoc["text"] or "")]
+    # not saved in the cockpit yet: link each preset to its stores column by name, so the Stores page shows its vehicle
+    # (spawn) and the RLC export adds its identifier (the same guess the Setup editor prefills)
+    cols = await stores_columns()
+    for p in out:
+        p["col"] = p["col"] or guess_col(p["name"], cols)
     return out, "doc"
+
+
+_PR_ALIAS = {"plt": "platoon", "sgt": "sergeant", "coy": "coy", "mech": "mechanised section commanders", "guns": "fsg",
+             "med": "med medical company", "cqms": "cqsm cqms", "csm": "csm company sergeant major", "chinook": "chinook"}
+_PR_STOP = {"stores", "no", "boxes", "the", "of", "vehicle", "1", "2", "3", "7", "/"}
+
+
+def _pr_words(t: str) -> set[str]:
+    ws = re.sub(r"[^a-z0-9/ ]+", " ", t.lower().replace("3med", "3 med")).split()
+    return {x for w in ws for x in [w, *_PR_ALIAS.get(w, "").split()] if x and x not in _PR_STOP}
+
+
+def guess_col(name: str, cols: list[tuple[str, str]]) -> str | None:
+    """A preset's name to a stores column ('A/B COY PLT SGT' -> A/B Coy Stores, Platoon Sgt); as prGuess in the page."""
+    want = _pr_words(name)
+    best, score = None, 0.0
+    for key, words in cols:
+        sc = len(want & _pr_words(words)) / len(want) if want else 0
+        if sc > score:
+            best, score = key, sc
+    return best if score >= 0.6 else None
+
+
+async def stores_columns() -> list[tuple[str, str]]:
+    """Every stores column (FSG crates left out) as (gid|vk, words): tab, position in the vehicle list, the sheet's words."""
+    cache: dict = {}
+    first = await stores_of("", cache)
+    out, seen = [], set()
+    for t in (first or {}).get("tabs") or []:
+        st = await stores_of(t["gid"], cache)
+        if not st:
+            continue
+        veh = (st.get("spawn") or {}).get("veh") or {}
+        for n, v in enumerate(st["vehicles"]):
+            if re.search(r"ammo\s*/\s*equipment|^crates$", f"{v['role']} {v['unit']}", re.I) or re.match(r"^crates$", v["unit"], re.I):
+                continue
+            vk = f"{n}|{v['unit']} / {v['role']}"
+            key = f"{t['gid']}|{vk}"
+            if key in seen:
+                continue
+            seen.add(key)
+            pos = (veh.get(vk) or {}).get("pos")
+            dup = pos and any(k != vk and (x or {}).get("pos") == pos for k, x in veh.items())
+            sheet = " / ".join(x for x in ("" if re.match(r"^stores$", v["unit"], re.I) else v["unit"], v["role"]) if x)
+            out.append((key, f"{t['name']} {pos if pos and not dup else v['role']} {sheet}"))
+    return out
 
 
 def sheet_items(stores: dict, vk: str) -> list[list]:
