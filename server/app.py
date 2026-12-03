@@ -465,6 +465,10 @@ async def add_entry(request: Request):
         rows = payload.get("rows") if isinstance(payload, dict) else None
         if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("pos", ""), str) for r in rows):
             raise HTTPException(400, "The vehicle list needs rows")
+    elif etype == "setting" and key.startswith("esc|"):
+        # reminders and AGAIs for overdue admin tasks: JAC HQ
+        if not is_jac_hq(me):
+            raise HTTPException(403, "Only JAC HQ reminds and issues AGAIs")
     elif etype == "setting" and key == "presets":
         # the RLC presets (Admin): JAC HQ
         if not is_jac_hq(me):

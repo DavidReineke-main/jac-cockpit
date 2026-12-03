@@ -812,16 +812,32 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
 }
 const hashStr=x=>{let h=0;for(const ch of x)h=(h*31+ch.charCodeAt(0))|0;return(h>>>0).toString(36)};
-const allTasks=()=>buildTasks().filter(t=>t.mine||inScope(t.u)||(t.who&&t.who===myName()));
+// a task is its owner's (No. 18 Squadron HQ for the No. 18 Unit Attendance, the flight, the person who flew a fill-in);
+// JAC HQ does not get it as its own, it follows up: once overdue a reminder, and 24h after the reminder still open an AGAI
+const inScopeOwn=u=>{const s=new Set([...scopes()].filter(x=>x!=='all'));if(!u)return false;if(u.startsWith('18'))return s.has('sq:No. 18')||s.has('fl:'+u);return s.has('sq:'+(SQ_OF[u]||u))||s.has('night:'+u)};
+const ESC_WAIT=24*3600e3;
+function taskOwner(t){if(t.act==='fill'&&t.who)return t.who;const u=t.u||'';const sq=u.startsWith('18')?'No. 18 Squadron HQ':u==='662'?'No. 662 Squadron HQ':u==='ALIC'?'ALIC HQ':UNIT_LABEL[u]||u;
+  return t.act==='cas'?`${casOwner(u)} of ${UNIT_LABEL[u]||u}`:sq}
+function escTasks(all){if(!scopes().has('all')||state.viewAs?.scopes&&!state.viewAs.scopes.includes('all'))return[];const out=[];
+  all.filter(t=>t.due&&t.due<NOW()&&!t.mine&&t.u&&t.u!=='HQ'&&t.u!=='ME').forEach(t=>{const e=entry('setting','esc|'+t.id)||{},who=taskOwner(t),late=Math.round((NOW()-t.due)/36e5);
+    const base={u:'ME',mine:true,esc:t,ctx:`${t.ctx} · ${who} · overdue ${late<48?late+'h':Math.round(late/24)+'d'}`,sev:'over',act:'esc'};
+    if(!e.remind)out.push({...base,id:`esc-${t.id}-remind`,title:`Remind ${who}: ${t.title}`,how:`Still not done 48h after the night. Remind them, then tick Reminder sent. If it is still open 24h later, an AGAI is due`,step:'remind'});
+    else if(!e.agai&&NOW()-new Date(e.remind.at)>ESC_WAIT)out.push({...base,id:`esc-${t.id}-agai`,title:`Issue an AGAI to ${who}: ${t.title}`,how:`Reminded ${new Date(e.remind.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${e.remind.by?' by '+e.remind.by:''} and still not done`,step:'agai'})});
+  return out}
+const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||inScopeOwn(t.u)||(t.who&&t.who===myName())||(!scopes().has('all')&&inScope(t.u))),...escTasks(b)]};
 // newest first; once the deadline has passed a task moves to the archive
 const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
 const myTasks=()=>allTasks().filter(t=>!isOver(t)).sort(byNewest);
 const archTasks=()=>allTasks().filter(isOver).sort(byNewest);
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-escdo]');if(!b)return;const i=b.dataset.escdo.lastIndexOf('|'),id=b.dataset.escdo.slice(0,i),step=b.dataset.escdo.slice(i+1);
+  const cur=entry('setting','esc|'+id)||{},p={...cur,[step]:{at:new Date().toISOString(),by:myName()}};
+  if(step==='agai'&&!confirm('Mark the AGAI as issued?'))return;
+  b.disabled=true;if(await saveEntry('setting','esc|'+id,p)){toast(step==='remind'?'Reminder noted. An AGAI is due if it is still open in 24h':'AGAI noted');route(true)}else b.disabled=false});
 function customAct(t){const c=t.cx,it=pol().integrations.find(i=>i.id===c.integration),url=it?.url||c.url;
   return `${it?.schema&&canForm()?`<button class="btn" data-cform="${esc(it.id)}">Fill in</button> `:''}${url?`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">${it?.kind==='sheet'?'Open sheet':'Open'}</a>`:''}`}
 /* Colour code: red overdue, amber due within 24h, grey due later, blue no deadline */
-function sevOf(t){if(!t.due)return'info';const h=(t.due-NOW())/36e5;return h<0?'over':h<24?'soon':'later'}
-function dueText(t){if(!t.due)return'No deadline';const h=Math.round((t.due-NOW())/36e5);if(h<0)return h>-48?`Overdue ${-h}h`:`Overdue ${Math.round(-h/24)}d`;return h<48?`Due in ${h}h`:`Due in ${Math.round(h/24)}d`}
+function sevOf(t){if(t.sev)return t.sev;if(!t.due)return'info';const h=(t.due-NOW())/36e5;return h<0?'over':h<24?'soon':'later'}
+function dueText(t){if(t.step)return t.step==='remind'?'Remind':'AGAI due';if(!t.due)return'No deadline';const h=Math.round((t.due-NOW())/36e5);if(h<0)return h>-48?`Overdue ${-h}h`:`Overdue ${Math.round(-h/24)}d`;return h<48?`Due in ${h}h`:`Due in ${Math.round(h/24)}d`}
 const isOver=t=>t.due&&t.due<NOW();
 
 /* ---------- views ---------- */
@@ -1020,7 +1036,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-vlad
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,presets:'<button class="btn" data-scroll="presets">Open</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
+    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,esc:t.esc?`<button class="btn ${t.step==='agai'?'primary':''}" data-escdo="${esc(t.esc.id)}|${t.step}">${t.step==='remind'?'Reminder sent':'AGAI issued'}</button>`:'',presets:'<button class="btn" data-scroll="presets">Open</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
