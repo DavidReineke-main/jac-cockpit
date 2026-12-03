@@ -340,10 +340,6 @@ def build(text: str) -> dict:
         used |= {c.lower() for c in x.get("pick", []) + x.get("if", []) + x.get("from", []) + [c for c, _ in x.get("items", [])] + ([x["to"]] if x.get("to") else [])}
     used |= {e["c"].lower() for k in ("helmets", "berets") for e in lists[k]} | {e["c"].lower() for es in lists["free"].values() for e in es}
     items = {c: item_view(cat["by"][c], used) for c in used if c in cat["by"]}
-    al = allowed()["set"]
-    for v in items.values():
-        if al and v["c"].lower() not in al:
-            v["na"] = 1  # not in our missions' arsenal: the ACE import skips it
     return {"roles": roles, "items": {v["c"]: v for v in items.values()}, "built": int(cat["built"] or 0),
             "info": info, "changelog": notes["changelog"], **lists}
 
@@ -440,14 +436,19 @@ def resolve_info(lines: list[str]) -> list[dict]:
 
 def arsenal_lists() -> dict:
     """What the step by step offers beyond the CEFO's own words: personal helmets (4IB mod), berets, and the missions'
-    uniforms, vests and backpacks. 'ok' says whether the missions' arsenal has it (the ACE import skips what it has not)."""
+    uniforms, vests and backpacks. 'ok': named in the missions' loadouts.sqf (only used to sort, that list is older than the mods)."""
     cat, al = catalog(), allowed()
     ok = lambda c: c.lower() in al["set"] or not al["set"]  # noqa: E731
     v = lambda e: {"c": e["c"], "n": e["n"], "ok": ok(e["c"])}  # noqa: E731
     helmets = sorted((v(e) for e in cat["items"] if e["s"] == "headgear" and re.match(r"^4IB_(?!Beret|pilotHelmet)", e["c"], re.I)),
                      key=lambda x: (not x["ok"], x["n"].lower()))
     berets = [v(e) for e in cat["items"] if e["s"] == "headgear" and re.match(r"^4IB_Beret", e["c"], re.I)]
+    # the mod repo is newer than the missions' loadouts.sqf (it still names old BZD/Virtus classes): what the list names
+    # and our mods still have, plus our mods' current uniforms and Virtus vests
+    CURRENT = {"uniform": r"^(BZD_UBAC|mpx_mtp_\w+_uniform$)", "vest": r"^(BZD_Virtus_|mpx_virtus|mpx_webbing)", "backpack": r"^$"}
     free = {}
     for slot, group in (("uniform", "Uniforms"), ("vest", "Vests"), ("backpack", "Backpacks")):
-        free[slot] = [v(cat["by"][c.lower()]) for c in al["cats"].get(group, []) if c.lower() in cat["by"] and cat["by"][c.lower()]["s"] == slot]
+        got = [cat["by"][c.lower()] for c in al["cats"].get(group, []) if c.lower() in cat["by"] and cat["by"][c.lower()]["s"] == slot]
+        got += [e for e in cat["items"] if e["s"] == slot and re.match(CURRENT[slot], e["c"], re.I) and e not in got]
+        free[slot] = [v(e) for e in got]
     return {"helmets": helmets, "berets": berets, "free": free, "missions": al.get("missions", [])}

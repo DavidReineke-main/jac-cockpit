@@ -78,7 +78,7 @@
     {"match": "^ghillie suit$", "pick": ["UK3CB_BAF_U_CombatUniform_MTP_Ghillie_RM", "U_B_FullGhillie_lsh", "U_B_FullGhillie_sard", "U_B_FullGhillie_ard", "U_B_GhillieSuit"]},
     {"match": "^winter ubac", "pick": ["BZD_UBAC_RAFR_JTAC", "BZD_UBAC_RAFR_FAC", "BZD_UBAC_RAFR", "BZD_UBAC_Rolled_RAFR_JTAC", "BZD_UBAC_Rolled_RAFR_FAC"]},
 
-    {"match": "^pilot vest mtp", "pick": ["RAF_HeloPilot", "UK3CB_BAF_V_Pilot_A"]},
+    {"match": "^pilot vest mtp", "pick": ["UK3CB_BAF_V_Pilot_A"]},
     {"match": "^flight helo gunner vest", "pick": ["RAF_HeloGunner", "RAF_HeloPilot"]},
     {"match": "^virtus crewman or flight helo gunner vest", "pick": ["BZD_Virtus_Crew", "BZD_Virtus_Crew_V2", "RAF_HeloGunner"]},
     {"match": "^virtus body armour$", "pick": ["mpx_virtus", "mpx_virtus2", "mpx_virtus3", "mpx_virtus4", "mpx_virtus_p", "BZD_Virtus_Rifleman", "BZD_Virtus_Rifleman_V2"]},

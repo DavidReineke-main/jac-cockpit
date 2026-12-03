@@ -1468,8 +1468,7 @@ function cefoPack(list){
   const entry=x=>x.e.s==='magazine'?[x.c,x.n,x.e.ammo||1]:['primary','handgun','launcher','binocular'].includes(x.e.s)?[[x.c,'','','',[],[],''],x.n]:x.e.s==='backpack'?[x.c,false]:[x.c,x.n];
   L[3]=box.uniform.c?[box.uniform.c,box.uniform.items.map(entry)]:[];L[4]=box.vest.c?[box.vest.c,box.vest.items.map(entry)]:[];L[5]=box.backpack.c?[box.backpack.c,box.backpack.items.map(entry)]:[];
   let mass=0;lines.forEach(l=>mass+=it(l.c).m*(l.qty||1));
-  const na=[...new Set(lines.filter(l=>cefoItem(l.c)?.na).map(l=>itName(l.c)))];
-  return{L,box,mass,warn,na,text:JSON.stringify(L)}}
+  return{L,box,mass,warn,text:JSON.stringify(L)}}
 function cefoBuild(role,kit){const{lines,warn}=cefoLines(role,kit),p=cefoPack(lines);p.warn=[...warn,...p.warn];p.lines=lines;return p}
 // the CEFO as it stands, to compare with what it said when you saved
 const snapOf=role=>({lines:role.lines.map((l,i)=>[lineKeys(role)[i],l.qty,l.text]),log:(CEFO.data.changelog||[]).slice(-1)[0]?.date||''});
@@ -1506,9 +1505,9 @@ function wizSave(role){const w=CEFO.wiz,s=cefoStore(),kit={...w.kit,basic:w.mode
   if(kit.basic){delete kit.picks;delete kit.free;delete kit.extras;delete kit.soft}
   else{const keys=lineKeys(role);Object.keys(kit.picks||{}).forEach(k=>{const i=keys.indexOf(k);if(i<0||!lineOpts(role.lines[i]).includes(kit.picks[k]))delete kit.picks[k]})}
   s.kits[w.role]=kit;cefoSave(s);return kit}
-function optRow(st,o,cur){const e=cefoItem(o),h=(CEFO.data.helmets||[]).find(x=>x.c===o),na=e?.na||h&&!h.ok;
+function optRow(st,o,cur){const e=cefoItem(o),h=(CEFO.data.helmets||[]).find(x=>x.c===o);
   return `<label class="pick-row ${o===cur?'on':''}"><input type="radio" name="wiz" value="${esc(o)}" ${o===cur?'checked':''} data-wizpick>
-    <span><span class="t">${esc(e?.n||h?.n||o)}${o===st.def?' <span class="pill">CEFO</span>':''}</span><span class="mono meta">${esc(o)}${e?` · ${KG(e.m||0).toFixed(1)} kg`:''}</span>${na?'<span class="meta" style="color:var(--caution)">Not in the mission arsenal, the import leaves it out</span>':''}</span></label>`}
+    <span><span class="t">${esc(e?.n||h?.n||o)}${o===st.def?' <span class="pill">CEFO</span>':''}</span><span class="mono meta">${esc(o)}${e?` · ${KG(e.m||0).toFixed(1)} kg`:''}</span></span></label>`}
 function renderWizard(role){const w=CEFO.wiz,st=w.steps[w.i],kit=w.kit,last=w.i===w.steps.length-1,n=w.steps.length;
   let body='';
   if(st.kind==='changes'){const d=w.diff,li=(a,f)=>a.length?`<ul class="chg">${a.map(f).join('')}</ul>`:'';
@@ -1523,7 +1522,6 @@ function renderWizard(role){const w=CEFO.wiz,st=w.steps[w.i],kit=w.kit,last=w.i=
       <span><span class="t">${esc(x.label||x.text)}</span><span class="meta">${esc(x.ask||x.text)}</span>${x.pick&&v?`<select data-wizexpick="${esc(x.id)}" style="margin-top:6px">${x.pick.map(c=>`<option value="${esc(c)}" ${c===(x.pick.includes(v)?v:x.pick[0])?'selected':''}>${esc(itName(c))}</option>`).join('')}</select>`:''}</span></label>`}).join('')}
       ${st.ehp?`<label class="pick-row ${kit.extras[st.ehp.id]?'on':''}"><input type="checkbox" data-wizex="${esc(st.ehp.id)}" ${kit.extras[st.ehp.id]?'checked':''}><span><span class="t">${esc(st.ehp.label)}</span><span class="meta">${esc(st.ehp.text)}</span></span></label>`:''}</div>`}
   else{const out=cefoBuild(role,kit);body=`<p class="note-line flush">Saved for you${isMember()?' on the cockpit, so it follows you to other browsers':' in this browser'}. Copy it and Import it in the ACE arsenal. ${KG(out.mass).toFixed(1)} kg</p>
-      ${out.na.length?`<p class="note-line" style="color:var(--caution)">Not in the mission arsenal, the import leaves them out: ${esc(out.na.join(', '))}</p>`:''}
       ${out.warn.length?`<p class="note-line" style="color:var(--neg)">${out.warn.map(esc).join('<br>')}</p>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-cefocopy="mine">Copy my loadout</button><button class="btn" data-wizclose>Close</button></div>`}
   return `<section><div class="card wiz"><div class="wiz-head"><span class="meta">${w.mode==='changes'?'CEFO changes':'Step by step'} · ${esc(role.unit)} ${esc(role.role)}</span><span class="meta">Step ${w.i+1} of ${n}</span></div>
@@ -1543,7 +1541,7 @@ function renderCefo(){
     Object.values(kit.free||{}).forEach(c=>n.push(itName(c)));if(kit.soft)n.push(itName(kit.soft));info('extra').forEach(x=>{if(kit.extras?.[x.id])n.push(x.label)});if(kit.extras?.ehp)n.push('EHP');return n})():[];
   const tag={add:'In every loadout',extra:'Step by step, Extras',free:'Step by step',softcap:'In every loadout, beret by unit',when:'Added when it applies',swap:'Step by step, Extras',weight:'Shown with the weight'};
   const list=`<details class="card cefo-list"><summary>What is in the ${custom?'loadout':'basic CEFO'} (${shown.lines.length} lines)</summary><div class="list">${shown.lines.map(l=>{const e=cefoItem(l.c);
-    return `<div class="row" style="grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)"><span class="mono">${l.qty}x</span><span><span class="t">${esc(l.text)}</span>${l.info?'<span class="meta">From the important information</span>':''}</span><span><span class="meta">${esc(e?.n||l.c)}</span>${e?.na?'<span class="meta" style="color:var(--caution)">Not in the mission arsenal</span>':''}</span></div>`}).join('')}</div></details>`;
+    return `<div class="row" style="grid-template-columns:44px minmax(0,1fr) minmax(0,1fr)"><span class="mono">${l.qty}x</span><span><span class="t">${esc(l.text)}</span>${l.info?'<span class="meta">From the important information</span>':''}</span><span><span class="meta">${esc(e?.n||l.c)}</span></span></div>`}).join('')}</div></details>`;
   const other=alert&&alert.role!==role?`<div class="banner viewing" style="margin-bottom:16px"><span style="flex:1">The CEFO changed for your ${esc(alert.role.unit)} ${esc(alert.role.role)} loadout</span><button class="btn" data-cefrole="${esc(cefoKey(alert.role))}">Show</button></div>`:'';
   return `${pageHead('CEFO loadout',`From the ${esc(role.unit)} ${esc(role.role)} column of the <a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">${esc(CEFO.data.tab.name)}</a>. Copy the basic CEFO, or go through your choices once and keep them`,`<div class="head-tools">${tabPick(CEFO.data,'data-ceftab','Other CEFO')}<button class="btn" data-cefoload>Re-read the CEFO</button></div>`)}
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${roles.filter(r=>r.unit===u).map(r=>`<button aria-pressed="${cefoKey(r)===k}" data-cefrole="${esc(cefoKey(r))}">${esc(r.role)}${s.kits[cefoKey(r)]&&cefoDiff(r,s.kits[cefoKey(r)])?' <i class="dot-alert" aria-label="changed"></i>':''}</button>`).join('')}</div></div>`).join('')}</div>
@@ -1556,7 +1554,6 @@ function renderCefo(){
         <div class="card way"><h3>My loadout</h3>${custom?`<p class="note-line flush">Saved ${shortDate(new Date(kit.saved))}${changed.length?`: ${esc(changed.slice(0,6).join(', '))}${changed.length>6?' and more':''}`:', same as the basic CEFO'}. ${KG(mine.mass).toFixed(1)} kg</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-cefocopy="mine">Copy my loadout</button><button class="btn" data-wizstart>Edit</button><button class="link" data-cefobasic>Back to basic</button></div>`
           :`<p class="note-line flush">Go through the choices once: weapon options, ${role.lines.some(l=>l.personal)?'your personal helmet, ':''}uniform, vest, backpack and the extras you may take. Saved for you</p><div><button class="btn" data-wizstart>Edit step by step</button></div>`}</div></div></section>`}
-      ${shown.na.length&&!CEFO.wiz?`<p class="note-line" style="color:var(--caution);margin:0 0 16px">Not in the mission arsenal, the import leaves them out: ${esc(shown.na.join(', '))}</p>`:''}
       ${list}</div>
       <aside class="cefo-side"><section><div class="head"><h2>Weight</h2><span class="mono" style="${kg>lim?'color:var(--neg)':''}">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
         ${bar('Uniform',shown.box.uniform)}${bar('Vest',shown.box.vest)}${bar('Backpack',shown.box.backpack)}
