@@ -806,7 +806,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
   if(amCanFix()&&!SST.list&&!SST.loading&&MODE==='server')setTimeout(sstLoad,0);
   if(scopes().has('all')&&MODE==='server'&&!state.viewAs){if(!PR.d&&!PR.loading&&!PR.err)setTimeout(prLoad,0);
     Object.entries(PR.d?.requests||{}).forEach(([id,r])=>{const p=PR.d.list.find(x=>x.id===id);if(p)t.push({u:'ME',mine:true,id:'presetreq-'+id+'-'+hashStr(r.ts||''),title:`Approve a change to the ${p.name} preset`,ctx:`Admin · RLC presets · asked by ${r.by||'No. 18 Squadron HQ'}`,how:prDiff(p.items,r.items).slice(0,4).join('; '),act:'presets'})});
-    (PR.d?.list||[]).filter(p=>p.sheet&&prVsSheet(p)?.n).forEach(p=>{const d=prVsSheet(p);t.push({u:'ME',mine:true,id:'presetsheet-'+p.id+'-'+hashStr(JSON.stringify(d)),title:`The stores sheet changed the ${p.name}`,ctx:'Admin · RLC presets',how:[...d.sheet.map(x=>'+ '+x),...d.ours.map(x=>'− '+x),...d.qty].slice(0,5).join('; '),act:'presets'})})}
+    (PR.d?.list||[]).filter(p=>p.sheet&&prVsSheet(p)?.n).forEach(p=>{const d=prVsSheet(p);t.push({u:'ME',mine:true,id:'presetsheet-'+p.id+'-'+hashStr(JSON.stringify(d)),title:`The stores sheet changed the ${p.name}`,ctx:'Setup · Stores · RLC presets',how:[...d.sheet.map(x=>'+ '+x),...d.ours.map(x=>'− '+x),...d.qty].slice(0,5).join('; '),act:'presets'})})}
   if(SST.list&&sstMissing()&&amCanFix())t.push({u:'ME',mine:true,id:'stident-'+sstMissing(),title:`Set ${sstMissing()} vehicle identifier${sstMissing()>1?'s':''} for the stores`,ctx:'Setup',how:'Each stores vehicle needs its identifier for the RLC presets',act:'amfix',tab:'stores'});
   if(CEFO.pending?.length&&amCanFix())t.push({u:'ME',mine:true,id:'cefofix-'+hashStr(CEFO.pending.map(x=>x.key).join()),title:`Decide ${CEFO.pending.length} CEFO or stores line${CEFO.pending.length>1?'s':''} for everyone`,ctx:'Setup',how:`The matcher is not sure about: ${CEFO.pending.slice(0,3).map(x=>x.text).join('; ')}${CEFO.pending.length>3?' …':''}. Usually a CEFO or stores tab changed`,due:null,act:'amfix'});
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
@@ -1010,12 +1010,13 @@ function nightCard(d){const over=deadline48(d)<NOW(),fl=FLIGHT_OF_DAY[WD(d)];
     const cls=!D.ua?'':miss.length?(over?'late':'open'):'ok';return `<div class="u ${cls}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]}</span><span>${!D.ua?'…':miss.length?esc(miss.join(', ')):'Done'}</span></div>`};
   return `<div class="card night"><div class="d"><b>${dayLabel(d)}</b>${isLead()?`<span class="meta">${esc(weekLabel(d))}</span>`:''}</div><div class="units">${[fl,'662','ALIC'].filter(inScope).map(line).join('')}</div></div>`}
 // JAC HQ: every op night of the last four weeks whose Unit Attendance is not complete, per squadron
-function uaOverview(){if(!D.ua)return '';const from=iso(new Date(NOW().getTime()-28*DAY)),rows=[];
-  opNights(from,iso(new Date(NOW().getTime()-DAY))).forEach(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].forEach(u=>{const st=uaStatus(u,d);if(st!=='missing'&&st!=='partial')return;
+function uaOverview(shown){if(!D.ua)return '';const from=iso(new Date(NOW().getTime()-28*DAY)),rows=[];
+  opNights(from,iso(new Date(NOW().getTime()-DAY))).filter(d=>!shown.includes(d)).forEach(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].forEach(u=>{const st=uaStatus(u,d);if(st!=='missing'&&st!=='partial')return;
     const S=D.ua.sections[uaSec(u,d)],k=sqKey(u),late=deadline48(d)<NOW(),e=entry('setting','esc|ua-'+d+'-'+u)?.steps||{};
     rows.push({d,u,k,st,n:S.cols[d],m:S.members,late,rem:Object.entries(e).map(([p,x])=>`${p==='Squadron IC'?SQ_IC[k]:p} reminded ${fmtAt(x.at)}`).join(', ')})}));
   const by={};rows.forEach(r=>(by[r.k]=by[r.k]||[]).push(r));
-  return `<section><div class="head"><h2>Unit Attendance not complete</h2><span class="meta">The Squadron HQs fill it in within 48h of the night. Last four weeks</span></div>
+  if(!rows.length)return '';
+  return `<section><div class="head"><h2>Older nights, Unit Attendance not complete</h2><span class="meta">The Squadron HQs fill it in within 48h of the night. Last four weeks</span></div>
     <div class="card list">${rows.length?Object.entries(by).map(([k,rs])=>`<div class="row" style="grid-template-columns:minmax(0,220px) minmax(0,1fr)"><span><span class="t">${SQ_NAME[k]}</span><span class="meta">${sqDuty(k)==='Squadron 2IC'?'Squadron 2IC':SQ_IC[k]}</span></span>
       <span style="display:grid;gap:4px">${rs.map(r=>`<span><b style="color:var(${r.late?'--neg':'--caution'})">${dayLabel(r.d)}</b> · ${UNIT_LABEL[r.u]} · ${r.st==='missing'?'nobody entered':`${r.n} of ${r.m} entered`}${r.late?' · past 48h':''}${r.rem?` <span class="meta">· ${esc(r.rem)}</span>`:''}</span>`).join('')}</span></div>`).join('')
       :'<p class="empty" style="margin:0">All entered</p>'}</div><p class="note-line" style="margin:8px 0 0"><a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open the Unit Attendance sheet</a></p></section>`}
@@ -1026,21 +1027,21 @@ function renderAdmin(){
   const next=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY))).filter(d=>isLead()?true:inScope(FLIGHT_OF_DAY[WD(d)])).slice(0,2);
   return `
   ${pageHead(NOW().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),`${isLead()?esc(weekLabel(NOW()))+'. ':''}${open.length} open${isLead()?' across No. 18, 662 and ALIC':' for you'}`)}
-  ${showSec('cycle')?`<section>${cycleStrip()}</section>`:''}
-  ${showSec('nights')?`<section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance, reinsert reports and fill-ins, 48h after each night</span></div>
-    ${failBlock('ua')}<div class="strip">${past.map(nightCard).join('')||'<p class="note-line">No op nights in the last three weeks</p>'}
-    ${next.map((d,i)=>`<a class="card night ${i===0?'next':''}" href="#prep" data-gonight="${d}"><div class="d"><b>${dayLabel(d)}</b><span class="meta">${i===0?'Next':'Upcoming'}</span></div>
-      <div class="units">${[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].map(u=>{const st=staffState(d,u);return `<div class="u ${st==='posted'?'ok':st==='draft'?'open':''}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]} staffing</span><span>${st==='posted'?'Posted':st==='draft'?'Draft':'Not set'}</span></div>`}).join('')}</div></a>`).join('')}</div>
-    <div class="legend meta"><span><i style="background:var(--pos)"></i>Done, or summary posted</span><span><i style="background:var(--caution)"></i>Open, or staffing in draft</span><span><i style="background:var(--neg)"></i>Past 48h</span><span><i style="background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Not started</span></div>
-    <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>`:''}
-  ${showSec('nights')&&scopes().has('all')?uaOverview():''}
   <section><div class="head"><h2>Needs you</h2><span class="meta">${open.length} open. Tick a task once it is done</span></div>
     <div class="legend meta" style="margin:-4px 0 12px"><span><i style="background:var(--neg)"></i>Overdue</span><span><i style="background:var(--caution)"></i>Due within 24h</span><span><i style="background:var(--line-strong)"></i>Due later</span><span><i style="background:var(--accent)"></i>No deadline, when you can</span></div>
     <div class="card list">${D.ua||D.roster?shown.map(taskRow).join('')||'<p class="empty" style="margin:0">Nothing open</p>':'<div class="skel" style="width:50%"></div><div class="skel" style="width:70%"></div>'}
       ${state.showArch?archTasks().map(taskRow).join(''):''}
       ${archTasks().length?`<div class="more"><button class="link" data-arch>${state.showArch?'Hide archive':`Archive (${archTasks().length})`}</button></div>`:''}
       ${all.length>8?`<div class="more"><button class="link" data-more>${state.showAll?'Show fewer':`Show ${all.length-8} more`}</button></div>`:''}</div></section>
-  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}${showSec('vehicles')?renderVehList():''}${showSec('presets')?renderPresets():''}`}
+  ${showSec('cycle')?`<section>${cycleStrip()}</section>`:''}
+  ${showSec('nights')?`<section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance, reinsert reports and fill-ins, 48h after each night</span></div>
+    ${failBlock('ua')}<div class="strip">${past.map(nightCard).join('')||'<p class="note-line">No op nights in the last three weeks</p>'}
+    ${next.map((d,i)=>`<a class="card night ${i===0?'next':''}" href="#prep" data-gonight="${d}"><div class="d"><b>${dayLabel(d)}</b><span class="meta">${i===0?'Next':'Upcoming'}</span></div>
+      <div class="units">${[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].map(u=>{const st=staffState(d,u);return `<div class="u ${st==='posted'?'ok':st==='draft'?'open':''}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]} staffing</span><span>${st==='posted'?'Posted':st==='draft'?'Draft':'Not set'}</span></div>`}).join('')}</div></a>`).join('')}</div>
+    <div class="legend meta"><span><i style="background:var(--pos)"></i>Done, or summary posted</span><span><i style="background:var(--caution)"></i>Open, or staffing in draft</span><span><i style="background:var(--neg)"></i>Past 48h</span><span><i style="background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Not started</span></div>
+    <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>
+    ${scopes().has('all')?uaOverview(past):''}`:''}
+  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}`}
 // The vehicle list: which vehicle each position of a company drives. The Stores page shows it to the players (with the class
 // of each mission's spawner) and Setup links each stores column to a position. No. 18 Squadron HQ and JAC HQ edit it
 const VL={d:null,loading:false,draft:null,err:null};
@@ -1073,7 +1074,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-vlad
 function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
-    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,esc:t.esc?`<button class="btn" data-escdo="${esc(t.esc.id)}|${esc(t.post)}">Reminder sent</button>`:'',presets:'<button class="btn" data-scroll="presets">Open</button>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
+    roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,esc:t.esc?`<button class="btn" data-escdo="${esc(t.esc.id)}|${esc(t.post)}">Reminder sent</button>`:'',presets:'<a class="btn" href="#setup-stores">Open</a>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
   return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
@@ -1090,12 +1091,14 @@ function renderFillIns(){const all=fillIns().filter(x=>x.date<=TODAY()&&x.date>=
   if(!all.length&&!fullAccess())return'';const nights=fillNights();
   const cur=all.filter(x=>fillStatus(x)!=='in'&&(nights.includes(x.date)||x.who===myName())),arch=all.filter(x=>!cur.includes(x));
   const which=nights.length?nights.map(d=>dayLabel(d)).join(', '):'the last op night';
+  // nothing to log: one line, the form and the archive stay at hand
+  if(D.fillin&&!cur.length&&!state.fillArch)return `<p class="note-line" style="margin:-8px 0 24px">Fill-ins: all of ${esc(which)} logged · ${canSubmit()?'<button class="link" data-send="fill">Open the form here</button> · ':''}<a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a>${arch.length?` · <button class="link" data-fillarch>Archive (${arch.length})</button>`:''}</p>`;
   return `<section><div class="head"><h2>Fill-ins</h2><span>${canSubmit()?'<button class="btn" data-send="fill">Open the form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a></span></div>
     <p class="note-line lead">Fill-ins still to log from ${esc(which)}. Logged ones move to the archive</p>
     <div class="card list">${!D.fillin?'<div class="skel" style="width:60%"></div>':cur.length?cur.map(fillRow).join(''):`<p class="empty" style="margin:0">All fill-ins of ${esc(which)} are logged</p>`}
       ${state.fillArch?arch.map(fillRow).join(''):''}
       ${arch.length?`<div class="more"><button class="link" data-fillarch>${state.fillArch?'Hide archive':`Archive (${arch.length})`}</button></div>`:''}</div></section>`}
-function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=rosterDiff(),U=u=>UNIT_LABEL[u]||u;
+function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=rosterDiff(),U=u=>UNIT_LABEL[u]||u;if(!d.length)return'';
   const line=x=>({rank:[x.name,U(x.unit),`${x.from||'no rank'} → ${x.to}`],add:[x.name,`Add to ${U(x.to)}`,x.rank],move:[x.name,`Move ${U(x.from)} → ${U(x.to)}`,x.rank],remove:[x.name,`Remove from ${U(x.unit)}`,`${x.rank}, not in the JAC ORBAT`]}[x.kind]);
   return `<section id="roster"><div class="head"><h2>Unit roster</h2><a class="link" href="${sheetUrl(SHEETS.roster)}" target="_blank" rel="noopener">Open ORBAT 2.0</a></div>
     <p class="note-line" style="margin:-4px 0 12px">Unit Attendance takes its names and ranks from ORBAT 2.0. JAC HQ keeps the JAC part in line with the course tracker</p>
@@ -1451,7 +1454,7 @@ function amStores(){if(!SST.list){if(!SST.loading)sstLoad();return `<section><di
             <span class="meta">${spawnLines(d,sp,true)}${sp.pos&&!sp.set?'<br>Matched by name':''}</span></span>
           <span style="display:grid;gap:4px">${v.lines.map((ln,j)=>ln.ident?(()=>{const c=d.night?.veh?.[vk]?.picks?.[keys[j]];return `<select data-sstid="${di}|${n}|${j}" aria-label="${esc(ln.text)} for ${esc(v.role)}" ${c?'':'style="border-color:var(--caution)"'}><option value="">${esc(ln.text)}: not set</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(storesItemOf(d,o)?.n||o)}</option>`).join('')}</select>`})():'').join('')||'<span class="meta">No identifier</span>'}</span></div>`}).join('')).join('')}</div>`).join('')}
     <p class="note-line">The Stores page shows each player the vehicle to spawn (the variant of the mission) and puts the identifier into the RLC presets</p></section>
-  ${amVehDoc()}`}
+  ${showSec('presets')?renderPresets():''}${showSec('vehicles')?renderVehList():''}`}
 // the 4IB vehicle list as read from its document, and what each line resolves to
 function amVehDoc(){const d=SST.list?.[0];if(!d?.spawn)return '';const sp=d.spawn,ms=sp.missions||[];
   return `<section><div class="head"><h2>Vehicle list</h2><a class="link" href="${esc(sp.doc)}" target="_blank" rel="noopener">Open the document</a></div>
@@ -1810,7 +1813,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!CEFO.data||!t.matche
   if(t.matches('[data-wizexpick]'))w.kit.extras[t.dataset.wizexpick]=t.value});
 document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-wizq]')||!CEFO.wiz)return;CEFO.wiz.q=t.value;route(true);const n=document.querySelector('[data-wizq]');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}});
 // for the Admin page: does the CEFO you use need you (members), are there arsenal lines to decide (those who fix them)
-async function cefoChecks(){if(!isMember())return;await cefoMine();const s=cefoStore();if(Object.keys(s.kits).length&&!CEFO.data)await cefoLoad();
+async function cefoChecks(){if(!isMember())return;if(MODE==='server'&&showSec('presets')&&!PR.d&&!PR.loading)prLoad();await cefoMine();const s=cefoStore();if(Object.keys(s.kits).length&&!CEFO.data)await cefoLoad();
   if(AM.access?.can_fix&&!CEFO.pending){try{const r=await fetch('/api/arsenal/pending',{credentials:'same-origin'});CEFO.pending=r.ok?(await r.json()).open:[]}catch(e){CEFO.pending=[]}}
   if(state.view==='admin')route(true)}
 /* ---------- Stores: a vehicle's inventory from a Stores tab as an SQF snippet for Zeus or the debug console ---------- */
