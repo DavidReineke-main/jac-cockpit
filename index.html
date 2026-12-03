@@ -588,7 +588,7 @@ const covers=u=>{const s=realScopes();return s.has('all')||(u.startsWith('18')?s
 const SQ_OF={'18':'No. 18','662':'No. 662','ALIC':'ALIC'};
 function canEdit(type,key=''){if(!isMember())return false;if(pol().deny.includes(type))return false;const s=scopes();if(s.has('all'))return true;
   if(type==='staffing'){const u=key.split('|').pop();if(u==='662'||u==='ALIC')return s.has('sq:'+SQ_OF[u])||s.has('night:'+u);return s.has('fl:'+u)||s.has('sq:No. 18')}
-  if(type==='setting'&&/^(staff|posranks)\|/.test(key))return s.has('sq:'+SQ_OF[key.split('|')[1]]);
+  if(type==='setting'&&/^(staff|posranks|sqduty)\|/.test(key))return s.has('sq:'+SQ_OF[key.split('|')[1]]);
   if(type==='setting')return /^(cas|duty)\|/.test(key)?(s.has('fl:'+key.split('|')[1])&&myPostIn(key.split('|')[1])!=='Flight 2IC'||s.has('sq:No. 18')):s.has('sq:No. 18');
   if(type==='check')return[...s].some(x=>x!=='self'&&!x.startsWith('crew:')&&!x.startsWith('act:'))||[...s].some(x=>x.startsWith('act:')&&(x.split(':')[2]===key||['casualty','submit','fill','receipt'].includes(key)))||key==='casualty'&&[...s].some(x=>x.startsWith('crew:')&&(dutyOf(x.slice(5)).casualty==='Crew'||rankMay('casualty')));
   if(type==='roles')return s.has('sq:'+SQ_OF[key]);return false}
@@ -815,12 +815,21 @@ const hashStr=x=>{let h=0;for(const ch of x)h=(h*31+ch.charCodeAt(0))|0;return(h
 // a task is its owner's (No. 18 Squadron HQ for the No. 18 Unit Attendance, the flight, the person who flew a fill-in);
 // once it is overdue the owner's superior gets a reminder to give: JAC HQ for a Squadron HQ, No. 18 Squadron HQ for a flight or a pilot
 const inScopeOwn=u=>{const s=new Set([...scopes()].filter(x=>x!=='all'));if(!u)return false;if(u.startsWith('18'))return s.has('sq:No. 18')||s.has('fl:'+u);return s.has('sq:'+(SQ_OF[u]||u))||s.has('night:'+u)};
-function taskOwner(t){if(t.act==='fill'&&t.who)return t.who;const u=t.u||'';const sq=u.startsWith('18')?'No. 18 Squadron HQ':u==='662'?'No. 662 Squadron HQ':u==='ALIC'?'ALIC HQ':UNIT_LABEL[u]||u;
-  return t.act==='cas'?`${casOwner(u)} of ${UNIT_LABEL[u]||u}`:sq}
-const taskSuperior=t=>(t.u||'').startsWith('18')&&['cas','fill'].includes(t.act)?'sq:No. 18':'all';
-function escTasks(all){const s=scopes(),out=[];
-  all.filter(t=>t.due&&t.due<NOW()&&!t.mine&&t.u&&t.u!=='HQ'&&t.u!=='ME'&&s.has(taskSuperior(t))).forEach(t=>{const e=entry('setting','esc|'+t.id)||{},who=taskOwner(t),late=Math.round((NOW()-t.due)/36e5);
-    if(!e.remind)out.push({u:'ME',mine:true,esc:t,id:`esc-${t.id}-remind`,title:`Remind ${who}: ${t.title}`,ctx:`${t.ctx} · ${who} · overdue ${late<48?late+'h':Math.round(late/24)+'d'}`,how:`Not done within the deadline. Remind them, then tick Reminder sent`,sev:'over',act:'esc',step:'remind'})});
+// who does a squadron's Unit Attendance: the IC or the 2IC it was handed to (Setup)
+const SQ_IC={'18':'Squadron OC','662':'Squadron IC','ALIC':'Squadron IC'},SQ_NAME={'18':'No. 18 Squadron','662':'No. 662 Squadron','ALIC':'ALIC'};
+const sqDuty=k=>entry('setting','sqduty|'+k)?.ua||SQ_IC[k];
+const sqKey=u=>(u||'').startsWith('18')?'18':u;
+// owner of an overdue task and who reminds them: whoever handed it on, or the next level up if the IC kept it
+function taskChain(t){const u=t.u||'',k=sqKey(u),fl=UNIT_LABEL[u]||u;
+  if(t.act==='fill'&&t.who)return{owner:t.who,sup:{scope:'fl:'+u,rx:/Flight IC$/,label:`Flight IC of ${fl}`}};
+  if(t.act==='cas'){const h=casOwner(u);return h==='Flight IC'?{owner:`Flight IC of ${fl}`,sup:{scope:'sq:No. 18',label:'No. 18 Squadron HQ'}}
+    :{owner:h==='Crew'?`the aircrew of ${fl}`:`${h} of ${fl}`,sup:{scope:'fl:'+u,rx:/Flight IC$/,label:`Flight IC of ${fl}`}}}
+  const h=sqDuty(k);if(SQ_NAME[k]&&h==='Squadron 2IC')return{owner:`${SQ_NAME[k]} 2IC`,sup:{scope:'sq:'+SQ_OF[k],rx:/Squadron (OC|IC)$/,label:`${SQ_NAME[k]} ${SQ_IC[k].split(' ')[1]}`}};
+  return{owner:SQ_NAME[k]?`${SQ_NAME[k]} ${h.split(' ')[1]}`:fl,sup:{scope:'all',label:'JAC HQ'}}}
+const amSup=sup=>scopes().has(sup.scope)&&(!sup.rx||!!state.viewAs||(ME?.roles||[]).some(r=>r.scope===sup.scope&&sup.rx.test(r.title)));
+function escTasks(all){const out=[];
+  all.filter(t=>t.due&&t.due<NOW()&&!t.mine&&t.u&&t.u!=='HQ'&&t.u!=='ME').forEach(t=>{const c=taskChain(t);if(!amSup(c.sup))return;const e=entry('setting','esc|'+t.id)||{},late=Math.round((NOW()-t.due)/36e5);
+    if(!e.remind)out.push({u:'ME',mine:true,esc:t,id:`esc-${t.id}-remind`,title:`Remind ${c.owner}: ${t.title}`,ctx:`${t.ctx} · overdue ${late<48?late+'h':Math.round(late/24)+'d'}`,how:`Not done within the deadline. You handed it on${c.sup.scope==='all'||c.sup.scope==='sq:No. 18'&&t.act==='cas'?' or are the next level up':''}: remind them, then tick Reminder sent`,sev:'over',act:'esc',step:'remind'})});
   return out}
 const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||inScopeOwn(t.u)||(t.who&&t.who===myName())),...escTasks(b)]};
 // newest first; once the deadline has passed a task moves to the archive
@@ -1485,6 +1494,9 @@ function renderSetupGeneral(tabs){const bl=cycleBlocks(),u=state.roleUnit,m=role
       <td class="mono" style="white-space:nowrap">${shortDate(b.start)} – ${shortDate(b.end)}${wn?.b.id===b.id?' <span style="color:var(--accent-ink)">now</span>':''}</td>
       <td style="text-align:right;white-space:nowrap">${canEdit('cycle')?`<button class="link" data-cyc-ins="${i}">Add week after</button><button class="link" data-cyc-del="${i}" style="margin-left:16px">Remove</button>`:''}</td></tr>`).join('')}
     </tbody></table></div><div class="foot" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label for="anchor">Cycle starts Monday</label><input type="date" id="anchor" value="${CYCLE().anchor}" ${canEdit('cycle')?'':'disabled'}><span>To shift an admin week, change its weeks. Everything after it moves along</span></div></div></section>
+  ${['18','662','ALIC'].some(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k]))?`<section><div class="head"><h2>Squadron duties</h2><span class="meta">Who does the Unit Attendance. Handed to the 2IC, the IC reminds them once it is overdue; kept by the IC, JAC HQ does</span></div>
+    <div class="card list">${['18','662','ALIC'].filter(k=>fullAccess()||scopes().has('sq:'+SQ_OF[k])).map(k=>`<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)"><label for="sqd-${k}"><span class="t">${SQ_NAME[k]}, Unit Attendance</span></label>
+      <select id="sqd-${k}" data-sqduty="${k}" ${canEdit('setting','sqduty|'+k)?'':'disabled'}>${[SQ_IC[k],'Squadron 2IC'].map(o=>`<option ${sqDuty(k)===o?'selected':''}>${o}</option>`).join('')}</select></div>`).join('')}</div></section>`:''}
   <section><div class="head"><h2>Flight settings, No. 18</h2><span class="meta">Each Flight IC sets their own</span></div>
     <div class="card list">${['18A','18B','18C'].filter(f=>fullAccess()||scopes().has('fl:'+f)).map(f=>`<div class="row" style="grid-template-columns:minmax(0,1fr)"><span class="t">${UNIT_LABEL[f]}, who does what in Night prep</span>
       <div class="fields g2" style="margin-top:8px">${SUBS.map(([k,l])=>`<label>${l}<select data-duty="${f}|${k}" ${canEdit('setting','duty|'+f)?'':'disabled'}>${dutyPosts(k).map(o=>`<option value="${o}" ${dutyOf(f)[k]===o?'selected':''}>${o==='Crew'?'Crew (any aircrew rank)':o}</option>`).join('')}</select></label>`).join('')}</div></div>`).join('')}
@@ -2217,6 +2229,7 @@ document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   if(d.rc==='type'){const p=pkgOf(el.value);state.rc.dims=p?.dims||'N/A';state.rc.weight=suggestWeight(el.value,state.rc.ref||'x');route(true);return}
   if(d.done){el.checked?state.done.add(d.done):state.done.delete(d.done);saveDone();route(true)}
   else if(d.check){const i=d.check.indexOf('|'),key=d.check.slice(0,i),text=d.check.slice(i+1),c=JSON.parse(JSON.stringify(entry('check',state.night)||{}));c[key]=checkMap(c,key);c[key][text]=el.checked;if(await saveEntry('check',state.night,c))route(true);else el.checked=!el.checked}
+  else if(d.sqduty){if(await saveEntry('setting','sqduty|'+d.sqduty,{...(entry('setting','sqduty|'+d.sqduty)||{}),ua:el.value}))toast('Saved');route(true)}
   else if(d.duty){const[f,k]=d.duty.split('|');if(await saveEntry('setting','duty|'+f,{...(entry('setting','duty|'+f)||{}),[k]:el.value}))toast('Saved');route(true)}
   else if(d.forum){if(await saveEntry('setting','forum|'+d.forum,el.value.trim().replace(/\D/g,'')))toast('Saved')}
   else if(d.staffcfg){const[k,f]=d.staffcfg.split('|'),cur={...(entry('setting','staff|'+k)||{call:staffCfg(k).call(1),crews:staffCfg(k).crews})};cur[f]=f==='crews'?Math.min(4,Math.max(1,+el.value||1)):el.value.trim();if(await saveEntry('setting','staff|'+k,cur))toast('Saved');route(true)}

@@ -207,7 +207,7 @@ def can_edit(roles: list[dict], etype: str, key: str) -> bool:
             return "sq:" + SQ_OF_ROLEKEY[unit] in scopes or f"night:{unit}" in scopes
         return f"fl:{unit}" in scopes or "sq:No. 18" in scopes
     if etype == "setting":
-        if key.startswith("posranks|"):
+        if key.startswith(("posranks|", "sqduty|")):
             return "sq:" + SQ_OF_ROLEKEY.get(key.split("|")[1], "?") in scopes
         if key.startswith("staff|"):
             sq = SQ_OF_ROLEKEY.get(key.split("|")[1])
@@ -466,9 +466,9 @@ async def add_entry(request: Request):
         if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("pos", ""), str) for r in rows):
             raise HTTPException(400, "The vehicle list needs rows")
     elif etype == "setting" and key.startswith("esc|"):
-        # reminders for overdue admin tasks: the owner's superior (JAC HQ, a Squadron HQ)
-        if not can_fix(me):
-            raise HTTPException(403, "Only the Squadron HQs and JAC HQ note reminders")
+        # reminders for overdue admin tasks: the owner's superior (JAC HQ, a Squadron HQ, a Flight IC)
+        if not me or not any(r["scope"] == "all" or r["scope"].startswith(("sq:", "fl:")) for r in me.get("roles", [])):
+            raise HTTPException(403, "Only those in command note reminders")
     elif etype == "setting" and key == "presets":
         # the RLC presets (Admin): JAC HQ
         if not is_jac_hq(me):
