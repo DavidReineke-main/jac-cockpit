@@ -458,7 +458,13 @@ async def add_entry(request: Request):
     etype, key, payload = body.get("type"), str(body.get("key", ""))[:100], body.get("payload")
     if etype not in ENTRY_TYPES or not key:
         raise HTTPException(400, "Unknown entry")
-    if etype == "setting" and (key == "cefoaccess" or key.startswith("cefofix|")):
+    if etype == "setting" and key.startswith("stnight|"):
+        # a night's stores: arsenal matching access, flight/squadron command, or the Night IC/2IC of that night
+        scopes = {r["scope"] for r in me["roles"]}
+        date = key.split("|")[-1]
+        if not (can_fix(me) or any(sc == "all" or sc.startswith(("sq:", "fl:")) or (sc.startswith("act:") and sc.endswith(":" + date)) for sc in scopes)):
+            raise HTTPException(403, "Only command, those with arsenal matching access, or the Night IC/2IC set a night's stores")
+    elif etype == "setting" and (key == "cefoaccess" or key.startswith("cefofix|")):
         if not (can_fix(me) if key.startswith("cefofix|") else is_hq(me["roles"])):
             raise HTTPException(403, "You do not have access to the arsenal matching")
     elif not can_edit(me["roles"], etype, key):
@@ -917,7 +923,7 @@ async def cefo_source(kind: str, tab: str) -> tuple[str, dict, list[dict]]:
     return key, {**pick, "default": pick is default}, mine
 
 
-async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True):
+async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True, night: str = ""):
     key, pick, tabs = await cefo_source(kind, tab)
     text = await sheet_csv(key, 20 if fresh else CACHE_SECONDS)
     stamp = (hashlib.sha1(text.encode()).hexdigest(), cefo_mod.CATALOG.stat().st_mtime if cefo_mod.CATALOG.exists() else 0,
@@ -929,7 +935,11 @@ async def cefo_answer(kind: str, tab: str, fresh: int, fixed: bool = True):
         out["sheet"] = f"https://docs.google.com/spreadsheets/d/{sid}/edit#gid={gid}"
         hit = _cefo_built[(kind, key)] = (stamp, out)
     out = apply_fixes(hit[1], all_fixes()) if fixed else hit[1]
-    return JSONResponse({**out, "tab": pick, "tabs": tabs}, headers={"Cache-Control": "no-store"})
+    extra = {}
+    if kind == "stores" and night and re.fullmatch(r"\d{4}-\d{2}-\d{2}", night):
+        # what is set for this tab on that night: per vehicle its identifier, picks and lines left out
+        extra["night"] = {"date": night, **(latest_setting(f"stnight|{pick['gid']}|{night}") or {})}
+    return JSONResponse({**out, "tab": pick, "tabs": tabs, **extra}, headers={"Cache-Control": "no-store"})
 
 
 # ---------- arsenal matching: lines the matcher is unsure about, fixed for everyone ----------
@@ -1053,7 +1063,7 @@ async def review_lines() -> list:
             for r in raw.get("roles", raw.get("vehicles", [])):
                 for ln in r["lines"]:
                     k = fix_key(ln["text"])
-                    if not (UNSURE(ln) or IS_CHOICE(ln) or k in fixes):
+                    if ln.get("ident") or not (UNSURE(ln) or IS_CHOICE(ln) or k in fixes):
                         continue
                     x = seen.setdefault(k, {"key": k, "text": ln["text"], "how": ln.get("how"), "note": ln.get("note"), "opts": [], "where": [], "fix": fixes.get(k),
                                             "choice": IS_CHOICE(ln)})
@@ -1119,8 +1129,8 @@ async def cefo(tab: str = "", fresh: int = 0):
 
 
 @app.get("/api/stores")
-async def stores(tab: str = "", fresh: int = 0):
-    return await cefo_answer("stores", tab, fresh)
+async def stores(tab: str = "", fresh: int = 0, night: str = ""):
+    return await cefo_answer("stores", tab, fresh, night=night)
 
 
 @app.get("/api/arsenal/search")

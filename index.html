@@ -195,6 +195,8 @@ textarea{height:auto;padding:12px;font-family:var(--f-mono);font-size:12px;line-
 .cefo-box{display:grid;gap:4px}.cefo-box .head{display:flex;justify-content:space-between;font-size:13px;margin:0}
 .head-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.tab-pick{display:grid;gap:2px}.tab-pick select{height:32px}
 .stores-cmd{font-family:var(--f-mono);font-size:12px}
+.am-opts{display:grid;gap:4px}.am-opts.off .am-opt:not(:last-child){opacity:.45}.am-opt{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
+.st-night{display:flex;gap:16px;align-items:end;flex-wrap:wrap;padding:12px 16px;margin:0 0 20px}.st-night input[type=date]{height:32px}
 .cefo-ways{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}.cefo-ways .way{padding:16px;display:grid;gap:10px;align-content:start}.cefo-ways h3{margin:0}
 @media (max-width:700px){.cefo-ways{grid-template-columns:1fr}}
 .wiz{padding:20px;display:grid;gap:12px}.wiz input[type=search]{height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line-strong);background:var(--card);color:var(--fg)}.wiz h2{margin:0}.wiz-head{display:flex;justify-content:space-between}
@@ -1294,7 +1296,9 @@ const amCanGrant=()=>state.viewAs?scopes().has('all'):!!AM.access?.can_grant;
 function renderSetup(sub){if(MODE==='server'&&isMember()&&!AM.access&&!AM.aLoading)amAccess();
   const am=sub==='arsenal'&&amCanFix(),tabs=amCanFix()?`<div class="seg" role="tablist" aria-label="Setup">${[['','General'],['arsenal','Arsenal matching']].map(([k,l])=>`<button role="tab" aria-pressed="${(am?'arsenal':'')===k}" data-setuptab="${k}">${l}</button>`).join('')}</div>`:'';
   return am?renderArsenalMatching(tabs):renderSetupGeneral(tabs)}
-const AM={access:null,aLoading:false,list:null,loading:false,err:null,pick:{},q:{},found:{},grantQ:''};
+const AM={access:null,aLoading:false,list:null,loading:false,err:null,pick:{},q:{},found:{},grantQ:'',sel:{},skip:{},extra:{}};
+// the classes ticked for a line: the fix, else the matcher's first
+function amSel(x){const k=x.key;if(!AM.sel[k]){AM.sel[k]=x.fix?(x.fix.skip?[]:[...x.fix.opts]):[x.opts[0]?.c].filter(Boolean);AM.skip[k]=!!x.fix?.skip}return AM.sel[k]}
 async function amAccess(){AM.aLoading=true;try{const r=await fetch('/api/arsenal/access',{credentials:'same-origin'});AM.access=r.ok?await r.json():{uids:[],can_fix:false,can_grant:false}}catch(e){AM.access={uids:[],can_fix:false,can_grant:false}}AM.aLoading=false;if(['setup','stores','cefo'].includes(state.view))route(true)}
 async function amLoad(){if(AM.loading)return;AM.loading=true;AM.err=null;busy(1);
   try{const r=await fetch('/api/arsenal/review',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.status);AM.list=await r.json()}
@@ -1303,15 +1307,19 @@ function renderArsenalMatching(tabs){
   const head=pageHead('Setup','Lines of the CEFOs and stores the matcher is not sure about, and the choices they leave to the player. What you fix here counts for everyone',tabs);
   if(!AM.list){if(!AM.loading&&!AM.err)amLoad();return head+`<p class="empty ${AM.err?'':'loading'}">${AM.err?'Could not read: '+esc(AM.err):'Reading all CEFO and stores tabs…'}</p>`}
   const open=AM.list.filter(x=>!x.fix&&!x.choice),choices=AM.list.filter(x=>!x.fix&&x.choice),done=AM.list.filter(x=>x.fix);
-  const row=x=>{const k=x.key,q=AM.q[k],cur=AM.pick[k]??(x.fix?(x.fix.skip?'!skip':x.fix.opts[0]):x.opts[0]?.c||'');
-    const opts=[...x.opts,...(AM.extra?.[k]&&!x.opts.some(o=>o.c===AM.extra[k].c)?[AM.extra[k]]:[]),...(x.fix&&!x.fix.skip?x.fix.opts.filter(c=>!x.opts.some(o=>o.c===c)).map(c=>({c,n:x.fix.names?.[c]||c})):[])];
+  // a line can get several classes: then the player chooses on the CEFO page (the default first); the stores take the default
+  const row=x=>{const k=x.key,q=AM.q[k],sel=amSel(x),skip=!!AM.skip[k];
+    const cands=[...x.opts,...(AM.extra?.[k]||[]).filter(e=>!x.opts.some(o=>o.c===e.c)),...(x.fix&&!x.fix.skip?x.fix.opts.filter(c=>!x.opts.some(o=>o.c===c)&&!(AM.extra?.[k]||[]).some(e=>e.c===c)).map(c=>({c,n:x.fix.names?.[c]||c})):[])];
     const where=x.where.length>2?esc(x.where.slice(0,2).join('; '))+` and ${x.where.length-2} more`:esc(x.where.join('; '));
     const why=x.choice?'The player chooses':x.how==='none'?'Not found':x.how==='guess'?'Matched by similar words':x.how==='name'&&x.opts.length>1?'Several classes with this name':'Best guess';
     return `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)"><span><span class="t">${esc(x.text)}</span><span class="meta" title="${esc(x.where.join('\n'))}">${where}</span>
-      ${x.fix?`<span class="meta" style="color:var(--pos)">Fixed${x.fix.skip?': not an inventory item':`: ${esc(x.fix.opts.map(c=>x.fix.names?.[c]||c).join(', '))}`}</span>`:`<span class="meta" style="color:${x.choice?'var(--fg2)':'var(--caution)'}">${why}${x.note?'. '+esc(x.note):''}</span>`}</span>
-      <span style="display:grid;gap:8px"><span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <select data-ampick="${k}" aria-label="Class for ${esc(x.text)}" style="flex:1 1 220px;min-width:0">${opts.map(o=>`<option value="${esc(o.c)}" ${o.c===cur?'selected':''}>${esc(o.n)} (${esc(o.c)})</option>`).join('')}<option value="!skip" ${cur==='!skip'?'selected':''}>Not an inventory item, leave it out</option><option value="?">Other from the arsenal…</option></select>
-        <button class="btn ${x.fix||x.choice?'':'primary'}" data-amfix="${k}">${x.fix?'Change':x.choice?'Set for everyone':'Fix for everyone'}</button>${x.fix?`<button class="link" data-amclear="${k}" title="${x.choice?'Leave the choice to the player again':'Back to what the matcher found'}">Undo</button>`:''}</span>
+      ${x.fix?`<span class="meta" style="color:var(--pos)">Fixed${x.fix.skip?': not an inventory item':x.fix.opts.length>1?`: player chooses from ${x.fix.opts.length}, default ${esc(x.fix.names?.[x.fix.opts[0]]||x.fix.opts[0])}`:`: ${esc(x.fix.names?.[x.fix.opts[0]]||x.fix.opts[0])}`}</span>`:`<span class="meta" style="color:${x.choice?'var(--fg2)':'var(--caution)'}">${why}${x.note?'. '+esc(x.note):''}</span>`}</span>
+      <span style="display:grid;gap:8px"><span class="am-opts ${skip?'off':''}">${cands.map(o=>{const on=sel.includes(o.c);return `<label class="am-opt"><input type="checkbox" data-amopt="${k}|${esc(o.c)}" ${on?'checked':''} ${skip?'disabled':''}>
+          <span>${esc(o.n)} <span class="mono meta">${esc(o.c)}</span></span>${on&&sel[0]===o.c&&sel.length>1?'<span class="pill">Default</span>':on&&sel.length>1?`<button class="link" data-amdef="${k}|${esc(o.c)}">Make default</button>`:'<span></span>'}</label>`}).join('')}
+        <label class="am-opt"><input type="checkbox" data-amskip="${k}" ${skip?'checked':''}><span class="meta">Not an inventory item, leave it out</span><span></span></label></span>
+        <span style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><button class="link" data-amfind="${k}">Add from the arsenal…</button><span style="flex:1"></span>
+          <span class="meta">${skip?'':sel.length>1?`Player chooses from ${sel.length}`:sel.length?'One class':'Tick at least one'}</span>
+          <button class="btn ${x.fix||x.choice?'':'primary'}" data-amfix="${k}" ${!skip&&!sel.length?'disabled':''}>${x.fix?'Change':x.choice?'Set for everyone':'Fix for everyone'}</button>${x.fix?`<button class="link" data-amclear="${k}" title="${x.choice?'Leave the choice to the player again':'Back to what the matcher found'}">Undo</button>`:''}</span>
         ${q!=null?`<input type="search" data-amq="${k}" value="${esc(q)}" placeholder="Search the arsenal" style="width:100%">${(AM.found[k]||[]).map(f=>`<button class="link cefo-hit" data-amset="${k}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
   const people=[...new Map(PEOPLE.filter(p=>p.uid).map(p=>[String(p.uid),p])).values()],uids=new Set(AM.access.uids),granted=people.filter(p=>uids.has(String(p.uid)));
   const gq=AM.grantQ.trim().toLowerCase(),hits=gq.length>1?people.filter(p=>!uids.has(String(p.uid))&&(p.name+' '+(p.rank||'')).toLowerCase().includes(gq)).slice(0,8):[];
@@ -1325,16 +1333,21 @@ function renderArsenalMatching(tabs){
       ${amCanGrant()?`<div class="row" style="grid-template-columns:minmax(0,1fr)"><input type="text" id="am-grant" data-amgrant value="${esc(AM.grantQ)}" placeholder="Add a member: type a name" aria-label="Add a member">
         ${hits.map(p=>`<button class="link cefo-hit" data-amadd="${esc(p.uid)}">${esc(pname(p))} <span class="meta">${esc(p.sq||'')}</span></button>`).join('')}</div>`:''}</div></section>`}
 async function amSaveAccess(uids){if(await saveEntry('setting','cefoaccess',uids)){AM.access.uids=uids;AM.grantQ='';route(true)}}
-async function amFix(k,payload){const ok=await saveEntry('setting',k,payload);if(!ok)return;CEFO.data=null;CEFO.pending=null;setTimeout(cefoChecks,500);STORES.data=null;delete AM.pick[k];delete AM.q[k];toast(payload?'Fixed for everyone':'Undone');await amLoad()}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-setuptab],[data-amfix],[data-amclear],[data-amset],[data-amadd],[data-amrevoke]');if(!b)return;const d=b.dataset;
+async function amFix(k,payload){const ok=await saveEntry('setting',k,payload);if(!ok)return;CEFO.data=null;CEFO.pending=null;setTimeout(cefoChecks,500);STORES.data=null;delete AM.pick[k];delete AM.q[k];delete AM.sel[k];delete AM.skip[k];toast(payload?'Fixed for everyone':'Undone');await amLoad()}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-setuptab],[data-amfix],[data-amclear],[data-amset],[data-amadd],[data-amrevoke],[data-amdef],[data-amfind]');if(!b)return;const d=b.dataset;
+  if(d.amdef){const i=d.amdef.lastIndexOf('|'),k=d.amdef.slice(0,i),c=d.amdef.slice(i+1);AM.sel[k]=[c,...AM.sel[k].filter(x=>x!==c)];route(true);return}
+  if(d.amfind){AM.q[d.amfind]='';route(true);setTimeout(()=>document.querySelector(`[data-amq="${d.amfind}"]`)?.focus(),0);return}
   if(d.setuptab!=null){location.hash=d.setuptab?'setup-'+d.setuptab:'setup';return}
-  if(d.amfix){const k=d.amfix,v=document.querySelector(`[data-ampick="${k}"]`)?.value;if(!v||v==='?')return;b.disabled=true;await amFix(k,v==='!skip'?{skip:true,text:AM.list.find(x=>x.key===k)?.text}:{opts:[v],text:AM.list.find(x=>x.key===k)?.text});return}
+  if(d.amfix){const k=d.amfix,x=AM.list.find(x=>x.key===k),sel=amSel(x);if(!AM.skip[k]&&!sel.length)return;b.disabled=true;await amFix(k,AM.skip[k]?{skip:true,text:x.text}:{opts:sel,text:x.text});return}
   if(d.amclear){b.disabled=true;await amFix(d.amclear,null);return}
-  if(d.amset){const i=d.amset.lastIndexOf('|'),k=d.amset.slice(0,i),c=d.amset.slice(i+1),f=(AM.found[k]||[]).find(x=>x.c===c);AM.extra=AM.extra||{};if(f)AM.extra[k]=f;AM.pick[k]=c;delete AM.q[k];route(true);return}
+  if(d.amset){const i=d.amset.lastIndexOf('|'),k=d.amset.slice(0,i),c=d.amset.slice(i+1),f=(AM.found[k]||[]).find(x=>x.c===c);
+    if(f&&!(AM.extra[k]=AM.extra[k]||[]).some(e=>e.c===c))AM.extra[k].push(f);amSel(AM.list.find(x=>x.key===k));if(!AM.sel[k].includes(c))AM.sel[k].push(c);delete AM.q[k];route(true);return}
   if(d.amadd){await amSaveAccess([...new Set([...AM.access.uids,String(d.amadd)])]);return}
   if(d.amrevoke){await amSaveAccess(AM.access.uids.filter(u=>u!==String(d.amrevoke)));return}});
-document.addEventListener('change',e=>{const t=e.target;if(!t.matches('[data-ampick]'))return;const k=t.dataset.ampick;
-  if(t.value==='?'){AM.q[k]='';route(true);setTimeout(()=>document.querySelector(`[data-amq="${k}"]`)?.focus(),0);return}AM.pick[k]=t.value});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.matches('[data-amskip]')){AM.skip[t.dataset.amskip]=t.checked;route(true);return}
+  if(!t.matches('[data-amopt]'))return;const i=t.dataset.amopt.lastIndexOf('|'),k=t.dataset.amopt.slice(0,i),c=t.dataset.amopt.slice(i+1),sel=amSel(AM.list.find(x=>x.key===k));
+  AM.sel[k]=t.checked?[...sel.filter(x=>x!==c),c]:sel.filter(x=>x!==c);route(true)});
 document.addEventListener('input',e=>{const t=e.target;
   if(t.matches('[data-amgrant]')){AM.grantQ=t.value;route(true);return}
   if(!t.matches('[data-amq]'))return;const k=t.dataset.amq;AM.q[k]=t.value;
@@ -1485,7 +1498,7 @@ function cefoAlert(){if(!CEFO.data)return null;const s=cefoStore();for(const r o
 function cefoSteps(role,kit,only){const keys=lineKeys(role),st=[];
   const free=info('free')[0];
   // a step for the lines that leave a choice ('Choose: A or B', 'A/B') and for a personal helmet; other lines take their default
-  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
+  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||ln.fixed||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
     st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. Pick your personal helmet if you have one`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln)})});
   if(!only){
     if(free){const sl=['uniform','vest','backpack'];sl.forEach(s=>{const base=cefoLines(role,{basic:1}).lines,cur=base.find(l=>cefoItem(l.c)?.s===s)?.c,
@@ -1595,8 +1608,13 @@ const STORES={data:null,loading:false,err:null,extra:{},q:{},found:{}};
 // the tab, the vehicle per tab, picks and unticked lines per vehicle ('<gid>|<n>|<unit> / <vehicle>'), the empty option
 const storesStore=()=>store('jac-stores-v1')||{};
 const storesSave=s=>store('jac-stores-v1',s);
-async function storesLoad(fresh){if(STORES.loading)return;STORES.loading=true;STORES.err=null;busy(1);const tab=storesStore().tab||'';
-  try{const r=await fetch(`/api/stores?tab=${encodeURIComponent(tab)}${fresh?'&fresh=1':''}`,{cache:'no-store'});
+/* A night: stores are set per tab and night for everyone (who may: command, arsenal matching access, the Night IC/2IC),
+   above all the vehicle identifiers, which differ per vehicle and night. Without a night the picks are your own, in this browser */
+function storesNight(){const s=storesStore();if(s.night===undefined){const n=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY)))[0];return n||''}return s.night}
+const stNightChoices=()=>{const a=opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+21*DAY))),n=storesNight();return n&&!a.includes(n)?[...a,n].sort():a};
+const stCanNight=d=>MODE==='server'&&isMember()&&(amCanFix()||[...scopes()].some(x=>x==='all'||/^(sq|fl):/.test(x)||x.startsWith('act:')&&x.endsWith(':'+d)));
+async function storesLoad(fresh){if(STORES.loading)return;STORES.loading=true;STORES.err=null;busy(1);const tab=storesStore().tab||'',night=storesNight();
+  try{const r=await fetch(`/api/stores?tab=${encodeURIComponent(tab)}${night?'&night='+night:''}${fresh?'&fresh=1':''}`,{cache:'no-store'});
     if(r.status===404&&tab){const s=storesStore();delete s.tab;storesSave(s);STORES.loading=false;busy(-1);return storesLoad(fresh)}
     if(!r.ok)throw new Error(r.status);STORES.data=await r.json()}
   catch(e){STORES.err=String(e.message||e)}STORES.loading=false;busy(-1);if(state.view==='stores')route(true)}
@@ -1605,23 +1623,35 @@ const storesItem=c=>STORES.data?.items[c]||STORES.extra[c]||null;
 function storesState(){const s=storesStore(),vs=STORES.data.vehicles,gid=STORES.data.tab.gid;s.veh=s.veh||{};s.picks=s.picks||{};s.off=s.off||{};
   let k=s.veh[gid];if(!k||!vs.some((v,n)=>storesKey(v,n)===k))k=vs.length?storesKey(vs[0],0):'';s.cur=s.veh[gid]=k;if(s.empty==null)s.empty=true;return s}
 const storesVeh=s=>{const vs=STORES.data.vehicles,n=vs.findIndex((v,n)=>storesKey(v,n)===s.cur);return n<0?null:vs[n]};
-function storesPick(s,i,ln){return storesPickIn(s,s.cur,STORES.data.items,i,ln)}
-function storesPickIn(s,key,items,i,ln){const p=s.picks?.[key]?.[i];if(p&&(ln.opts.includes(p)||amCanFix()&&(items[p]||STORES.extra[p])))return p;return ln.how==='skip'?null:ln.opts[0]||null}
+const stVk=(v,n)=>n+'|'+v.unit+' / '+v.role;
+// lines of a night are known by their words (#2 for a repeat), so a changed tab keeps what was set
+function stLineKeys(v){const c={};return v.lines.map(l=>{const k=l.text.toLowerCase().replace(/\s+/g,' ').trim();c[k]=(c[k]||0)+1;return c[k]>1?k+'#'+c[k]:k})}
+// the class of line i of vehicle n in data d: the night's choice, else yours (no night), else the default; identifiers have no default
+function vehPick(d,s,v,n,i,ln){const ok=p=>p&&(ln.opts.includes(p)||(ln.alts||[]).includes(p)||d.items[p]||STORES.extra[p]);
+  const p=d.night?d.night.veh?.[stVk(v,n)]?.picks?.[stLineKeys(v)[i]]:s.picks?.[d.tab.gid+'|'+stVk(v,n)]?.[i];
+  if(ok(p))return p;return ln.how==='skip'||ln.ident?null:ln.opts[0]||null}
+function vehOff(d,s,v,n){if(d.night){const off=new Set(d.night.veh?.[stVk(v,n)]?.off||[]),lk=stLineKeys(v);return new Set(lk.map((k,i)=>off.has(k)?i:-1).filter(i=>i>=0))}return new Set(s.off?.[d.tab.gid+'|'+stVk(v,n)]||[])}
+const curN=s=>STORES.data.vehicles.findIndex((v,n)=>storesKey(v,n)===s.cur);
+function storesPick(s,i,ln){const n=curN(s);return vehPick(STORES.data,s,STORES.data.vehicles[n],n,i,ln)}
+// a change to the night is saved for everyone at once
+async function stNightSet(n,fn){const d=STORES.data,v=d.vehicles[n],night=JSON.parse(JSON.stringify(d.night||{})),veh=night.veh=night.veh||{},x=veh[stVk(v,n)]=veh[stVk(v,n)]||{picks:{},off:[]};
+  fn(x,stLineKeys(v));const payload={veh};if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,payload)){d.night={date:d.night.date,...payload};route(true)}}
 /* RLC (Ratworks Royal Logistics Corps): its preset import reads 'RLC-presets!^name!class!amount!…' and replaces all presets of the player.
    So the export always carries every vehicle of every stores tab, with your picks and unticked lines */
 const rlcName=(tab,v)=>[tab.name.replace(/\s*stores\s*/i,' ').trim(),/^stores$/i.test(v.unit)?'':v.unit,v.role].filter(Boolean).join(' - ').replace(/[!^]/g,'').replace(/\s+/g,' ').trim();
 async function rlcExport(){const s=storesStore(),tabs=STORES.data.tabs||[STORES.data.tab],out=['RLC-presets'],names=new Set();let nv=0;
-  const all=await Promise.all(tabs.map(t=>t.gid===STORES.data.tab.gid?STORES.data:fetch('/api/stores?tab='+encodeURIComponent(t.gid)).then(r=>r.ok?r.json():null)));
-  all.forEach(d=>{if(!d)return;d.vehicles.forEach((v,n)=>{const key=d.tab.gid+'|'+n+'|'+v.unit+' / '+v.role,off=new Set(s.off?.[key]||[]),sum=new Map();
-    v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=storesPickIn(s,key,d.items,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
+  const night=STORES.data.night?.date;
+  const all=await Promise.all(tabs.map(t=>t.gid===STORES.data.tab.gid?STORES.data:fetch('/api/stores?tab='+encodeURIComponent(t.gid)+(night?'&night='+night:'')).then(r=>r.ok?r.json():null)));
+  all.forEach(d=>{if(!d)return;d.vehicles.forEach((v,n)=>{const off=vehOff(d,s,v,n),sum=new Map();
+    v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=vehPick(d,s,v,n,i,ln),q=Math.round(ln.qty||1);if(c&&q>0)sum.set(c,(sum.get(c)||0)+q)});
     if(!sum.size)return;let nm=rlcName(d.tab,v),k=2;while(names.has(nm))nm=rlcName(d.tab,v)+' '+k++;names.add(nm);nv++;
     out.push('^'+nm);sum.forEach((q,c)=>{if(!/[!^]/.test(c))out.push(c,String(q))})})});
   return{text:out.join('!'),count:nv,tabs:all.filter(Boolean).length}}
 // SQF commands per slot: weapons, backpacks and magazines have their own cargo command, the rest are items
 const SQF_CMD=sl=>sl==='magazine'?'addMagazineCargoGlobal':['primary','handgun','launcher','binocular'].includes(sl)?'addWeaponCargoGlobal':sl==='backpack'?'addBackpackCargoGlobal':'addItemCargoGlobal';
 const sqfStr=t=>'"'+String(t).replace(/"/g,'""')+'"';
-function storesBuild(v,s){const off=new Set(s.off[s.cur]||[]),it=c=>storesItem(c)||{c,n:c,s:'item',m:0};
-  const take=[],left=[];v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=storesPick(s,i,ln);if(c)take.push({c,n:ln.qty||1,e:it(c)});else left.push(ln)});
+function storesBuild(v,s){const off=vehOff(STORES.data,s,v,curN(s)),it=c=>storesItem(c)||{c,n:c,s:'item',m:0};
+  const take=[],left=[],noid=[];v.lines.forEach((ln,i)=>{if(off.has(i))return;const c=storesPick(s,i,ln);if(c)take.push({c,n:ln.qty||1,e:it(c)});else if(ln.ident)noid.push(ln);else left.push(ln)});
   const sum=new Map();take.forEach(t=>{const x=sum.get(t.c);if(x)x.n+=t.n;else sum.set(t.c,{...t})});
   const mass=[...sum.values()].reduce((a,t)=>a+(t.e.m||0)*t.n,0);
   const lines=['private _v = if (!isNil "_this" && {_this isEqualType []} && {count _this > 1} && {!isNull (_this select 1)}) then {_this select 1} else {cursorObject};',
@@ -1629,39 +1659,48 @@ function storesBuild(v,s){const off=new Set(s.off[s.cur]||[]),it=c=>storesItem(c
   if(s.empty)lines.push('clearItemCargoGlobal _v; clearMagazineCargoGlobal _v; clearWeaponCargoGlobal _v; clearBackpackCargoGlobal _v;');
   sum.forEach(t=>lines.push(`_v ${SQF_CMD(t.e.s)} [${sqfStr(t.c)}, ${t.n}];`));
   lines.push(`hint ${sqfStr('Stores loaded: '+v.role)};`);
-  return{text:lines.join('\n'),mass,count:sum.size,left}}
+  return{text:lines.join('\n'),mass,count:sum.size,left,noid}}
 function renderStores(){
   if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
   if(isMember()&&!AM.access&&!AM.aLoading)amAccess();
   if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus or presets for RLC')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
   const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
-  const s=storesState(),v=storesVeh(s),k=s.cur,off=new Set(s.off[k]||[]),out=storesBuild(v,s),it=storesItem;
+  const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight(nd):true,ro=nd&&!ed?'disabled':'';
   const units=[...new Set(D2.vehicles.map(x=>x.unit))];
-  const fx=amCanFix(),row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1;
-    const sel=`<select data-stpick="${i}" aria-label="${esc(ln.text)}">${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
+  const fx=amCanFix()&&ed,row=(ln,i)=>{const c=storesPick(s,i,ln),e=c?it(c):null,skip=ln.how==='skip'&&!c,many=ln.opts.length>1||ln.ident;
+    const sel=ln.ident?`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}><option value="">${nd?'Choose the identifier for this night':'Set per night'}</option>${(ln.alts||[]).map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}</select>`
+      :`<select data-stpick="${i}" aria-label="${esc(ln.text)}" ${ro}>${[...new Set([...ln.opts,...(c&&!ln.opts.includes(c)?[c]:[])])].map(o=>`<option value="${esc(o)}" ${o===c?'selected':''}>${esc(it(o)?.n||o)}</option>`).join('')}${fx?'<option value="?">Other from the arsenal…</option>':''}</select>`;
     const q=STORES.q[k+'|'+i];
     return `<div class="row cefo-row ${off.has(i)||skip?'off':''}" style="grid-template-columns:20px 44px minmax(0,1fr) minmax(0,1.2fr)">
-      ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} aria-label="Load ${esc(ln.text)}">`}
+      ${skip?'<span></span>':`<input type="checkbox" data-sttake="${i}" ${off.has(i)?'':'checked'} ${ro} aria-label="Load ${esc(ln.text)}">`}
       <span class="mono">${ln.qty}x</span>
-      <span><span class="t">${esc(ln.text)}</span>${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
-      <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':!c?`<span class="st late">Not found in the arsenal</span>${fx?` <button class="link" data-stfind="${i}">Search</button>`:''}`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many&&fx?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
+      <span><span class="t">${esc(ln.text)}</span>${ln.ident?`<span class="meta" style="${nd&&!c?'color:var(--caution)':''}">${nd?(c?'Set for this night':'Not set for this night yet'):'Each vehicle has its own, set per night'}</span>`:''}${ln.how==='guess'&&c?`<span class="meta">Matched by name, check it</span>`:''}${ln.note?`<span class="meta">${esc(ln.note)}</span>`:''}</span>
+      <span>${skip?'<span class="st">Not an inventory item, not in the script</span>':ln.ident?sel:!c?`<span class="st late">Not found in the arsenal</span>${fx?` <button class="link" data-stfind="${i}">Search</button>`:''}`:many?sel:`<span class="meta">${esc(e?.n||c)}</span>`}${c?`<span class="mono cls">${esc(c)}${!many&&fx?` · <button class="link" data-stfind="${i}">change</button>`:''}</span>`:''}
       ${q!=null?`<input type="search" data-stq="${i}" value="${esc(q)}" placeholder="Search the arsenal" style="margin-top:6px;width:100%">${(STORES.found[k+'|'+i]||[]).map(f=>`<button class="link cefo-hit" data-stset="${i}|${esc(f.c)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}`:''}</span></div>`};
   // lines under a heading in the sheet ('81mm (Smoke)') stay together
   const groups=[];v.lines.forEach((ln,i)=>{const g=ln.group||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,idx:[]});x.idx.push(i)});
   const list=groups.map(({g,idx})=>`<section>${g?`<div class="head"><h2>${esc(g)}</h2></div>`:''}<div class="card list">${idx.map(i=>row(v.lines[i],i)).join('')}</div></section>`).join('');
   const kg=KG(out.mass);
   return `${pageHead('Stores',`The ${esc(v.role)}${v.unit&&!/^stores$/i.test(v.unit)?` (${esc(v.unit)})`:''} column of the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>. Untick what stays out, copy, run it on the vehicle`,tools)}
-    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>`<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="st-night card"><label class="tab-pick"><span class="meta">Night</span><select data-stnight><option value="" ${nd?'':'selected'}>No night: my own picks</option>${stNightChoices().map(d=>`<option value="${d}" ${d===nd?'selected':''}>${esc(dayLabel(d))}</option>`).join('')}</select></label>
+      <label class="tab-pick"><span class="meta">Other date</span><input type="date" data-stnightdate value="${esc(nd)}"></label>
+      <span class="meta" style="flex:1;min-width:200px">${nd?(ed?`What you set here is for everyone on ${esc(dayLabel(nd))}, on the ${esc(D2.tab.name)} only`:`Set by command or the Night IC for ${esc(dayLabel(nd))}. Read only for you`):'Your own picks, in this browser. Pick a night to set the identifiers for everyone'}</span>
+      ${nd&&ed?(()=>{const prev=Object.keys(entriesOf('setting')).filter(x=>x.startsWith(`stnight|${D2.tab.gid}|`)).map(x=>x.split('|')[2]).filter(x=>x!==nd).sort().reverse();
+        return prev.length?`<label class="tab-pick"><span class="meta">Copy from</span><select data-stcopynight><option value="">Another night…</option>${prev.map(x=>`<option value="${x}">${esc(dayLabel(x))}</option>`).join('')}</select></label>`:''})():''}</div>
+    <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>{const miss=nd&&x.lines.some((ln,i)=>ln.ident&&!vehPick(D2,s,x,n,i,ln));return `<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}${miss?' <i class="dot-alert" title="Identifier not set for this night"></i>':''}</button>`}).join('')}</div></div>`).join('')}</div>
     <div class="cefo-grid"><div>${list}</div>
       <aside class="cefo-side"><section><div class="head"><h2>Script</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:12px">
         <span class="meta">${out.count} different items for the ${esc(v.role)}</span>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-stempty ${s.empty?'checked':''}> Empty it first</label>
+        ${out.noid.length?`<div class="note-line flush" style="color:var(--caution)">${nd?'Identifier not set for this night':'Identifiers are set per night: pick a night above'}</div>`:''}
         ${out.left.length?`<div class="note-line flush">Not in the script, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}
         <button class="btn primary" data-stcopy>Copy the script</button>
         <p class="note-line flush">Zeus: put Execute Code (ZEN) on the vehicle and paste. Debug console: look at the vehicle, paste and press Local Exec. Run it once, it adds to the cargo</p>
         <details><summary class="meta">Show the script</summary><textarea id="stores-text" class="stores-cmd" rows="10" readonly>${esc(out.text)}</textarea></details>
-        <button class="link" data-streset>Reset my picks for this vehicle</button></div></section>
+        ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</div></section>
+      ${nd&&D2.vehicles.some(x=>x.lines.some(l=>l.ident))?`<section><div class="head"><h2>Identifiers, ${esc(dayLabel(nd))}</h2></div><div class="card cefo-info">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.lines.some(l=>l.ident)).map(([x,n])=>{const ids=x.lines.map((ln,i)=>ln.ident?vehPick(D2,s,x,n,i,ln):undefined).filter(c=>c!==undefined);
+        return `<div><span>${esc(x.role)}${x.unit&&!/^stores$/i.test(x.unit)?` <span class="meta">${esc(x.unit)}</span>`:''}</span><span class="meta" style="${ids.some(c=>!c)?'color:var(--caution)':''}">${ids.map(c=>c?esc(storesItem(c)?.n||c):'Not set').join(', ')}</span></div>`}).join('')}</div></section>`:''}
       <section><div class="head"><h2>RLC presets</h2></div><div class="card" style="padding:16px;display:grid;gap:12px">
         <span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as presets for the Royal Logistics Corps store, with your picks</span>
         <button class="btn" data-strlc>Copy all for RLC</button>
@@ -1674,14 +1713,24 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-stve
   if('streset'in d){delete s.picks[s.cur];delete s.off[s.cur];storesSave(s);route(true);return}
   if(d.stfind){STORES.q[s.cur+'|'+d.stfind]='';route(true);setTimeout(()=>document.querySelector(`[data-stq="${d.stfind}"]`)?.focus(),0);return}
   if(d.stset){const[i,c]=d.stset.split('|'),f=(STORES.found[s.cur+'|'+i]||[]).find(x=>x.c===c);if(f){STORES.extra[c]=f;s.extraItems=s.extraItems||{};s.extraItems[c]=f}
-    (s.picks[s.cur]=s.picks[s.cur]||{})[i]=c;delete STORES.q[s.cur+'|'+i];storesSave(s);route(true);return}
+    delete STORES.q[s.cur+'|'+i];if(STORES.data.night){storesSave(s);stNightSet(curN(s),(x,lk)=>{x.picks=x.picks||{};x.picks[lk[+i]]=c});return}
+    (s.picks[s.cur]=s.picks[s.cur]||{})[i]=c;storesSave(s);route(true);return}
   if('stcopy'in d){const t=storesBuild(storesVeh(s),s).text;try{await navigator.clipboard.writeText(t);toast('Copied. Paste it into Execute Code on the vehicle')}catch(err){const ta=$('#stores-text');ta.closest('details').open=true;ta.focus();ta.select();toast('Selected, press Ctrl+C')}}});
 document.addEventListener('change',e=>{const t=e.target;if(!STORES.data||!t.matches('[data-stpick],[data-sttake],[data-sttab],[data-stempty]'))return;const s=storesState();
   if(t.matches('[data-sttab]')){s.tab=t.value;storesSave(s);STORES.data=null;STORES.q={};STORES.found={};storesLoad();route(true);return}
   if(t.matches('[data-stempty]')){s.empty=t.checked;storesSave(s);route(true);return}
-  if(t.dataset.sttake!=null){const i=+t.dataset.sttake,o=new Set(s.off[s.cur]||[]);t.checked?o.delete(i):o.add(i);s.off[s.cur]=[...o];storesSave(s);route(true);return}
+  const n=curN(s),nd=STORES.data.night;
+  if(t.dataset.sttake!=null){const i=+t.dataset.sttake;
+    if(nd){stNightSet(n,(x,lk)=>{const o=new Set(x.off||[]);t.checked?o.delete(lk[i]):o.add(lk[i]);x.off=[...o]});return}
+    const o=new Set(s.off[s.cur]||[]);t.checked?o.delete(i):o.add(i);s.off[s.cur]=[...o];storesSave(s);route(true);return}
   const i=t.dataset.stpick;if(t.value==='?'){STORES.q[s.cur+'|'+i]='';route(true);setTimeout(()=>document.querySelector(`[data-stq="${i}"]`)?.focus(),0);return}
+  if(nd){stNightSet(n,(x,lk)=>{x.picks=x.picks||{};if(t.value)x.picks[lk[i]]=t.value;else delete x.picks[lk[i]]});return}
   (s.picks[s.cur]=s.picks[s.cur]||{})[i]=t.value;storesSave(s);route(true)});
+document.addEventListener('change',async e=>{const t=e.target;if(!STORES.data||!t.matches('[data-stnight],[data-stnightdate],[data-stcopynight]'))return;const s=storesStore();
+  if(t.matches('[data-stcopynight]')){if(!t.value)return;const d=STORES.data,src=entry('setting',`stnight|${d.tab.gid}|${t.value}`);
+    if(!src||!confirm(`Use what was set for ${dayLabel(t.value)} on ${dayLabel(d.night.date)}? It replaces this night's settings`))return;
+    if(await saveEntry('setting',`stnight|${d.tab.gid}|${d.night.date}`,src)){d.night={date:d.night.date,...src};toast('Copied');route(true)}return}
+  s.night=t.value||'';storesSave(s);STORES.data=null;storesLoad();route(true)});
 document.addEventListener('input',e=>{const t=e.target;if(!t.matches('[data-stq]')||!STORES.data)return;const s=storesState(),key=s.cur+'|'+t.dataset.stq;STORES.q[key]=t.value;
   clearTimeout(t._t);t._t=setTimeout(async()=>{if(t.value.trim().length<2){STORES.found[key]=[];route(true);return}
     const r=await fetch(`/api/arsenal/search?q=${encodeURIComponent(t.value)}`);STORES.found[key]=r.ok?(await r.json()).slice(0,12):[];

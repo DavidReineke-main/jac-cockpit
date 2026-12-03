@@ -288,7 +288,10 @@ def one_class(ln: dict, cat: dict) -> dict:
         have = words(cat["by"].get(c.lower(), {}).get("n", c))
         return len(want & have) / len(want | have) if want | have else 0
     ranked = opts if any_of else sorted(opts, key=lambda c: -score(c))
-    if any_of or re.match(r"\s*choose\s*:|.*\s+or\s+", ln["text"], re.I) or (ln.get("how") == "name" and score(ranked[0]) == score(ranked[1])):
+    if any_of:
+        # a vehicle identifier: every vehicle has its own, and it changes from night to night (Stores page, per night)
+        return {**ln, "opts": [], "alts": ranked, "ident": True}
+    if re.match(r"\s*choose\s*:|.*\s+or\s+", ln["text"], re.I) or (ln.get("how") == "name" and score(ranked[0]) == score(ranked[1])):
         ln["unsure"] = True
     return {**ln, "opts": ranked[:1], "alts": ranked[1:]}
 
