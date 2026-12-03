@@ -1798,7 +1798,7 @@ function renderStores(){
   if(MODE!=='server')return pageHead('Stores')+'<p class="empty">Only on the cockpit server</p>';
   if(isMember()&&!AM.access&&!AM.aLoading)amAccess();
   if(!STORES.data){if(!STORES.loading&&!STORES.err)storesLoad();return pageHead('Stores','Vehicle stores as a script for Zeus or presets for RLC')+`<p class="empty">${STORES.err?'Could not read the stores: '+esc(STORES.err):'Reading the stores…'}</p>`.replace('class="empty"',STORES.err?'class="empty"':'class="empty loading"')}
-  const D2=STORES.data,tools=`<div class="head-tools">${tabPick(D2,'data-sttab','Other stores')}<button class="btn" data-stload>Re-read the stores</button></div>`;
+  const D2=STORES.data,pickTab=tabPick(D2,'data-sttab','Stores'),tools=`<div class="head-tools">${pickTab}</div>`;
   if(!D2.vehicles.length)return pageHead('Stores',`Nothing found in <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>`,tools);
   const s=storesState(),v=storesVeh(s),k=s.cur,vn=curN(s),off=vehOff(D2,s,v,vn),out=storesBuild(v,s),it=storesItem,nd=D2.night?.date||'',ed=nd?stCanNight():true,ro=nd&&!ed?'disabled':'';
   const units=[...new Set(D2.vehicles.map(x=>x.unit))];
@@ -1817,12 +1817,12 @@ function renderStores(){
   const list=groups.map(({g,idx})=>`<section>${g?`<div class="head"><h2>${esc(g)}</h2></div>`:''}<div class="card list">${idx.map(i=>row(v.lines[i],i)).join('')}</div></section>`).join('');
   const kg=KG(out.mass);
   const how=`In the RLC store: paste into the presets field and press Import (that replaces your saved RLC presets). Then pick the vehicle as inventory, the preset, and Append`;
-  return `${pageHead('Stores',`RLC presets from the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">stores sheet</a>: all vehicles at once, or one vehicle`,tools)}
+  return `${pageHead('Stores',`RLC presets from the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">stores sheet</a>: all vehicles at once, or one vehicle`)}
     <section><div class="card" style="padding:16px;display:grid;gap:10px">
       <button class="btn ${isMember()?'primary':''}" data-strlc style="justify-self:start;min-width:280px">Copy everything</button>
       <span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as RLC presets${(D2.night?.coys||[]).length?', A/B Coy once for each company':''}, each named with its vehicle. Nothing below needs choosing for this</span>
       <p class="note-line flush">${how}</p></div></section>
-    <section><div class="head"><h2>One vehicle</h2></div></section>
+    <section><div class="head"><h2>One vehicle</h2><div class="head-tools">${pickTab}</div></div></section>
     ${(D2.night?.coys||[]).length?`<div class="st-night card"><div class="seg" role="group" aria-label="Company">${D2.night.coys.map(c=>`<button aria-pressed="${c===nd}" data-stcoy="${c}">${c} Coy</button>`).join('')}</div>
       <span class="meta" style="flex:1;min-width:200px">Your company</span></div>`:''}
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>`<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}</button>`).join('')}</div></div>`).join('')}</div>
