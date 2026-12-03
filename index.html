@@ -1816,18 +1816,21 @@ function renderStores(){
   const groups=[];v.lines.forEach((ln,i)=>{if(ln.ident)return;const g=ln.group||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,idx:[]});x.idx.push(i)});
   const list=groups.map(({g,idx})=>`<section>${g?`<div class="head"><h2>${esc(g)}</h2></div>`:''}<div class="card list">${idx.map(i=>row(v.lines[i],i)).join('')}</div></section>`).join('');
   const kg=KG(out.mass);
-  return `${pageHead('Stores',`The ${esc(v.role)}${v.unit&&!/^stores$/i.test(v.unit)?` (${esc(v.unit)})`:''} column of the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">${esc(D2.tab.name)}</a>. Copy it as an RLC preset`,tools)}
+  const how=`In the RLC store: paste into the presets field and press Import (that replaces your saved RLC presets). Then pick the vehicle as inventory, the preset, and Append`;
+  return `${pageHead('Stores',`RLC presets from the <a class="link" href="${esc(D2.sheet)}" target="_blank" rel="noopener">stores sheet</a>: all vehicles at once, or one vehicle`,tools)}
+    <section><div class="card" style="padding:16px;display:grid;gap:10px">
+      <button class="btn ${isMember()?'primary':''}" data-strlc style="justify-self:start;min-width:280px">Copy everything</button>
+      <span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs as RLC presets${(D2.night?.coys||[]).length?', A/B Coy once for each company':''}, each named with its vehicle. Nothing below needs choosing for this</span>
+      <p class="note-line flush">${how}</p></div></section>
+    <section><div class="head"><h2>One vehicle</h2></div></section>
     ${(D2.night?.coys||[]).length?`<div class="st-night card"><div class="seg" role="group" aria-label="Company">${D2.night.coys.map(c=>`<button aria-pressed="${c===nd}" data-stcoy="${c}">${c} Coy</button>`).join('')}</div>
       <span class="meta" style="flex:1;min-width:200px">Your company</span></div>`:''}
     <div class="cefo-roles">${units.map(u=>`<div><span class="meta">${esc(u)}</span><div class="seg" role="group" aria-label="${esc(u)}">${D2.vehicles.map((x,n)=>[x,n]).filter(([x])=>x.unit===u).map(([x,n])=>`<button aria-pressed="${storesKey(x,n)===k}" data-stveh="${esc(storesKey(x,n))}">${esc(x.role)}</button>`).join('')}</div></div>`).join('')}</div>
-    ${(()=>{const how=`In the RLC store: paste into the presets field and press Import (that replaces your saved RLC presets). Then pick the vehicle as inventory, the preset, and Append`;
-      const sp=D2.spawn?.veh?.[stVk(v,vn)];
+    ${(()=>{const sp=D2.spawn?.veh?.[stVk(v,vn)];
       const spawn=`<section><div class="head"><h2>Spawn</h2></div><div class="card" style="padding:16px;display:grid;gap:6px;line-height:1.6">${sp?.by?.length?`<span class="meta" style="color:inherit">${spawnLines(D2,sp,false)}</span>`:'<span class="meta">Not in the vehicle list</span>'}</div></section>`;
-      return spawn+`<section><div class="head"><h2>RLC presets</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
-        <div style="display:grid;gap:8px;align-content:start"><button class="btn ${isMember()?'primary':''}" data-strlc>Copy everything</button><span class="meta">Every vehicle of all ${(D2.tabs||[]).length||1} stores tabs${(D2.night?.coys||[]).length?', A/B Coy once for each company':''}</span></div>
-        <div style="display:grid;gap:8px;align-content:start"><button class="btn ${isMember()?'':'primary'}" data-strlc="one">Copy only the ${esc(v.role)}${coyLabel(nd)?' ('+esc(coyLabel(nd))+')':''}</button><span class="meta">${out.count} different items</span></div>
-        <p class="note-line flush" style="grid-column:1/-1">${how}</p>
-        ${out.left.length?`<div class="note-line flush" style="grid-column:1/-1">Not in the presets, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}</div></section>`})()}
+      return spawn+`<section><div class="head"><h2>RLC preset</h2><span class="mono">${kg.toFixed(1)} kg</span></div><div class="card" style="padding:16px;display:grid;gap:10px">
+        <button class="btn ${isMember()?'':'primary'}" data-strlc="one" style="justify-self:start;min-width:280px">Copy only the ${esc(v.role)}${coyLabel(nd)?' ('+esc(coyLabel(nd))+')':''}</button><span class="meta">${out.count} different items, one preset. Paste and Import it the same way</span>
+        ${out.left.length?`<div class="note-line flush">Not in the preset, load by hand: ${out.left.map(l=>esc(`${l.qty}x ${l.text}`)).join(', ')}</div>`:''}</div></section>`})()}
     <details class="st-list" ${nd&&ed&&out.noid.length?'open':''}><summary class="head" style="cursor:pointer"><h2 style="display:inline">What is in the ${esc(v.role)}</h2> <span class="meta">${v.lines.length} lines${ed||!nd?', untick or change':''}</span></summary>
       ${list}
       ${nd?'':'<button class="link" data-streset>Reset my picks for this vehicle</button>'}</details>
