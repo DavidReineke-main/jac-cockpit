@@ -18,6 +18,8 @@ The Google Sheets stay the source of truth. The server reads them, members never
 | Stores (public) | A vehicle's column of a Stores tab (JAC & 3 MED STORES by default) matched the same way; untick lines, copy an SQF script that fills the vehicle (ZEN Execute Code on the vehicle, or Local Exec in the debug console while looking at it). Crates, mortar rounds and other non-inventory lines are listed to load by hand |
 | Setup | Tabs Cycle, Duties, Access, CEFO, Stores. CEFO and Stores open on the change request: pick the role or vehicle (the Chinook first), change counts, leave lines out, add items, and copy the sheet's column exactly as it stands (empty rows too) with only the changes coloured. Matching, identifiers, presets, helmets and the rest sit in folds that open only when something needs a decision |
 
+Change request sheet (Setup, CEFO and Stores, HQ roles): "Create the sheet" makes a Drive copy of the master sheet in the HQ folder (searched once in the person's Drive, remembered per HQ in the browser) and puts a copy of the role/vehicle column beside the original with only the changes coloured (green add, yellow change, red leave out). With a recent "Change request" sheet in that folder, "Add to the active sheet" adds the new column beside the original there. It runs in the browser with the person's own Google account (scope `drive`, Drive API and Sheets API must be enabled in the Google Cloud project of `GOOGLE_CLIENT_ID`; the scope must be allowed on the consent screen).
+
 ## What it takes off the ICs
 
 - **Mission summary** written from the staffing, with comms plan, crew, fill-ins and, if there are any, the logistics orders due that night. Copying it for Discord ticks the staffing in the checklist.

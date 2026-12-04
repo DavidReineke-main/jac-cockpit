@@ -240,7 +240,7 @@ def parse_cefo(text: str) -> list[dict]:
                     lines.append({"qty": qty, "text": t, "ci": len(cells) - 1})
         while cells and not cells[-1]:
             cells.pop()
-        roles.append({"unit": unit, "role": role, "lines": lines, "cells": cells, "head": [h for h in (units[c].strip(), names[c].strip() if second and c < len(names) else "") if h]})
+        roles.append({"unit": unit, "role": role, "lines": lines, "cells": cells, "col": c, "row0": head + (2 if second else 1), "head": [h for h in (units[c].strip(), names[c].strip() if second and c < len(names) else "") if h]})
     return roles
 
 
@@ -280,7 +280,7 @@ def parse_stores(text: str) -> list[dict]:
         if lines:
             while cells and not cells[-1]:
                 cells.pop()
-            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines, "cells": cells,
+            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines, "cells": cells, "col": c, "row0": head + 2,
                         "head": [h for h in (" ".join(unit.split()), " ".join(vehicles[c].split())) if h]})
     return out
 
