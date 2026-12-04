@@ -16,7 +16,7 @@ The Google Sheets stay the source of truth. The server reads them, members never
 | Night prep | No. 18 Flight IC jobs as sub-tabs (the 662 Night IC, i.e. the CPG of the night, and the ALIC JTAC of the night get Staffing and Checklists only): **Staffing** for the No. 18 flight, 662 and ALIC (crews, autosave, mission summary for Discord), **Logistics** (orders for the night, receipt creator, order limit check), **Reports** (patrol or training report, reinsert reports), **Checklists** |
 | CEFO (public) | A role's column of a CEFO tab (JAC & 3 MED by default, the other CEFO tabs in a small select) matched to Arma classes; pick options, untick lines, copy an ACE arsenal import. Role preselected from your ORBAT post |
 | Stores (public) | A vehicle's column of a Stores tab (JAC & 3 MED STORES by default) matched the same way; untick lines, copy an SQF script that fills the vehicle (ZEN Execute Code on the vehicle, or Local Exec in the debug console while looking at it). Crates, mortar rounds and other non-inventory lines are listed to load by hand |
-| Setup | Deployment cycle, flight settings, 662 and ALIC callsign and crews per night, data sources, access by rank |
+| Setup | Tabs Cycle, Duties, Access, CEFO, Stores. CEFO and Stores open on the change request: pick the role or vehicle (the Chinook first), change counts, leave lines out, add items, and copy the sheet's column exactly as it stands (empty rows too) with only the changes coloured. Matching, identifiers, presets, helmets and the rest sit in folds that open only when something needs a decision |
 
 ## What it takes off the ICs
 

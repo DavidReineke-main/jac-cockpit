@@ -206,6 +206,11 @@ def expand(lines: list[dict]) -> list[dict]:
     return out
 
 
+def raw_cell(cell: str) -> str:
+    """A cell as the sheet shows it: line breaks stay, spaces around lines go."""
+    return "\n".join(x.strip() for x in cell.strip().splitlines())
+
+
 def parse_cefo(text: str) -> list[dict]:
     """Columns under a header row. The role is in the row below, or in the header cell after a line break ('SCOTS DG\\nSniper')."""
     rows = list(csv.reader(io.StringIO(text)))
@@ -226,13 +231,16 @@ def parse_cefo(text: str) -> list[dict]:
         unit = " ".join(unit.split())
         lines, cells = [], []
         for r in rows[head + (2 if second else 1):]:
-            if c < len(r) and r[c].strip():
-                # cells: the column as the sheet has it (for change requests); ci: a line's cell
-                cells.append(" ".join(r[c].split()))
-                qty, t = split_line(r[c])
+            # cells: every row of the column as the sheet has it, empty rows too (for change requests); ci: a line's row
+            cell = r[c] if c < len(r) else ""
+            cells.append(raw_cell(cell))
+            if cell.strip():
+                qty, t = split_line(cell)
                 if not NOT_ITEM.search(t):
                     lines.append({"qty": qty, "text": t, "ci": len(cells) - 1})
-        roles.append({"unit": unit.strip(), "role": role, "lines": lines, "cells": cells})
+        while cells and not cells[-1]:
+            cells.pop()
+        roles.append({"unit": unit, "role": role, "lines": lines, "cells": cells, "head": [h for h in (units[c].strip(), names[c].strip() if second and c < len(names) else "") if h]})
     return roles
 
 
@@ -260,9 +268,9 @@ def parse_stores(text: str) -> list[dict]:
         for r in rows[head + 2:]:
             cell = r[c] if c < len(r) else ""
             raw = BULLET.sub("", cell)
+            cells.append(raw_cell(cell))
             if not raw.strip():
                 continue
-            cells.append(" ".join(cell.split()))
             if not QTY.match(raw) and not BULLET.match(cell):
                 group = " ".join(raw.split())
                 continue
@@ -270,7 +278,10 @@ def parse_stores(text: str) -> list[dict]:
             if t and not NOT_ITEM.search(t):
                 lines.append({"qty": qty, "text": t, "ci": len(cells) - 1, **({"group": group} if group else {})})
         if lines:
-            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines, "cells": cells})
+            while cells and not cells[-1]:
+                cells.pop()
+            out.append({"unit": " ".join(unit.split()), "role": " ".join(vehicles[c].split()), "lines": lines, "cells": cells,
+                        "head": [h for h in (" ".join(unit.split()), " ".join(vehicles[c].split())) if h]})
     return out
 
 
