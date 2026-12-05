@@ -1943,7 +1943,7 @@ const prName=c=>PR.d?.names?.[c]||PR.labels[c]||PR.d?.labels?.[c]||PR.found.name
 const prPayload=list=>{const all={...(PR.d?.labels||{}),...PR.labels},used=new Set(list.flatMap(p=>p.items.map(x=>x[0])));return {list,labels:Object.fromEntries(Object.entries(all).filter(([c])=>used.has(c)))}};
 // every stores column once (A/B Coy tab once), to link a preset to: its identifier and its vehicle come from there
 function prCols(){const seen=new Set(),out=[];(SST.list||[]).forEach(d=>d.vehicles.forEach((v,n)=>{const key=d.tab.gid+'|'+stVk(v,n);if(seen.has(key)||stOff(v))return;seen.add(key);const L=colLabel(d,v,n);
-  out.push({key,label:`${d.tab.name.replace(/\s*stores\s*/i,' ').trim()}: ${L.who}${L.what?' ('+L.what+')':''}`,words:`${d.tab.name} ${L.who} ${L.sheet}`})}));return out}
+  out.push({key,label:`${d.tab.name.replace(/\s*stores\s*/i,' ').trim()}: ${L.sheet||L.who}${L.who&&!(L.sheet||'').includes(L.who)?' · '+L.who:''}${L.what?' ('+L.what+')':''}`,words:`${d.tab.name} ${L.who} ${L.sheet}`})}));return out}
 // a preset's name to a stores column ('A/B COY PLT SGT' -> A/B Coy Stores, Platoon Sgt)
 function prGuess(name,cols){const al={plt:'platoon',sgt:'sergeant',coy:'coy',mech:'mechanised section commanders',guns:'fsg',med:'med medical company',cqms:'cqsm cqms',csm:'csm company sergeant major',chinook:'chinook'};
   const ws=t=>new Set(t.toLowerCase().replace(/3med/g,'3 med').replace(/[^a-z0-9/ ]+/g,' ').split(/\s+/).flatMap(w=>[w,...(al[w]||'').split(' ')]).filter(w=>w&&!['stores','no','boxes','the','of','vehicle','1','2','3','7','/'].includes(w)));
@@ -2118,6 +2118,7 @@ const CRE={kind:null,gid:'',col:null,data:{},loading:{},edits:{},adds:[],q:'',fo
 async function creLoad(kind,gid){const k=kind+'|'+gid;if(CRE.data[k]||CRE.loading[k])return;CRE.loading[k]=true;
   try{const r=await fetch(`/api/${kind}?tab=${encodeURIComponent(gid)}`,{cache:'no-store'});CRE.data[k]=r.ok?await r.json():{err:r.status}}catch(e){CRE.data[k]={err:String(e)}}CRE.loading[k]=false;route(true)}
 const creCols=d=>(d?.[d.roles?'roles':'vehicles']||[]).filter(v=>v.cells?.length);
+const creLab=v=>[/^stores$/i.test(v.unit)?'':v.unit,v.role].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' / ');
 const creName=v=>[v.unit,v.role].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' / ');
 const creHead=col=>col.head?.length?col.head:[col.unit,col.role].filter((x,i,a)=>x&&a.indexOf(x)===i);
 function creCells(col){const cells=col.cells.map(t=>({t,st:'same'}));
@@ -2148,7 +2149,7 @@ function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:
   const pre=col?crePreset(kind,gid,col):null,pk=gid+'|'+(col?creName(col):'');
   if(pre&&CRE.auto!==pk){CRE.auto=pk;if(!Object.keys(CRE.edits).length&&!CRE.adds.length)creApplyPreset(pre,col)}
   const picker=`<div class="cre-pick"><div class="cre-chips" role="tablist" aria-label="${kind==='cefo'?'Role':'Vehicle'}">${cols.length>10?`<select data-crecol aria-label="Role">${cols.map((v,n)=>`<option value="${n}" ${n===CRE.col?'selected':''}>${esc(creName(v))}</option>`).join('')}</select>`
-      :cols.map((v,n)=>`<button class="chip" role="tab" aria-pressed="${n===CRE.col}" data-crecolb="${n}">${esc(v.role||v.unit)}</button>`).join('')}</div>
+      :cols.map((v,n)=>`<button class="chip" role="tab" aria-pressed="${n===CRE.col}" data-crecolb="${n}">${esc(creLab(v))}</button>`).join('')}</div>
     ${tabs.length>1?`<label class="cre-tab meta">Sheet tab <select data-cretab aria-label="Sheet tab">${tabs.map(t=>`<option value="${esc(t.gid)}" ${t.gid===gid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}</div>`;
   let body='';
   if(d?.err)body='<p class="empty">Could not read this tab</p>';else if(!d)body='<p class="empty loading">Reading…</p>';
