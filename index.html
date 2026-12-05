@@ -2033,6 +2033,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-crcopy]');
 // The sheet is a Drive copy of the CEFO master (so every format stays), the role's or vehicle's column gets a copy
 // right beside the original with only the changes coloured. Runs with the signed-in person's own Google account.
 const GD={tok:null,exp:0,hq:null,pick:false,q:'',res:null,active:null,mode:'new',busy:false,msg:'',err:'',url:'',loadedFor:''};
+const GD_SHOW=false; // the Create sheet button is hidden for now
 const GD_SCOPE='https://www.googleapis.com/auth/drive';
 const gdStore=()=>store('jac-crdrive-v1')||{};
 function gdHqs(){const o=[];scopes().forEach(x=>{if(x==='all')o.push('JAC HQ');else if(x.startsWith('sq:'))o.push(x.slice(3)+' HQ')});return o.length?[...new Set(o)]:['JAC HQ']}
@@ -2169,7 +2170,7 @@ function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:
             ${CRE.found.map(f=>`<button class="link cefo-hit" data-creadd="${esc(f.c)}" data-cren="${esc(f.n)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}
             <details class="cre-man"><summary class="meta">Not in the arsenal? Type it in</summary><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px"><input type="text" data-creml value="${esc(CRE.ml)}" placeholder="Label" aria-label="Label"><input type="text" data-cremc value="${esc(CRE.mc)}" placeholder="Class name" aria-label="Item class name" class="mono"><button class="btn" data-creman>Add</button></div></details></div></div></div>
       <aside class="cre-side"><div class="cre-bar"><span class="t">The sheet column</span><span class="meta">${nch?`${nch} change${nch>1?'s':''}`:'no change yet'}</span></div>
-        ${crPreview(head,cells,key)}${(GDX.cur={kind,col,cells,head,sid:(d.sheet||'').match(/\/d\/([^/]+)/)?.[1],gid},amCanFix()?gdBlock(kind,col,cells,head,d,gid):'')}</aside></div>`}
+        ${crPreview(head,cells,key)}${(GDX.cur={kind,col,cells,head,sid:(d.sheet||'').match(/\/d\/([^/]+)/)?.[1],gid},GD_SHOW&&amCanFix()?gdBlock(kind,col,cells,head,d,gid):'')}</aside></div>`}
   return `<section class="cre-sec" id="cre">${hd}${picker}${body}</section>`}
 document.addEventListener('change',e=>{const t=e.target;
   if(t.matches('[data-cretab]')){Object.assign(CRE,{gid:t.value,col:null,edits:{},adds:[],picked:false});route(true)}
