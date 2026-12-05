@@ -489,7 +489,7 @@ async def add_entry(request: Request):
     elif etype == "setting" and key.startswith(("helmetowner|", "allowedwear|")):
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set helmets and uniforms")
-    elif etype == "setting" and key.startswith(("stnight|", "stspawn|")):
+    elif etype == "setting" and key.startswith(("stnight|", "stspawn|", "crreq|")):
         # a night's stores: Squadron HQs and JAC HQ
         if not can_fix(me):
             raise HTTPException(403, "Only the Squadron HQs and JAC HQ set the stores")

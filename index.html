@@ -431,6 +431,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .fold-body>.card{border:0;background:none;box-shadow:none;padding:0}
 .fold.am-done>.card{margin:0 16px 16px}
 .folds{display:grid;gap:8px}.gd{display:grid;gap:8px;margin-top:10px}.gd-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.gd-pick{display:flex;gap:8px}.gd-pick input{flex:1}.gd-hit{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 12px;font:inherit;color:var(--fg);cursor:pointer}.gd-hit:hover{background:var(--raised)}.gd-ok{margin:0;color:var(--pos)}
+.cre-pend{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--caution);color:#fff;font-size:11px;text-align:center;margin-left:4px}
 .setup-more{margin:0 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3)}
 .setup-flag{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--caution);margin-right:6px}
 </style>
@@ -2136,10 +2137,24 @@ function creApplyPreset(p,col){const cells=crFromItems(col,p.items,prName),edits
     if(c.st==='del')edits[ln.ci]={del:true};else{const q=+(c.t.match(/^\s*[-•*]?\s*(\d+)\s*x/i)||[])[1];if(q&&q!==ln.qty)edits[ln.ci]={q}}});
   cells.forEach(c=>{if(c.st==='add'&&c.c)adds.push({c:c.c,n:c.t.replace(/^\d+x\s*/,''),q:+(c.t.match(/^(\d+)x/)||[])[1]||1})});
   CRE.edits=edits;CRE.adds=adds}
+// the requested changes stay saved for everyone (setting crreq|...) until the sheet shows them; they never touch the CEFO or the stores
+const creKey=(kind,gid,col)=>`crreq|${kind}|${gid}|${creName(col)}`.slice(0,100);
+const crePend=(kind,gid,col)=>{const s=entry('setting',creKey(kind,gid,col))||{};return Object.keys(s.edits||{}).length+(s.adds||[]).length};
+function creSync(kind,gid,col,pre){const k=creKey(kind,gid,col);if(kind==='stores'&&!PR.d&&!PR.err)return;
+  if(CRE.key!==k){CRE.key=k;const s=entry('setting',k),lines=new Map(col.lines.filter(l=>l.ci!=null).map(l=>[l.ci,l])),ed={};
+    Object.entries(s?.edits||{}).forEach(([ci,e])=>{const ln=lines.get(+ci);if(!ln||col.cells[ci]!==e.t||(!e.del&&e.q===ln.qty))return;ed[ci]=e});
+    CRE.edits=ed;CRE.adds=(s?.adds||[]).filter(a=>!col.lines.some(l=>l.opts?.[0]&&lc(l.opts[0])===lc(a.c)&&l.qty===a.q));
+    CRE.saved=s?JSON.stringify({edits:s.edits||{},adds:s.adds||[]}):'';
+    if(!s&&pre&&!Object.keys(CRE.edits).length&&!CRE.adds.length){creApplyPreset(pre,col);CRE.saved=creSnap(col)}}
+  const cur=creSnap(col);
+  if(cur!==(CRE.saved||creSnapEmpty)){CRE.saved=cur;const e=Object.keys(CRE.edits).length+CRE.adds.length;
+    if(isMember()&&!state.viewAs)saveEntry('setting',k,e?{edits:Object.fromEntries(Object.entries(CRE.edits).map(([ci,x])=>[ci,{...x,t:col.cells[ci]}])),adds:CRE.adds,by:ME?.orbat?.[0]?.name||ME?.name||'',ts:new Date().toISOString()}:null)}}
+const creSnapEmpty=JSON.stringify({edits:{},adds:[]});
+const creSnap=col=>JSON.stringify({edits:Object.fromEntries(Object.entries(CRE.edits).map(([ci,x])=>[ci,{...x,t:col.cells[ci]}])),adds:CRE.adds});
 function creAutoCol(kind,cols){const m=store('jac-cre-v1')?.[kind],i=m?cols.findIndex(v=>creName(v)===m):-1;
   return i>=0?i:kind==='stores'?Math.max(0,cols.findIndex(v=>/chinook/i.test(creName(v)))):0}
 function creRememberCol(kind,gid,col){const s=store('jac-cre-v1')||{};s[kind]=col?creName(col):'';s[kind+'-tab']=gid;store('jac-cre-v1',s)}
-function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:null,edits:{},adds:[],auto:'',q:'',found:[],picked:false})}
+function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:null,edits:{},adds:[],auto:'',key:'',q:'',found:[],picked:false})}
   const title=kind==='cefo'?'CEFO change request':'Stores change request';
   const hd=`<div class="head"><div><h2>${title}</h2></div></div>`;
   const first=CRE.data[kind+'|'];if(!first){creLoad(kind,'');return `<section class="cre-sec" id="cre">${hd}<p class="empty loading">Reading the tabs…</p></section>`}
@@ -2149,9 +2164,9 @@ function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:
   const col=CRE.col!=null?cols[CRE.col]:null;
   if(kind==='stores'&&!PR.d&&!PR.loading&&!PR.err)prLoad();
   const pre=col?crePreset(kind,gid,col):null,pk=gid+'|'+(col?creName(col):'');
-  if(pre&&CRE.auto!==pk){CRE.auto=pk;if(!Object.keys(CRE.edits).length&&!CRE.adds.length)creApplyPreset(pre,col)}
+  if(col&&d&&!d.err)creSync(kind,gid,col,pre);
   const picker=`<div class="cre-pick"><div class="cre-chips" role="tablist" aria-label="${kind==='cefo'?'Role':'Vehicle'}">${cols.length>10?`<select data-crecol aria-label="Role">${cols.map((v,n)=>`<option value="${n}" ${n===CRE.col?'selected':''}>${esc(creName(v))}</option>`).join('')}</select>`
-      :cols.map((v,n)=>`<button class="chip" role="tab" aria-pressed="${n===CRE.col}" data-crecolb="${n}">${esc(creLab(v,d))}</button>`).join('')}</div>
+      :cols.map((v,n)=>`<button class="chip" role="tab" aria-pressed="${n===CRE.col}" data-crecolb="${n}">${esc(creLab(v,d))}${crePend(kind,gid,v)?` <b class="cre-pend" title="Requested changes, saved until the sheet shows them">${crePend(kind,gid,v)}</b>`:''}</button>`).join('')}</div>
     ${tabs.length>1?`<label class="cre-tab meta">Sheet tab <select data-cretab aria-label="Sheet tab">${tabs.map(t=>`<option value="${esc(t.gid)}" ${t.gid===gid?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}</div>`;
   let body='';
   if(d?.err)body='<p class="empty">Could not read this tab</p>';else if(!d)body='<p class="empty loading">Reading…</p>';
@@ -2169,7 +2184,7 @@ function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:
           <div class="row" style="grid-template-columns:1fr;gap:8px"><input type="search" data-creq-s value="${esc(CRE.q)}" placeholder="Search the arsenal" aria-label="Search the arsenal">
             ${CRE.found.map(f=>`<button class="link cefo-hit" data-creadd="${esc(f.c)}" data-cren="${esc(f.n)}">${esc(f.n)} <span class="mono">${esc(f.c)}</span></button>`).join('')}
             <details class="cre-man"><summary class="meta">Not in the arsenal? Type it in</summary><div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px"><input type="text" data-creml value="${esc(CRE.ml)}" placeholder="Label" aria-label="Label"><input type="text" data-cremc value="${esc(CRE.mc)}" placeholder="Class name" aria-label="Item class name" class="mono"><button class="btn" data-creman>Add</button></div></details></div></div></div>
-      <aside class="cre-side"><div class="cre-bar"><span class="t">The sheet column</span><span class="meta">${nch?`${nch} change${nch>1?'s':''}`:'no change yet'}</span></div>
+      <aside class="cre-side"><div class="cre-bar"><span class="t">The sheet column</span><span class="meta">${nch?`${nch} change${nch>1?'s':''} requested, saved until the sheet shows ${nch>1?'them':'it'}`:'no change requested'}</span></div>
         ${crPreview(head,cells,key)}${(GDX.cur={kind,col,cells,head,sid:(d.sheet||'').match(/\/d\/([^/]+)/)?.[1],gid},GD_SHOW&&amCanFix()?gdBlock(kind,col,cells,head,d,gid):'')}</aside></div>`}
   return `<section class="cre-sec" id="cre">${hd}${picker}${body}</section>`}
 document.addEventListener('change',e=>{const t=e.target;
