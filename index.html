@@ -2160,7 +2160,7 @@ function renderCRE(kind){if(CRE.kind!==kind){Object.assign(CRE,{kind,gid:'',col:
         ${e.del?'<span></span>':`<input type="number" min="1" step="1" value="${e.q??ln.qty}" data-creq="${ci}" aria-label="How many ${esc(ln.text)}">`}
         <button class="link" data-credel="${ci}">${e.del?'Restore':'Leave out'}</button></div>`};
     body=`<div class="cre">
-      <div class="cre-edit"><div class="cre-sub">Lines <span class="meta">change a count or leave a line out</span>${pre?` <button class="link" data-creload>Load the RLC state</button>`:''}</div><div class="card list">${col.cells.map(row).join('')}</div>
+      <div class="cre-edit"><div class="cre-sub">Lines <span class="meta">change a count or leave a line out</span></div><div class="card list">${col.cells.map(row).join('')}</div>
         <div class="cre-sub">Add an item <span class="meta">from the arsenal, or typed in</span></div>
         <div class="card list">${CRE.adds.map((a,j)=>`<div class="row cre-row df-add"><span class="cre-t"><span class="t">${esc(a.n)}</span><span class="mono meta">${esc(a.c)}${a.manual?' · typed in':''}</span></span><input type="number" min="1" step="1" value="${a.q}" data-creaq="${j}" aria-label="How many ${esc(a.n)}"><button class="link" data-creadel="${j}">Remove</button></div>`).join('')}
           <div class="row" style="grid-template-columns:1fr;gap:8px"><input type="search" data-creq-s value="${esc(CRE.q)}" placeholder="Search the arsenal" aria-label="Search the arsenal">
