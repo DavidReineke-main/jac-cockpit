@@ -53,6 +53,11 @@ nav.tabs{display:flex;gap:4px;overflow-x:auto;margin-right:auto;scrollbar-width:
 .pillbtn .car{font-size:10px;color:var(--fg3);flex:none}
 .pillbtn.on{border-color:var(--accent);color:var(--accent)}
 .pillbtn.me{border-color:transparent;background:none;max-width:11em;min-width:4em;flex:0 1 auto}.pillbtn.me:hover{background:var(--raised)}
+.pick{position:fixed;z-index:1000;max-height:min(360px,50vh);overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:4px;display:grid;gap:1px}
+.pick .pg{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);padding:8px 8px 2px}
+.pick button{display:flex;justify-content:space-between;gap:12px;text-align:left;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--fg);font-size:13px}
+.pick button .meta{color:var(--fg3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick button.on,.pick button:hover{background:var(--raised)} .pick button.no{color:var(--fg3)}
 .pop{position:absolute;top:calc(100% + 8px);right:0;max-height:calc(100vh - 90px);overflow-y:auto;z-index:20;min-width:240px;max-width:320px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:6px;display:grid;gap:2px;white-space:normal}
 .pop button.opt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
 .pop button.opt:hover{background:var(--raised)}
@@ -548,7 +553,13 @@ function parseUA(rows){
   return{sections,future,hq};
 }
 function splitRank(raw){const m=raw.match(/^(.*?)\.?\s+([A-Z]\.\s.*)$/);return m?[m[1].trim().replace(/\.$/,''),squash(m[2])]:['',raw]}
-function parseRoster(rows){
+/* Everyone in the unit roster (ORBAT 2.0, all of 4IB): "Rank. I. Name" cells, unit = the nearest block title above */
+const RS_NAME=/^([A-Za-z0-9][A-Za-z0-9\/ ]{0,12}?)\.?\s+([A-Z]\.\s?[A-Za-zÀ-ž'’-].*)$/;
+const RS_SKIP=/^(\d+( \(.*\))?|CAPPED|OC|CSM|CO|2IC|RSM|CQMS|Adm Off|OPs Off|Jr Off|Pl Cmdr|Sgt|Name|Join Date|Available Day\(s\)|Desired Transfer)$/;
+function rosterAll(rows){const out=[];rows.forEach((r,i)=>r.forEach((c,j)=>{c=squash(c||'');if(c.length>40||/,/.test(c))return;const m=c.match(RS_NAME);if(!m)return;
+  let unit='';for(let k=i-1;k>=0&&!unit;k--)for(const jj of[j,j-1]){const h=squash(cell(rows,k,jj));if(h&&!RS_SKIP.test(h)&&!RS_NAME.test(h)&&!/%/.test(h)){unit=h.replace(/\s*\((Saturday|Sunday|Wednesday)\)$/,'').replace(/\s*DO NOT EDIT$/,'');break}}
+  out.push({rank:m[1].trim().replace(/\.$/,''),name:squash(m[2]),unit})}));return out}
+function parseRoster(rows){D.rosterAll=rosterAll(rows);
   const out=[],find=label=>{for(let i=0;i<rows.length;i++)for(let j=0;j<rows[i].length;j++)if((rows[i][j]||'').trim().startsWith(label))return[i,j];return null};
   const block=(label,unit,n)=>{const f=find(label);if(!f)return;const[i,j]=f;
     for(let r=i+1;r<=i+n;r++){const raw=cell(rows,r,j+1);if(raw&&raw!=='CAPPED'){const[rank,name]=splitRank(raw);out.push({unit,slot:cell(rows,r,j),rank,name})}}};
@@ -583,7 +594,7 @@ async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;busy(1);t
   const res=await Promise.allSettled(jobs);
   res.forEach((r,i)=>{if(r.status==='rejected'){const k=keys[i]||'entries';D.errors[k]=String(r.reason?.message||r.reason)}});
   keepSent();D.read=new Date().toISOString();applyData();
-  store('jac-cache-v1',isMember()?{orbat:D.orbat,ua:D.ua,roster:D.roster,logi:D.logi,reinsert:D.reinsert,fillin:D.fillin,receipt:D.receipt,limits:D.limits,read:D.read}:{orbat:D.orbat,read:D.read});
+  store('jac-cache-v1',isMember()?{orbat:D.orbat,ua:D.ua,roster:D.roster,rosterAll:D.rosterAll,logi:D.logi,reinsert:D.reinsert,fillin:D.fillin,receipt:D.receipt,limits:D.limits,read:D.read}:{orbat:D.orbat,read:D.read});
   const bad=Object.keys(D.errors).length;
   setSync(bad?'err':'',bad?`${bad} source${bad>1?'s':''} failed, ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:`Updated ${new Date(D.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`);
   }finally{loadAll.busy=false;busy(-1)}route(true);
@@ -727,7 +738,7 @@ const ALL_RANKS=['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr',
 const unitKey=u=>u&&u.startsWith('18')?'18':u;
 const posRanks=u=>entry('setting','posranks|'+unitKey(u))||POS_DEFAULT[unitKey(u)]||{};
 // a name may go in a position if the position is free, the name is not in the ORBAT (no rank to check), or its rank is allowed
-const rankOfName=v=>{const p=findPerson(v);return p?(p.rank||''):null};
+const rankOfName=v=>{const p=findPerson(v);if(!p)return null;const r=splitRank(squash(v))[0];return r||p.rank||''};
 function posOk(u,role,v){if(!v||v==='GAPPED')return true;const a=posRanks(u)[role];if(!a)return true;const r=rankOfName(v);return r===null||a.includes(r)}
 const posSlug=r=>'pl-'+r.toLowerCase().replace(/[^a-z0-9]+/g,'-');
 const roleCall=(cfg,role,i)=>cfg.roleCall?.[role]?cfg.roleCall[role]+(i>0?` ${i+1}`:''):'';
@@ -741,7 +752,46 @@ const newCrew=(n,u='18A')=>{const c=staffCfg(u);return{call:c.call(n),ch:c.ch(n)
 const CREW_DEFAULT=(u='18A')=>Array.from({length:staffCfg(u).crews},(_,i)=>newCrew(i+1,u));
 const unitTitle=u=>u.startsWith('18')?`${FLIGHT_NAME[u]} Flight`:u==='662'?'No. 662 Squadron':'ALIC';
 // One person can have several ORBAT rows (e.g. JAC 2IC and a pilot in C Flight); prefer the row with a No. 18 flight
-const rowsOf=v=>{const k=(v||'').trim().toLowerCase();if(!k)return[];const a=PEOPLE.filter(p=>pname(p).toLowerCase()===k);return a.length?a:PEOPLE.filter(p=>p.name.toLowerCase()===k)};
+// a name typed with another rank (flying as pilot tonight: AS2. L. Noble) is still the same ORBAT person (A/SAcr. L. Noble)
+const rowsOf=v=>{const k=(v||'').trim().toLowerCase();if(!k)return[];let a=PEOPLE.filter(p=>pname(p).toLowerCase()===k);if(!a.length)a=PEOPLE.filter(p=>p.name.toLowerCase()===k);
+  if(!a.length){const n=splitRank(squash(v))[1].toLowerCase();if(n!==k)a=PEOPLE.filter(p=>p.name.toLowerCase()===n)}return a};
+// how a slot shows a name: as typed when it carries a rank (the rank of that night), else with the ORBAT rank
+/* Name search for the staffing and the fill-in form: JAC first, then the reserves, then everyone else of 4IB from the
+   unit roster (ORBAT 2.0). One line per person: someone already in the JAC or the reserves is not listed again */
+function pickPeople(){const seen=new Set(),out=[],add=(label,name,g,note,p)=>{const k=nameKey(name);if(!k||seen.has(k))return;seen.add(k);out.push({label,name,g,note,p})};
+  const res=p=>/Reserve$|^ELOA/.test(p.sq);
+  PEOPLE.filter(p=>!res(p)).forEach(p=>add(pname(p),p.name,'JAC',`${p.sq}${p.fl?', '+flName(p.fl):''}`,p));
+  PEOPLE.filter(res).forEach(p=>add(pname(p),p.name,'Reserves',`${p.sq}${p.fl?', '+flName(p.fl):''}`,p));
+  (D.rosterAll||[]).forEach(r=>add(`${r.rank}. ${r.name}`,r.name,'4IB',r.unit));return out}
+const PICK={el:null,box:null,items:[],i:0};
+function pickClose(){PICK.box?.remove();PICK.box=null;PICK.el=null}
+function pickOpen(el){const role=el.dataset.pick,u=state.night?staffUnitFor(state.night):null,allow=role&&u?posRanks(u)[role]:null;
+  const words=squash(el.value).toLowerCase().split(' ').filter(Boolean);
+  const hit=x=>words.every(w=>(x.label+' '+x.note).toLowerCase().includes(w));
+  let list=pickPeople().filter(hit).map(x=>({...x,no:!!(allow&&x.p&&!allow.includes(x.p.rank))}));
+  // a JAC rank the position does not take goes last in its group: pick it and type the rank of the night in front
+  list=['JAC','Reserves','4IB'].flatMap(g=>{const a=list.filter(x=>x.g===g);return[...a.filter(x=>!x.no),...a.filter(x=>x.no)]}).slice(0,80);
+  if(el.matches('[data-who],[data-nic]')&&(!words.length||'gapped'.startsWith(words[0])))list.unshift({label:'GAPPED',name:'GAPPED',g:'',note:'Nobody for this position'});
+  PICK.el=el;PICK.items=list;PICK.i=Math.min(PICK.i,Math.max(0,list.length-1));
+  if(!PICK.box){PICK.box=document.createElement('div');PICK.box.className='pick';PICK.box.setAttribute('role','listbox');(el.closest('dialog')||document.body).appendChild(PICK.box)}
+  const r=el.getBoundingClientRect(),below=innerHeight-r.bottom>220||r.top<240;
+  Object.assign(PICK.box.style,{left:r.left+'px',width:Math.max(r.width,300)+'px',top:below?r.bottom+4+'px':'',bottom:below?'':(innerHeight-r.top+4)+'px'});
+  const GN={JAC:'JAC',Reserves:'Reserves','4IB':'4IB unit roster'};let g=null;
+  PICK.box.innerHTML=list.length?list.map((x,i)=>`${x.g!==g?(g=x.g,x.g?`<div class="pg">${GN[x.g]}</div>`:''):''}<button type="button" data-pi="${i}" class="${i===PICK.i?'on':''}${x.no?' no':''}" role="option"><span>${esc(x.label)}</span><span class="meta">${esc(x.no?`${x.p.rank} is no ${role} rank: add the rank for the night`:x.note)}</span></button>`).join('')
+    :`<div class="pg" style="text-transform:none;letter-spacing:0">No one found. Type the name with rank, e.g. Pte. J. Smith</div>`}
+function pickSet(i){const x=PICK.items[i],el=PICK.el;if(!x||!el)return;pickClose();
+  el.value=x.no?x.name:x.label;el.dispatchEvent(new Event('input',{bubbles:true}));
+  if(x.no){el.focus();el.setSelectionRange(0,0);toast(`${x.label} is not a ${el.dataset.pick} rank. Type the rank they fly with tonight in front, e.g. AS2. ${x.name}`,7000);return}
+  el.dispatchEvent(new Event('change',{bubbles:true}))}
+document.addEventListener('focusin',e=>{if(e.target.matches?.('input[data-pick]')){PICK.i=0;pickOpen(e.target)}});
+document.addEventListener('input',e=>{if(e.target===PICK.el||e.target.matches?.('input[data-pick]')){PICK.i=0;if(document.activeElement===e.target)pickOpen(e.target)}});
+document.addEventListener('focusout',e=>{if(e.target===PICK.el)setTimeout(()=>{if(document.activeElement!==PICK.el)pickClose()},150)});
+document.addEventListener('mousedown',e=>{const b=e.target.closest?.('.pick');if(b){e.preventDefault();const t=e.target.closest('[data-pi]');if(t)pickSet(+t.dataset.pi)}});
+document.addEventListener('keydown',e=>{if(!PICK.box||e.target!==PICK.el)return;const n=PICK.items.length;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!n)return;PICK.i=(PICK.i+(e.key==='ArrowDown'?1:n-1))%n;pickOpen(PICK.el);PICK.box.querySelector('.on')?.scrollIntoView({block:'nearest'})}
+  else if(e.key==='Enter'&&n&&squash(PICK.el.value)){e.preventDefault();pickSet(PICK.i)}else if(e.key==='Escape'){e.stopPropagation();pickClose()}},true);
+addEventListener('scroll',e=>{if(PICK.box&&!PICK.box.contains(e.target))pickClose()},true);
+const whoLabel=v=>{if(!v||v==='GAPPED'||splitRank(squash(v))[0])return v;const p=findPerson(v);return p?pname(p):v};
 const findPerson=v=>{const r=rowsOf(v);return r.find(p=>homeFlight(p))||r[0]||null};
 const inFlight=(v,u)=>rowsOf(v).some(p=>unitOf(p)===u);
 function homeFlight(p){const u=unitOf(p);return u&&u.startsWith('18')?u:null}
@@ -750,7 +800,7 @@ const sameName=(a,b)=>{a=nameKey(a);b=nameKey(b);return !!a&&!!b&&(a===b||(a.len
 const fillStatus=f=>D.fillin?(D.fillin.some(r=>r.date===f.date&&sameName(r.name,f.name))?'in':'missing'):null;
 function fillIns(){const out=[];Object.entries(entriesOf('staffing')).forEach(([key,st])=>{const[date,u]=key.split('|');if(!st)return;
   st.crews.forEach(c=>c.slots.forEach(({role,who})=>{if(!who||who==='GAPPED')return;const p=findPerson(who);
-    const home=p?homeFlight(p):null;if(!inFlight(who,u))out.push({date,u,call:c.call,slot:role,name:p?p.name:who,who:p?pname(p):who,from:p?(home?UNIT_LABEL[home]:p.sq):'outside the JAC ORBAT'})}))});
+    const home=p?homeFlight(p):null;if(!inFlight(who,u))out.push({date,u,call:c.call,slot:role,name:p?p.name:who,who:whoLabel(who),from:p?(home?UNIT_LABEL[home]:p.sq):'outside the JAC ORBAT'})}))});
   return out.sort((a,b)=>a.date.localeCompare(b.date))}
 
 /* ---------- app state ---------- */
@@ -767,7 +817,7 @@ function fillFrom(name){const p=findPerson(name||'');if(p&&!/Reserve$|^ELOA/.tes
 const DAYNAME=d=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(d+'T12:00:00Z').getUTCDay()];
 function openSend(kind,p){const dlg=$('#dlg'),opts=(a,v,ph)=>`${ph?'<option value="">Choose</option>':''}${a.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}`;
   const f=kind==='fill'?`<h2>Log a fill-in</h2><p class="note-line">Sent to the Fill in Submission form. It shows up in the sheet within seconds</p>
-    <label>Name<input name="name" value="${esc(p.name||'')}" required></label><label>Date<input type="date" name="date" value="${esc(p.date||'')}" required></label>
+    <label>Name<input name="name" value="${esc(p.name||'')}" data-pick="" autocomplete="off" required></label><label>Date<input type="date" name="date" value="${esc(p.date||'')}" required></label>
     <label>Where are they from?<select name="from" required>${opts(FORM_UNITS.from,p.from,true)}</select></label><label>Where did they fill in?<select name="at" required>${opts(FORM_UNITS.at,p.at,true)}</select></label>`
   :`<h2>Casualty and reinsert report</h2><p class="note-line">Sent to the Extracted Casualties Report form</p>
     <label>Date of operation<input type="date" name="date" value="${esc(p.date||'')}" required></label>
@@ -879,7 +929,9 @@ function escTasks(all){const out=[];
   return out}
 // Unit Attendance is the Squadron HQ's job: not the flights'
 const ownsTask=t=>t.act==='ua'?scopes().has('sq:'+SQ_OF[sqKey(t.u)])||(t.u==='HQ'&&scopes().has('all')):inScopeOwn(t.u);
-const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||ownsTask(t)||(t.who&&t.who===myName())),...escTasks(b)]};
+// a fill-in is yours also when it names you with another rank (AS2. L. Noble for A/SAcr. L. Noble)
+const isMe=v=>!!v&&!!ME?.orbat?.[0]&&(v===myName()||findPerson(v)?.uid===ME.orbat[0].uid&&!!ME.orbat[0].uid);
+const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||ownsTask(t)||isMe(t.who)),...escTasks(b)]};
 // newest first; once the deadline has passed a task moves to the archive
 const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
 const myTasks=()=>allTasks().filter(t=>!isOver(t)).sort(byNewest);
@@ -1114,12 +1166,12 @@ const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
 const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
 function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
   return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:fillFrom(f.name),at:'JAC'})}">Log for me</button>`:''}`}
-// the nights whose fill-ins you look after: a Flight IC their last op night, leads the last three
-function fillNights(){const past=opNights(iso(new Date(NOW().getTime()-28*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope));return past.slice(isLead()?-3:-1)}
+// the nights whose fill-ins you look after: a Flight IC their last op night (tonight's once it is today), leads the last three
+function fillNights(){const past=opNights(iso(new Date(NOW().getTime()-28*DAY)),TODAY()).filter(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope));return past.slice(isLead()?-3:-1)}
 function fillRow(x){return `<div class="row fill-${fillStatus(x)||'wait'}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`}
-function renderFillIns(){const all=fillIns().filter(x=>x.date<=TODAY()&&x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||x.who===myName())).reverse();
+function renderFillIns(){const all=fillIns().filter(x=>x.date<=TODAY()&&x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||isMe(x.who))).reverse();
   if(!all.length&&!fullAccess())return'';const nights=fillNights();
-  const cur=all.filter(x=>fillStatus(x)!=='in'&&(nights.includes(x.date)||x.who===myName())),arch=all.filter(x=>!cur.includes(x));
+  const cur=all.filter(x=>fillStatus(x)!=='in'&&(nights.includes(x.date)||isMe(x.who))),arch=all.filter(x=>!cur.includes(x));
   const which=nights.length?nights.map(d=>dayLabel(d)).join(', '):'the last op night';
   // nothing to log: one line, the form and the archive stay at hand
   if(D.fillin&&!cur.length&&!state.fillArch)return `<p class="note-line" style="margin:-8px 0 24px">Fill-ins: all of ${esc(which)} logged · ${canSubmit()?'<button class="link" data-send="fill">Open the form here</button> · ':''}<a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a>${arch.length?` · <button class="link" data-fillarch>Archive (${arch.length})</button>`:''}</p>`;
@@ -1170,14 +1222,14 @@ function missionSummary(d,u,st){const is18=u.startsWith('18'),fl=FLIGHT_NAME[u],
   L.push(is18?`@No. 18 ${fl} Flight`:u==='662'?'@No. 662 Squadron':'@ALIC','','Mission Summary',`Date: ${longDate(d)}`,`Sortie: ${is18?`${fl} Flight – No. 18`:unitTitle(u)}`,`Week: ${weekLabel(d)}`,...(is18&&st.ic?[`Night IC: ${st.ic}`]:[]),...(is18&&st.ic2?[`Night 2IC: ${st.ic2}`]:[]),'','Communications Plan');
   crews.forEach((c,i)=>L.push(`${letter(i)} ${cfg.crew} ${c.call?`Callsign: ${c.call}`:'Callsign: TBC'}${c.ch?` Radio Net: ${c.ch}`:''}`));
   L.push('',`${cfg.crew} Details`);crews.forEach((c,i)=>{L.push(`${letter(i)} ${cfg.crew}`);c.slots.forEach(({role,who})=>{if(!who&&!cfg.roles.includes(role))return;
-    const p=findPerson(who),rc=roleCall(cfg,role,i);L.push(`${role}${rc?` (${rc})`:''}: ${who?(p?pname(p):who):'GAPPED'}${fillNote(who,u)}`)});L.push('')});
+    const p=findPerson(who),rc=roleCall(cfg,role,i);L.push(`${role}${rc?` (${rc})`:''}: ${who?whoLabel(who):'GAPPED'}${fillNote(who,u)}`)});L.push('')});
   if(orders.length){L.push('Logistics');orders.forEach(o=>L.push(orderLine(o)));L.push('')}
   if(st.cefo)L.push(`CEFO: ${st.cefo}`,'');
   L.push('Orders and Briefing');if(st.warno)L.push(`WARNO: ${st.warno}`);if(st.opo)L.push(`Operation Orders: ${st.opo}`);if(!st.warno&&!st.opo)L.push('To follow');if(st.notes)L.push('',st.notes);
   return L.join('\n')}
 function reportText(d,u,st){const pdt=weekOf(d)?.b.kind==='pdt',fl=FLIGHT_NAME[u],rein=(D.reinsert||[]).filter(r=>r.date===d);const L=[];
   L.push(`${pdt?'Training':'Patrol'} Report – No. 18 ${fl} Flight`,`Date: ${longDate(d)}`,`${weekLabel(d)}`,'');
-  st.crews.filter(c=>c.slots.some(s=>s.who&&s.who!=='GAPPED')).forEach(c=>{L.push(`${c.call}`);c.slots.forEach(({role,who})=>{if(who&&who!=='GAPPED'){const p=findPerson(who);L.push(`  ${role}: ${p?pname(p):who}`)}});
+  st.crews.filter(c=>c.slots.some(s=>s.who&&s.who!=='GAPPED')).forEach(c=>{L.push(`${c.call}`);c.slots.forEach(({role,who})=>{if(who&&who!=='GAPPED')L.push(`  ${role}: ${whoLabel(who)}`)});
     const r=rein.find(x=>x.call===c.call);if(r)L.push(`  Reinserts: ${r.reinserts}, casualties extracted: ${r.extracted}`);L.push('')});
   if(pdt)L.push('Training objectives:','  (set by the squadron lead for this PDT)','');
   L.push('Summary:','','Lessons learned:','','Airframe losses: none');return L.join('\n')}
@@ -1230,20 +1282,18 @@ function prepStaffing(d,fu){
   const orders=nightOrders(d,u);
   const slotRow=(ci,si,s)=>{const id=`sl-${ci}-${si}`,note=fillNote(s.who,u),base=cfg.roles.includes(s.role)&&si<cfg.roles.length;
     return `<div class="slot">${base?`<label for="${id}" class="meta">${esc(s.role)}${roleCall(cfg,s.role,ci)?` <span class="mono">${esc(roleCall(cfg,s.role,ci))}</span>`:''}</label>`:`<input type="text" class="role" list="roles-list" data-role="${ci}|${si}" value="${esc(s.role)}" aria-label="Position" ${dis}>`}
-      <div style="display:flex;gap:8px;min-width:0"><input type="text" id="${id}" list="${posRanks(u)[s.role]?posSlug(s.role):'people-list'}" data-who="${ci}|${si}" value="${esc(s.who)}" placeholder="Name, or GAPPED" autocomplete="off" style="flex:1;min-width:0" ${dis}>${!base&&edit?`<button class="link" data-delslot="${ci}|${si}" aria-label="Remove position">Remove</button>`:''}</div>
+      <div style="display:flex;gap:8px;min-width:0"><input type="text" id="${id}" data-pick="${esc(s.role)}" data-who="${ci}|${si}" value="${esc(s.who)}" placeholder="Name, or GAPPED" autocomplete="off" style="flex:1;min-width:0" ${dis}>${!base&&edit?`<button class="link" data-delslot="${ci}|${si}" aria-label="Remove position">Remove</button>`:''}</div>
       ${note?`<span class="fill">${esc(note.replace(/^ \(|\)$/g,''))}, logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></span>`:''}</div>`};
   const L=i=>String.fromCharCode(65+i);
   const channel=is18?`#no-18-${FLIGHT_NAME[u].toLowerCase()}-announcements`:u==='662'?'the No. 662 announcements channel':'the ALIC announcements channel';
   return `
-  ${(()=>{const uniq=PEOPLE.filter((p,i,a)=>a.findIndex(x=>pname(x)===pname(p))===i),opt=p=>`<option value="${esc(pname(p))}">${esc(p.sq)}${p.fl?', '+esc(flName(p.fl)):''}</option>`,pr=posRanks(u);
-    return `<datalist id="people-list"><option value="GAPPED">${uniq.map(opt).join('')}</datalist>`+Object.entries(pr).map(([r,a])=>`<datalist id="${posSlug(r)}"><option value="GAPPED">${uniq.filter(p=>a.includes(p.rank)).map(opt).join('')}</datalist>`).join('')})()}
   <datalist id="roles-list">${cfg.extra.map(r=>`<option value="${esc(r)}">`).join('')}</datalist>
   ${units.length>1?`<div class="seg" role="group" aria-label="Unit">${units.map(x=>`<button aria-pressed="${x===u}" data-staffunit="${x}">${esc(unitTitle(x))}${staffState(d,x)==='none'?'':staffState(d,x)==='posted'?' ✓':' ·'}</button>`).join('')}</div>`:''}
   <section class="staff">
     <div><div class="head"><h2>Staffing, ${esc(title)}</h2><span class="meta" id="save-state">${edit?(state.saveMsg||(saved?`Saved ${new Date(saved.savedAt||Date.now()).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}`:'Saves as you type')):'Read only for your post'}</span></div>
       ${prev?`<div class="banner" style="margin-bottom:12px">No staffing yet. <button class="link" data-copyprev="${prev.key}">Start from ${esc(dayLabel(prev.key.split('|')[0]))}</button></div>`:''}
       <div class="card">${is18?`<div class="crew"><div class="ch2"><h3>Night command</h3><span class="meta">Their post for this night only: checklists, report, MERT and reinsert, receipts. Not the staffing or settings</span></div>
-        ${[['ic','Night IC'],['ic2','Night 2IC']].map(([f,l])=>`<div class="slot"><label for="nic-${f}" class="meta">${l}</label><input type="text" id="nic-${f}" list="${posRanks(u)[l]?posSlug(l):'people-list'}" data-nic="${f}" value="${esc(st[f]||'')}" placeholder="Name" autocomplete="off" ${dis}></div>`).join('')}</div>`:''}${st.crews.map((c,ci)=>`<div class="crew"><div class="ch2"><h3>${L(ci)} ${cfg.crew}</h3>${edit?`<span style="display:flex;gap:8px"><input type="text" data-call="${ci}" value="${esc(c.call)}" placeholder="Callsign" aria-label="Callsign" style="width:120px"><input type="text" data-ch="${ci}" value="${esc(c.ch)}" aria-label="Radio net" placeholder="Radio net" style="width:130px"></span>`:`<span class="mono" style="color:var(--fg3)">${esc(c.call)}${c.ch?` · ${esc(c.ch)}`:''}</span>`}</div>
+        ${[['ic','Night IC'],['ic2','Night 2IC']].map(([f,l])=>`<div class="slot"><label for="nic-${f}" class="meta">${l}</label><input type="text" id="nic-${f}" data-pick="${l}" data-nic="${f}" value="${esc(st[f]||'')}" placeholder="Name" autocomplete="off" ${dis}></div>`).join('')}</div>`:''}${st.crews.map((c,ci)=>`<div class="crew"><div class="ch2"><h3>${L(ci)} ${cfg.crew}</h3>${edit?`<span style="display:flex;gap:8px"><input type="text" data-call="${ci}" value="${esc(c.call)}" placeholder="Callsign" aria-label="Callsign" style="width:120px"><input type="text" data-ch="${ci}" value="${esc(c.ch)}" aria-label="Radio net" placeholder="Radio net" style="width:130px"></span>`:`<span class="mono" style="color:var(--fg3)">${esc(c.call)}${c.ch?` · ${esc(c.ch)}`:''}</span>`}</div>
         ${c.slots.map((s,si)=>slotRow(ci,si,s)).join('')}
         ${edit?`<div><button class="link" data-addslot="${ci}">Add position</button> <span class="note-line">${esc(cfg.extra.slice(0,2).join(', '))} or your own</span></div>`:''}</div>`).join('')}
         ${edit?`<div class="crew" style="display:flex;gap:16px;flex-wrap:wrap">${st.crews.length<4?`<button class="link" data-addcrew>Add ${L(st.crews.length)} ${cfg.crew}</button>`:''}${st.crews.length>1?`<button class="link" data-delcrew>Remove ${L(st.crews.length-1)} ${cfg.crew}</button>`:''}</div>`:''}
@@ -2479,7 +2529,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='link-start')retur
 document.addEventListener('click',async e=>{
   const g=e.target.closest('[data-gonight]');if(g){state.night=g.dataset.gonight;return}
   const b=e.target.closest('button,.scrim');if(!b)return;const d=b.dataset;
-  if('logout'in d){await fetch('/auth/logout',{method:'POST',credentials:'same-origin'});ME=null;ENTRY_LIST=[];['ua','roster','logi','reinsert','fillin','receipt','limits'].forEach(k=>D[k]=null);store('jac-cache-v1',{orbat:D.orbat,read:D.read});renderAcct();route();return}
+  if('logout'in d){await fetch('/auth/logout',{method:'POST',credentials:'same-origin'});ME=null;ENTRY_LIST=[];['ua','roster','rosterAll','logi','reinsert','fillin','receipt','limits'].forEach(k=>D[k]=null);store('jac-cache-v1',{orbat:D.orbat,read:D.read});renderAcct();route();return}
   if('linkcheck'in d){const r=await fetch('/auth/forum/check',{method:'POST',credentials:'same-origin'});const j=await r.json().catch(()=>({}));
     if(!r.ok){const err=$('#lerr');err.hidden=false;err.textContent=j.detail||'Not found yet';return}ME=j;if(!ME.member)toast('Linked, but you are not in the JAC ORBAT');afterSignIn();return}
   if('linkreset'in d){state.link=null;route();return}
@@ -2587,7 +2637,7 @@ async function boot(){
   try{const r=await fetch('/api/me',{credentials:'same-origin',headers:{Accept:'application/json'}});
     if(r.status===200||r.status===401){const j=await r.json();MODE='server';ME=r.status===200?j:null}}catch(e){}
   const cached=store('jac-cache-v1');
-  if(cached){if(!isMember())['ua','roster','logi','reinsert','receipt','limits'].forEach(k=>delete cached[k]);Object.assign(D,cached);applyData();setSync('busy',`Showing ${new Date(cached.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}, refreshing`)}
+  if(cached){if(!isMember())['ua','roster','rosterAll','logi','reinsert','receipt','limits'].forEach(k=>delete cached[k]);Object.assign(D,cached);applyData();setSync('busy',`Showing ${new Date(cached.read).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}, refreshing`)}
   renderAcct();route();loadAll();
 }
 boot();

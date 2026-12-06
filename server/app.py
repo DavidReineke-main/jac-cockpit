@@ -241,13 +241,24 @@ def name_keys(p: dict) -> set[str]:
     return {k(f"{p['rank']}. {p['name']}"), k(p["name"])} - {""}
 
 
+def split_rank(v: str) -> tuple[str, str]:
+    """'AS2. L. Noble' -> ('AS2', 'L. Noble'); a name without a rank -> ('', name). Same rule as splitRank in the page."""
+    m = re.match(r"^(.*?)\.?\s+([A-Z]\.\s.*)$", " ".join((v or "").split()))
+    return (m.group(1).strip().rstrip("."), m.group(2)) if m else ("", (v or "").strip())
+
+
+def who_keys(v: str) -> set[str]:
+    """Keys of a name as typed in the staffing: with its rank and without (someone may fly with another rank for one night)."""
+    k = lambda x: re.sub(r"[^a-z0-9]", "", (x or "").lower())
+    return {k(v), k(split_rank(v)[1])} - {""}
+
+
 def acting_roles(rows: list[dict]) -> list[dict]:
     """Whoever the staffing of a No. 18 night names as Night IC or Night 2IC acts in that post for that night only:
     its admin (checklists, report, casualty and reinsert, receipts), not its staffing or any setting."""
     if not rows:
         return []
     mine = set().union(*(name_keys(p) for p in rows))
-    k = lambda v: re.sub(r"[^a-z0-9]", "", (v or "").lower())
     lo, hi = (datetime.now() - timedelta(days=10)).strftime("%Y-%m-%d"), (datetime.now() + timedelta(days=21)).strftime("%Y-%m-%d")
     out = []
     for key, st in latest_entries("staffing").items():
@@ -255,7 +266,7 @@ def acting_roles(rows: list[dict]) -> list[dict]:
         if not st or not unit.startswith("18") or not lo <= date <= hi:
             continue
         for f, post in (("ic", "Flight IC"), ("ic2", "Flight 2IC")):
-            if k(st.get(f)) and k(st.get(f)) in mine:
+            if who_keys(st.get(f)) & mine:
                 out.append({"scope": f"act:{unit}:{date}", "title": f"{'Night IC' if f == 'ic' else 'Night 2IC'}, {unit} {date}", "post": post})
     return out
 
@@ -293,9 +304,10 @@ async def staffing_problems(key: str, st) -> list[str]:
     allowed = pos_ranks(unit)
     ppl = await people()
     def rank_of(v):
+        # ORBAT people only; a rank typed with the name is their rank for this night
         kv = re.sub(r"[^a-z0-9]", "", (v or "").lower())
-        hit = [p for p in ppl if kv and kv in name_keys(p)]
-        return hit[0]["rank"] if hit else None
+        hit = [p for p in ppl if kv and kv in name_keys(p)] or [p for p in ppl if who_keys(v) & {re.sub(r"[^a-z0-9]", "", p["name"].lower())}]
+        return (split_rank(v)[0] or hit[0]["rank"]) if hit else None
     out = []
     slots = [(s.get("role"), s.get("who")) for c in st.get("crews", []) for s in c.get("slots", [])]
     if unit.startswith("18"):
