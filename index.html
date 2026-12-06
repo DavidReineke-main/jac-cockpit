@@ -1735,6 +1735,9 @@ function lineDefault(ln,role){
     if(/doctor|\bdr\b|mert|medic/i.test(pos)&&o.includes('4IB_Doctor'))return '4IB_Doctor';
     return ln.opts.find(c=>wearOk('helmet',role,c))||ln.opts[0]||null}
   if(ln.how==='free'&&cefoItem(ln.opts[0])?.s==='uniform'){const rk=uniformRank(role),o=lineOpts(ln,role).filter(c=>wearOk('uniform',role,c)).sort((a,b)=>rk(a)-rk(b));if(o.length)return o[0]}
+  // any uniform line: the unit's own uniform wins where the CEFO names another unit's (FAC/JTAC get their titled RAFR UBAC)
+  if(cefoItem(ln.opts[0])?.s==='uniform'){const rk=uniformRank(role),o=[...new Set([...ln.opts,...(CEFO.data.free?.uniform||[]).map(x=>x.c)])].filter(c=>cefoItem(c)&&wearOk('uniform',role,c)).sort((a,b)=>rk(a)+(/_Rolled/i.test(a)?.5:0)-rk(b)-(/_Rolled/i.test(b)?.5:0));
+    if(o.length&&rk(o[0])<rk(ln.opts[0]))return o[0]}
   return ln.opts[0]||null}
 const info=kind=>(CEFO.data.info||[]).filter(x=>x.kind===kind);
 const forRole=(x,role)=>!x.roles||new RegExp(x.roles,'i').test(role.role);
@@ -1813,13 +1816,15 @@ function cefoAlert(){if(!CEFO.data)return null;const s=cefoStore();for(const r o
 function cefoSteps(role,kit,only){const keys=lineKeys(role),st=[];
   const free=info('free')[0];
   // a step for the lines that leave a choice ('Choose: A or B', 'A/B') and for a personal helmet; other lines take their default
-  role.lines.forEach((ln,i)=>{if(ln.how==='skip')return;const o=lineOpts(ln,role);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||ln.fixed||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
+  const WEAR=['uniform','vest','backpack'],wearLine=ln=>free&&WEAR.includes(cefoItem(lineDefault(ln,role)||ln.opts[0])?.s);
+  role.lines.forEach((ln,i)=>{if(ln.how==='skip'||wearLine(ln)&&!only)return;const o=lineOpts(ln,role);if(o.length<2||!(ln.personal||ln.how==='free'&&!free||ln.fixed||CHOICE_RX.test(ln.text)))return;if(only&&!only.has(keys[i]))return;
     st.push({id:'l:'+keys[i],kind:'line',i,k:keys[i],title:ln.personal?'Your helmet':ln.text,sub:ln.personal?`The CEFO says: ${ln.qty}x ${ln.text}. ${/^4IB_/i.test(ln.opts[0]||'')?'Pick your personal helmet if you have one':'Your personal helmet is here too'}`:`The CEFO says: ${ln.qty}x ${ln.text}`,opts:o,def:lineDefault(ln,role)})});
   if(!only){
     if(free){const sl=['uniform','vest','backpack'];sl.forEach(s=>{const base=cefoLines(role,{basic:1}).lines,cur=base.find(l=>cefoItem(l.c)?.s===s)?.c,
       fl=role.lines.find(l=>l.how==='free'&&cefoItem(l.opts[0])?.s===s),rk=s==='uniform'?uniformRank(role):()=>0,
-      o=[...new Set([cur,...[...new Set([...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)])].filter(c=>wearOk(s,role,c)).sort((a,b)=>rk(a)-rk(b))].filter(Boolean))];
-      if(o.length>1)st.push({id:'f:'+s,kind:'free',slot:s,title:`Your ${s}`,sub:`${free.text} The first one is what the CEFO says`,opts:o,def:cur})})}
+      lo=role.lines.filter(l=>l.how!=='skip'&&cefoItem(lineDefault(l,role)||l.opts[0])?.s===s).flatMap(l=>lineOpts(l,role)),
+      o=[...new Set([cur,...[...new Set([...lo,...(fl?fl.opts:[]),...(CEFO.data.free?.[s]||[]).map(x=>x.c)])].filter(c=>wearOk(s,role,c)).sort((a,b)=>rk(a)-rk(b))].filter(Boolean))];
+      if(o.length>1)st.push({id:'f:'+s,kind:'free',slot:s,title:`Your ${s}`,sub:`${free.text} The first one is ${s==='uniform'&&cur&&role.lines.some(l=>cefoItem(l.opts[0])?.s==='uniform'&&l.opts[0]!==cur)?'the one of your unit':'what the CEFO says'}`,opts:o,def:cur})})}
     if(info('softcap').length){const cb=role.lines.map(l=>lineDefault(l,role)).find(c=>c&&SOFT_RX.test(c)),d=rankBeret(role)||cb||softDefault(role);
       st.push({id:'soft',kind:'soft',title:'Beret or boonie',sub:info('softcap')[0].text,opts:[...new Set([d,...softOpts(role)])],def:d})}
     const ex=info('extra').filter(x=>forRole(x,role)),ehp=info('swap')[0],hasPlugs=ehp&&cefoLines(role,{basic:1}).lines.some(l=>ehp.from.includes(l.c));
