@@ -81,10 +81,11 @@
     {"match": "^pilot vest mtp", "pick": ["UK3CB_BAF_V_Pilot_A"]},
     {"match": "^flight helo gunner vest", "pick": ["RAF_HeloGunner", "RAF_HeloPilot"]},
     {"match": "^virtus crewman or flight helo gunner vest", "pick": ["BZD_Virtus_Crew", "BZD_Virtus_Crew_V2", "RAF_HeloGunner"]},
-    {"match": "^virtus body armour$", "pick": ["mpx_virtus", "mpx_virtus2", "mpx_virtus3", "mpx_virtus4", "mpx_virtus_p", "BZD_Virtus_Rifleman", "BZD_Virtus_Rifleman_V2"]},
+    {"match": "^virtus body armour$", "pick": ["BZD_Virtus_Rifleman", "BZD_Virtus_Rifleman_V2", "BZD_Virtus_Rifleman_V3"], "note": "BZD replaces the old Virtus (mpx_) vests"},
     {"match": "^sniper vest", "pick": ["STBX_ghillie_vest_olive", "STBX_ghillie_vest_khaki", "STBX_ghillie_vest_rgr"]},
     {"match": "^virtus body armour crewman", "pick": ["BZD_Virtus_Crew", "BZD_Virtus_Crew_V2"]},
-    {"match": "^virtus (webbing|rifleman)", "pick": ["mpx_webbing", "mpx_webbing_p", "BZD_Virtus_Rifleman", "BZD_Virtus_Rifleman_V2", "BZD_Virtus_Rifleman_V3", "BZD_Virtus_Rifleman_NH", "mpx_virtus", "mpx_virtus2", "mpx_virtus3", "mpx_virtus4", "BZD_Medic", "BZD_Medic_V2"]},
+    {"match": "^(choose: )?virtus (webbing|rifleman).*without ppw holster", "pick": ["BZD_Virtus_Rifleman_NH", "BZD_Virtus_Rifleman_V2_NH", "BZD_Virtus_Rifleman_V3_NH"]},
+    {"match": "^(choose: )?virtus (webbing|rifleman)", "pick": ["BZD_Virtus_Rifleman", "BZD_Virtus_Rifleman_V2", "BZD_Virtus_Rifleman_V3", "BZD_Virtus_Rifleman_NH", "BZD_Virtus_Rifleman_V2_NH", "BZD_Virtus_Rifleman_V3_NH", "BZD_Medic", "BZD_Medic_V2"], "note": "BZD replaces the old Virtus (mpx_) vests"},
 
     {"match": "^bergan \\(mtp\\)/ bergan \\(mtp/panel\\)/ daysack", "pick": ["Bergen_MTP", "Bergen_MTP_Panel", "BAF_BACK_1", "mpx_daysack"]},
     {"match": "^kitbag mtp/daysack/3 day assault pack", "pick": ["UK3CB_BAF_B_Kitbag_MTP", "BAF_BACK_1", "mpx_daysack", "MR_TRIZIP"]},
