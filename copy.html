@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CEFO loadout copy</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--fg:#1f1f1e;--fg2:#5f5e5a;--line:#e3e2de;--accent:#2a6df4;--ok:#137333;--neg:#c5221f}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1b1a;--card:#242423;--fg:#ecebe8;--fg2:#a3a29d;--line:#3a3a38;--accent:#7aa5ff;--ok:#6dd58c;--neg:#f28b82}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 60px}
+h1{font-size:22px;font-weight:600;margin:0 0 4px}.meta{color:var(--fg2);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:16px}
+button.copy{font:inherit;font-weight:600;font-size:16px;padding:12px 22px;border-radius:10px;border:0;background:var(--fg);color:var(--bg);cursor:pointer;margin-top:16px}
+button.copy.ok{background:var(--ok)}
+ul{margin:8px 0 0;padding-left:20px}li{margin:2px 0}
+a{color:var(--accent)}.err{color:var(--neg)}
+details{margin-top:12px}textarea{width:100%;box-sizing:border-box;font:12px ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px}
+.slots h2{font-size:15px;margin:18px 0 6px}.slots a{display:inline-block;margin:2px 12px 2px 0}
+</style>
+</head>
+<body>
+<main id="app"><p class="meta">Loading the loadout…</p></main>
+<script>
+/* Copy page of the CEFO sheet (sheet/CEFO.gs). #s=<spreadsheet id>&k=<slot key>: reads the sheet's _loadouts and Labels
+   tabs (the sheet must be viewable by link) and copies the slot's ACE arsenal export. Without k it lists every slot. */
+const P=new URLSearchParams(location.hash.slice(1)),SID=P.get('s'),KEY=P.get('k'),app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function gviz(sheet){return new Promise((ok,bad)=>{const cb='cb'+Math.random().toString(36).slice(2),s=document.createElement('script');
+  window[cb]=r=>{delete window[cb];s.remove();r.status==='error'?bad(new Error((r.errors||[])[0]?.detailed_message||'Cannot read the sheet')):ok(r.table.rows.map(x=>x.c.map(c=>c?(c.f??c.v):'')))};
+  s.onerror=()=>bad(new Error('Cannot read the sheet. It must be viewable by anyone with the link'));
+  s.src=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(SID)}/gviz/tq?headers=1&tqx=out:json;responseHandler:${cb}&sheet=${encodeURIComponent(sheet)}`;document.head.appendChild(s)})}
+// same counting as the sheet script: every class with its count
+function itemsOf(lo){const out=[],idx={},add=(c,n)=>{if(!c||typeof c!=='string')return;const k=c.toLowerCase();k in idx?out[idx[k]].n+=n:(idx[k]=out.length,out.push({c,n}))};
+  const weapon=(w,n)=>{if(!Array.isArray(w)||!w[0])return;add(w[0],n);[w[1],w[2],w[3],w[6]].forEach(x=>add(x,n));[w[4],w[5]].forEach(m=>{if(Array.isArray(m)&&m[0])add(m[0],n)})};
+  [0,1,2].forEach(i=>weapon(lo[i],1));
+  [3,4,5].forEach(i=>{const b=lo[i];if(!Array.isArray(b)||!b[0])return;add(b[0],1);(b[1]||[]).forEach(e=>Array.isArray(e[0])?weapon(e[0],+e[1]||1):add(e[0],+e[1]||1))});
+  add(lo[6],1);add(lo[7],1);weapon(lo[8],1);(lo[9]||[]).forEach(x=>add(x,1));return out}
+async function copy(text,btn){try{await navigator.clipboard.writeText(text)}catch(e){const t=document.getElementById('raw');t.closest('details').open=true;t.select();document.execCommand('copy')}
+  btn.classList.add('ok');btn.textContent='Copied. In game: ACE Arsenal › Import'}
+(async()=>{if(!SID){app.innerHTML='<p class="err">This page opens from the role names in the CEFO sheet.</p>';return}
+  try{const [rows,labels]=await Promise.all([gviz('_loadouts'),gviz('Labels').catch(()=>[])]);
+    const slots=rows.filter(r=>r[0]).map(r=>({key:r[0],tab:r[1],unit:r[3],role:r[4],raw:r[5],at:r[6]}));
+    const hit=KEY&&slots.find(x=>x.key===KEY);
+    if(!hit){const by={};slots.forEach(x=>(by[x.tab]=by[x.tab]||[]).push(x));
+      app.innerHTML=`<h1>CEFO loadouts</h1><p class="meta">${KEY?'That slot has no loadout yet. ':''}Pick your role</p><div class="slots">${Object.entries(by).map(([t,xs])=>`<h2>${esc(t)}</h2>${xs.map(x=>`<a href="#s=${encodeURIComponent(SID)}&k=${encodeURIComponent(x.key)}">${esc(x.unit)} · ${esc(x.role)}</a>`).join('')}`).join('')||'<p class="meta">No loadouts stored yet</p>'}</div>`;return}
+    const lab={};labels.forEach(([l,cs])=>String(cs||'').split(',').map(c=>c.trim().toLowerCase()).filter(Boolean).forEach(c=>{if(l&&!lab[c])lab[c]=l}));
+    let lo=JSON.parse(hit.raw);if(lo.length===2&&Array.isArray(lo[0]))lo=lo[0];
+    const lines={};itemsOf(lo).forEach(x=>{const l=lab[x.c.toLowerCase()]||x.c;lines[l]=(lines[l]||0)+x.n});
+    document.title=`${hit.role} · ${hit.unit}`;
+    app.innerHTML=`<h1>${esc(hit.unit)} · ${esc(hit.role)}</h1><p class="meta">${esc(hit.tab)}${hit.at?` · updated ${esc(hit.at)}`:''}</p>
+      <button class="copy" id="cp">Copy for the ACE arsenal</button>
+      <div class="card"><b>What you get</b><ul>${Object.entries(lines).map(([l,n])=>`<li>${n}x ${esc(l)}</li>`).join('')}</ul>
+      <details><summary class="meta">Show the import text</summary><textarea id="raw" rows="6" readonly>${esc(hit.raw)}</textarea></details></div>
+      <p class="meta"><a href="#s=${encodeURIComponent(SID)}">All roles</a></p>`;
+    document.getElementById('cp').onclick=e=>copy(hit.raw,e.currentTarget)}
+  catch(e){app.innerHTML=`<p class="err">${esc(e.message)}</p>`}})();
+addEventListener('hashchange',()=>location.reload());
+</script>
+</body>
+</html>

@@ -1536,6 +1536,18 @@ async def arsenal_search(slot: str = "", q: str = ""):
     return cefo_mod.search(slot, q[:60])
 
 
+@app.get("/api/arsenal/names")
+async def arsenal_names(c: str = ""):
+    """Display name and slot of up to 200 classes (comma separated), for the CEFO sheet's Apps Script (sheet/CEFO.gs). Public."""
+    by = cefo_mod.catalog()["by"]
+    out = {}
+    for k in [x.strip() for x in c.split(",") if x.strip()][:200]:
+        e = by.get(k.lower())
+        if e:
+            out[k] = {"n": e["n"], "s": e["s"]}
+    return out
+
+
 @app.get("/")
 async def index():
     return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-cache"})
