@@ -24,7 +24,7 @@ const CFG = {
   unitRow: 2,          // "ALIC Squadron", "No. 18 Squadron" …
   roleRow: 3,          // "FAC", "Pilot" …
   firstLine: 4,        // first item line under the role
-  copyPage: 'https://davidreineke-main.github.io/jac-cockpit/copy.html',
+  copyPage: 'https://jac-cockpit.davidreineke.de/copy.html',
   namesApi: 'https://jac-cockpit.davidreineke.de/api/arsenal/names',
   labels: 'Labels', data: '_loadouts', changes: '_changes',
 };

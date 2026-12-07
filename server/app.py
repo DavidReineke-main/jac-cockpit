@@ -1548,6 +1548,12 @@ async def arsenal_names(c: str = ""):
     return out
 
 
+@app.get("/copy.html")
+async def copy_page():
+    """Static copy page of the CEFO sheet (sheet/CEFO.gs). Public, also works from GitHub Pages."""
+    return FileResponse(ROOT / "copy.html", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/")
 async def index():
     return FileResponse(ROOT / "index.html", headers={"Cache-Control": "no-cache"})

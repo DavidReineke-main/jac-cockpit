@@ -27,7 +27,7 @@ details{margin-top:12px}textarea{width:100%;box-sizing:border-box;font:12px ui-m
 const P=new URLSearchParams(location.hash.slice(1)),SID=P.get('s'),KEY=P.get('k'),app=document.getElementById('app');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function gviz(sheet){return new Promise((ok,bad)=>{const cb='cb'+Math.random().toString(36).slice(2),s=document.createElement('script');
-  window[cb]=r=>{delete window[cb];s.remove();r.status==='error'?bad(new Error((r.errors||[])[0]?.detailed_message||'Cannot read the sheet')):ok(r.table.rows.map(x=>x.c.map(c=>c?(c.f??c.v):'')))};
+  window[cb]=r=>{delete window[cb];s.remove();if(r.status==='error')return bad(new Error((r.errors||[])[0]?.detailed_message||'Cannot read the sheet'));const rows=r.table.rows.map(x=>x.c.map(c=>c?(c.f??c.v):''));rows.head=r.table.cols.map(c=>c.label);ok(rows)};
   s.onerror=()=>bad(new Error('Cannot read the sheet. It must be viewable by anyone with the link'));
   s.src=`https://docs.google.com/spreadsheets/d/${encodeURIComponent(SID)}/gviz/tq?headers=1&tqx=out:json;responseHandler:${cb}&sheet=${encodeURIComponent(sheet)}`;document.head.appendChild(s)})}
 // same counting as the sheet script: every class with its count
@@ -39,7 +39,8 @@ function itemsOf(lo){const out=[],idx={},add=(c,n)=>{if(!c||typeof c!=='string')
 async function copy(text,btn){try{await navigator.clipboard.writeText(text)}catch(e){const t=document.getElementById('raw');t.closest('details').open=true;t.select();document.execCommand('copy')}
   btn.classList.add('ok');btn.textContent='Copied. In game: ACE Arsenal › Import'}
 (async()=>{if(!SID){app.innerHTML='<p class="err">This page opens from the role names in the CEFO sheet.</p>';return}
-  try{const [rows,labels]=await Promise.all([gviz('_loadouts'),gviz('Labels').catch(()=>[])]);
+  try{const [rows,lab0]=await Promise.all([gviz('_loadouts'),gviz('Labels').catch(()=>[])]),labels=lab0.head&&/^Label/.test(lab0.head[0])?lab0:[];
+    if(rows.head[0]!=='Key'){app.innerHTML='<p class="err">This sheet has no loadouts yet (no _loadouts tab).</p>';return}
     const slots=rows.filter(r=>r[0]).map(r=>({key:r[0],tab:r[1],unit:r[3],role:r[4],raw:r[5],at:r[6]}));
     const hit=KEY&&slots.find(x=>x.key===KEY);
     if(!hit){const by={};slots.forEach(x=>(by[x.tab]=by[x.tab]||[]).push(x));
