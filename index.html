@@ -879,7 +879,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
   // parts the Flight IC handed to another post show up for the holder of that post
   opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+10*DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],ap=actParts(u,d),p=ap.length&&!(ME?.roles||[]).some(x=>x.scope==='fl:'+u)?actPost(u,d):myPostIn(u);if(!p||p==='Flight IC'&&!state.viewAs&&!ap.length)return;
     const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(!(ap.includes(k)||du[k]===p&&p!=='Flight IC'||p==='Crew'&&k==='casualty'&&rankMay('casualty'))||pdtOff(d,k))return;
-      const done=k==='staffing'?staffState(d,u)==='posted':k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
+      const done=k==='staffing'?staffState(d,u)==='posted':k==='checklists'?checklistDone(d,u):k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
       if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,how:`Open Night prep for ${dayLabel(d)} and do the ${l.toLowerCase()} tab. ${ap.length?`You are ${p==='Flight IC'?'Night IC':'Night 2IC'} of this night`:`The Flight IC handed this part to the ${p}`}`,act:'prep',pd:d,pk:k})})});
   // the CEFO you saved (or copied) changed; arsenal lines wait to be decided by those who fix them
   const ca=cefoAlert();if(ca)t.push({u:'ME',mine:true,id:'cefo-'+hashStr(cefoKey(ca.role)+JSON.stringify(snapOf(ca.role))),title:`Update your CEFO loadout: ${ca.role.unit} ${ca.role.role}`,ctx:`CEFO · ${CEFO.data.tab.name}`,how:`${ca.d.n?ca.d.n+' change'+(ca.d.n>1?'s':''):'A new changelog entry'} since you saved it. The CEFO page shows what changed and walks you through what to adjust`,due:null,act:'cefo'});
@@ -934,8 +934,20 @@ const isMe=v=>!!v&&!!ME?.orbat?.[0]&&(v===myName()||findPerson(v)?.uid===ME.orba
 const allTasks=()=>{const b=buildTasks();return [...b.filter(t=>t.mine||ownsTask(t)||isMe(t.who)),...escTasks(b)]};
 // newest first; once the deadline has passed a task moves to the archive
 const byNewest=(a,b)=>(b.due||Infinity)-(a.due||Infinity);
-const myTasks=()=>allTasks().filter(t=>!isOver(t)).sort(byNewest);
-const archTasks=()=>allTasks().filter(isOver).sort(byNewest);
+const myTasks=()=>adminLists().open;
+const archTasks=()=>adminLists().arch;
+// Admin › Needs you: open tasks, freshest first. Fill-ins still to log from the nights you look after stay in it past their deadline.
+// One archive below it: overdue tasks, ticked ones and the fill-ins already in the sheet (last four weeks)
+const tKey=t=>t.due?+t.due:t.pd?+new Date(t.pd+'T23:00:00Z'):Infinity;
+function adminLists(){const b=buildTasks(),nights=fillNights(),seen=new Set(),from=iso(new Date(NOW().getTime()-28*DAY));
+  const all=[...b.filter(t=>t.mine||ownsTask(t)||isMe(t.who)||t.act==='fill'&&inScope(t.u)&&nights.includes(t.fill.date)),...escTasks(b)].filter(t=>!seen.has(t.id)&&seen.add(t.id));
+  const keep=t=>t.act==='fill'&&(nights.includes(t.fill.date)||isMe(t.who));
+  const open=all.filter(t=>!state.done.has(t.id)&&(!isOver(t)||keep(t))).sort((a,b)=>tKey(b)-tKey(a));
+  const logged=fillIns().filter(f=>f.date<=TODAY()&&f.date>=from&&(inScope(f.u)||isMe(f.who))&&fillStatus(f)==='in')
+    .map(f=>({u:f.u,logged:true,id:`filled-${f.date}-${f.u}-${f.who}`,title:`Fill-in logged: ${f.who} for ${UNIT_LABEL[f.u]}`,ctx:`Fill-in form · ${dayLabel(f.date)} · ${f.slot} on ${f.call}, from ${f.from}`,due:deadline48(f.date)}));
+  return{open,arch:[...all.filter(t=>!open.includes(t)),...logged].sort((a,b)=>tKey(b)-tKey(a))}}
+function checklistDone(d,u){const c=entry('check',d)||{},ss=staffState(d,u);
+  return CHECKS['18'].filter(t=>!(t==='Logistics orders checked'&&pdtOff(d,'logistics'))).every(t=>AUTO_CHECKS.has(t)?ss==='posted':checkVal(c,'18',t))}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-remdel]');if(!b)return;const[kk,i]=b.dataset.remdel.split('|'),all=entry('setting','reminders')||{},c=remCfg(kk);c.chain=c.chain.filter((_,j)=>j!==+i);
   if(await saveEntry('setting','reminders',{...all,[kk]:c}))toast('Saved');route(true)});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-escdo]');if(!b)return;const i=b.dataset.escdo.lastIndexOf('|'),id=b.dataset.escdo.slice(0,i),step=b.dataset.escdo.slice(i+1);
@@ -951,7 +963,7 @@ const isOver=t=>t.due&&t.due<NOW();
 /* ---------- views ---------- */
 const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],cefo:['CEFO',renderCefo],stores:['Stores',renderStores],setup:['Setup',renderSetup]};
 const shownViews=()=>Object.entries(VIEWS).filter(([k])=>!pol().hide.includes(k)&&(!isMember()||MODE!=='server'||(k!=='setup'||setupTabs().length>0)&&(k!=='admin'||adminOk())));
-function renderTabs(cur){const over=(isMember()?myTasks():[]).filter(t=>!state.done.has(t.id)).length;
+function renderTabs(cur){const over=isMember()?myTasks().length:0;
   $('#tabs').innerHTML=shownViews().map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} open">${over}</span>`:''}</a>`).join('')}
 const loadingBlock=what=>`<div class="card"><p class="empty" style="margin:0">Loading ${esc(what)} from the sheet</p><div class="skel" style="width:60%"></div><div class="skel" style="width:40%"></div></div>`;
 const pageHead=(title,sub='',right='')=>`<section class="page-head"><div><h1>${title}</h1>${sub?`<p class="sub">${sub}</p>`:''}</div>${right}</section>`;
@@ -1103,18 +1115,12 @@ function uaOverview(shown){if(!D.ua)return '';const from=iso(new Date(NOW().getT
       <span style="display:grid;gap:4px">${rs.map(r=>`<span><b style="color:var(${r.late?'--neg':'--caution'})">${dayLabel(r.d)}</b> · ${UNIT_LABEL[r.u]} · ${r.st==='missing'?'nobody entered':`${r.n} of ${r.m} entered`}${r.late?' · past 48h':''}${r.rem?` <span class="meta">· ${esc(r.rem)}</span>`:''}</span>`).join('')}</span></div>`).join('')
       :'<p class="empty" style="margin:0">All entered</p>'}</div><p class="note-line" style="margin:8px 0 0"><a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open the Unit Attendance sheet</a></p></section>`}
 function renderAdmin(){
-  const all=myTasks(),open=all.filter(t=>!state.done.has(t.id)),over=0,shown=state.showAll?all:all.slice(0,8);
+  const L=adminLists(),open=L.open,arch=L.arch,shown=state.showAll?open:open.slice(0,8);
   const mine=d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope);
   const past=opNights(iso(new Date(NOW().getTime()-21*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(mine).slice(-3);
   const next=opNights(TODAY(),iso(new Date(NOW().getTime()+14*DAY))).filter(d=>isLead()?true:inScope(FLIGHT_OF_DAY[WD(d)])).slice(0,2);
   return `
   ${pageHead(NOW().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}),`${isLead()?esc(weekLabel(NOW()))+'. ':''}${open.length} open${isLead()?' across No. 18, 662 and ALIC':' for you'}`)}
-  <section><div class="head"><h2>Needs you</h2><span class="meta">${open.length} open. Tick a task once it is done</span></div>
-    <div class="legend meta" style="margin:-4px 0 12px"><span><i style="background:var(--neg)"></i>Overdue</span><span><i style="background:var(--caution)"></i>Due within 24h</span><span><i style="background:var(--line-strong)"></i>Due later</span><span><i style="background:var(--accent)"></i>No deadline, when you can</span></div>
-    <div class="card list">${D.ua||D.roster?shown.map(taskRow).join('')||'<p class="empty" style="margin:0">Nothing open</p>':'<div class="skel" style="width:50%"></div><div class="skel" style="width:70%"></div>'}
-      ${state.showArch?archTasks().map(taskRow).join(''):''}
-      ${archTasks().length?`<div class="more"><button class="link" data-arch>${state.showArch?'Hide archive':`Archive (${archTasks().length})`}</button></div>`:''}
-      ${all.length>8?`<div class="more"><button class="link" data-more>${state.showAll?'Show fewer':`Show ${all.length-8} more`}</button></div>`:''}</div></section>
   ${showSec('cycle')?`<section>${cycleStrip()}</section>`:''}
   ${showSec('nights')?`<section><div class="head"><h2>Op nights</h2><span class="meta">Unit Attendance, reinsert reports and fill-ins, 48h after each night</span></div>
     ${failBlock('ua')}<div class="strip">${past.map(nightCard).join('')||'<p class="note-line">No op nights in the last three weeks</p>'}
@@ -1123,7 +1129,14 @@ function renderAdmin(){
     <div class="legend meta"><span><i style="background:var(--pos)"></i>Done, or summary posted</span><span><i style="background:var(--caution)"></i>Open, or staffing in draft</span><span><i style="background:var(--neg)"></i>Past 48h</span><span><i style="background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Not started</span></div>
     <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>
     ${scopes().has('all')?uaOverview(past):''}`:''}
-  ${showSec('fillins')?renderFillIns():''}${showSec('roster')?renderRoster():''}`}
+  ${showSec('roster')?renderRoster():''}
+  <section id="needs"><div class="head"><h2>Needs you</h2><span><span class="meta">${open.length} open. Tick a task once it is done</span>${showSec('fillins')?` ${canSubmit()?'<button class="btn" data-send="fill">Fill-in form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a>`:''}</span></div>
+    <div class="legend meta" style="margin:-4px 0 12px"><span><i style="background:var(--neg)"></i>Overdue</span><span><i style="background:var(--caution)"></i>Due within 24h</span><span><i style="background:var(--line-strong)"></i>Due later</span><span><i style="background:var(--accent)"></i>No deadline, when you can</span></div>
+    <div class="card list">${D.ua||D.roster?shown.map(taskRow).join('')||'<p class="empty" style="margin:0">Nothing open</p>':'<div class="skel" style="width:50%"></div><div class="skel" style="width:70%"></div>'}
+      ${open.length>8?`<div class="more"><button class="link" data-more>${state.showAll?'Show fewer':`Show ${open.length-8} more`}</button></div>`:''}
+      ${state.showArch?arch.map(taskRow).join(''):''}
+      ${arch.length?`<div class="more"><button class="link" data-arch>${state.showArch?'Hide archive':`Archive (${arch.length})`}</button></div>`:''}</div></section>
+`}
 // The vehicle list: which vehicle each position of a company drives. The Stores page shows it to the players (with the class
 // of each mission's spawner) and Setup links each stores column to a position. No. 18 Squadron HQ and JAC HQ edit it
 const VL={d:null,loading:false,draft:null,err:null};
@@ -1153,33 +1166,19 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-vlad
   const rows=vlRows().map(r=>({coy:r.coy.trim(),cs:r.cs.trim(),pos:r.pos.trim(),fam:r.fam})).filter(r=>r.pos);
   if(rows.some(r=>!r.fam)){toast('Choose a vehicle for every position');return}
   if(await saveEntry('setting','vehlist',{rows})){VL.draft=null;VL.d=null;SST.list=null;STORES.data=null;toast('Saved. The Stores page shows it now');route(true)}});
-function taskRow(t){const d=state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
+function taskRow(t){const d=t.logged||state.done.has(t.id),id='t-'+t.id.replace(/[^\w-]/g,'');
   const act={ua:`<a class="link" href="${sheetUrl(SHEETS.ua)}" target="_blank" rel="noopener">Open sheet</a>`,cas:`${canSubmit()&&t.cas?t.cas.missing.map(c=>`<button class="btn" data-send="casualty" data-pre="${pre({date:t.cas.date,call:CALLS.includes(c)?c:''})}">Report ${CALLS.includes(c)?esc(c):'for me'}</button>`).join(' ')+' ':''}<a class="link" href="${sheetUrl(SHEETS.reinsert)}" target="_blank" rel="noopener">Open responses</a>`,
     fill:`${canSubmit()&&t.fill?`<button class="btn" data-send="fill" data-pre="${pre({name:t.fill.name,date:t.fill.date,from:fillFrom(t.fill.name),at:'JAC'})}">Log for me</button> `:''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a>`,logi:`<a class="link" href="${sheetUrl(SHEETS.logi)}" target="_blank" rel="noopener">Open sheet</a>`,
     roster:'<button class="link" data-scroll="roster">Review</button>',cefo:'<a class="btn" href="#cefo">Open</a>',amfix:`<a class="btn" href="#setup-${t.tab||'cefo'}">Open</a>`,esc:t.esc?`<button class="btn" data-escdo="${esc(t.esc.id)}|${esc(t.post)}">Reminder sent</button>`:'',presets:'<a class="btn" href="#setup-stores">Open</a>',prep:`<button class="btn" data-gotoprep="${t.pd}|${t.pk}">Open</button>`,custom:t.cx?customAct(t):''}[t.act]||'';
   const sv=sevOf(t);
-  return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} aria-label="Mark done">
+  return `<div class="row ${d?'done':'sev-'+sv}"><input type="checkbox" id="${id}" data-done="${esc(t.id)}" ${d?'checked':''} ${t.logged?'disabled':''} aria-label="Mark done">
     <label for="${id}" style="min-width:0;cursor:pointer"><span class="t">${esc(t.title)}</span><span class="meta">${esc(t.ctx)}</span>${d?'':`<span class="how">${esc(t.how||'')}</span>`}</label>
-    <div class="right">${d?'<span class="pill">Done</span>':`<span class="pill ${sv==='later'?'':sv}" ${t.due?`title="Deadline ${dtg(t.due)}"`:''}>${esc(dueText(t))}</span>`}${t.due?`<span class="mono due ${isOver(t)&&!d?'over':''}">${dtg(t.due)}</span>`:''}${d?'':act}</div></div>`}
+    <div class="right">${d?`<span class="pill">${t.logged?'In sheet':'Done'}</span>`:`<span class="pill ${sv==='later'?'':sv}" ${t.due?`title="Deadline ${dtg(t.due)}"`:''}>${esc(dueText(t))}</span>`}${t.due?`<span class="mono due ${isOver(t)&&!d?'over':''}">${dtg(t.due)}</span>`:''}${d?'':act}</div></div>`}
 const canSubmit=()=>MODE==='server'&&canEdit('check','submit')&&!pol().deny.includes('submit');
 const canForm=()=>MODE==='server'&&isMember()&&!pol().deny.includes('submit');
 const PRE=[];const pre=o=>{PRE.push(o);return PRE.length-1};
-function fillBadge(f){const st=fillStatus(f);if(st==='in')return'<span class="st ok">In sheet</span>';if(st!=='missing')return'';
-  return `<span class="st late">Not logged</span>${canSubmit()?` <button class="btn" data-send="fill" data-pre="${pre({name:f.name,date:f.date,from:fillFrom(f.name),at:'JAC'})}">Log for me</button>`:''}`}
 // the nights whose fill-ins you look after: a Flight IC their last op night (tonight's once it is today), leads the last three
 function fillNights(){const past=opNights(iso(new Date(NOW().getTime()-28*DAY)),TODAY()).filter(d=>[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].some(inScope));return past.slice(isLead()?-3:-1)}
-function fillRow(x){return `<div class="row fill-${fillStatus(x)||'wait'}" style="grid-template-columns:minmax(0,1fr) auto"><span><span class="t">${esc(x.who)}</span><span class="meta">${esc(x.slot)} on ${esc(x.call)} for ${UNIT_LABEL[x.u]}, from ${esc(x.from)}</span></span><span class="right mono" style="color:var(--fg2)">${dayLabel(x.date)} ${fillBadge(x)}</span></div>`}
-function renderFillIns(){const all=fillIns().filter(x=>x.date<=TODAY()&&x.date>=iso(new Date(NOW().getTime()-28*DAY))&&(inScope(x.u)||isMe(x.who))).reverse();
-  if(!all.length&&!fullAccess())return'';const nights=fillNights();
-  const cur=all.filter(x=>fillStatus(x)!=='in'&&(nights.includes(x.date)||isMe(x.who))),arch=all.filter(x=>!cur.includes(x));
-  const which=nights.length?nights.map(d=>dayLabel(d)).join(', '):'the last op night';
-  // nothing to log: one line, the form and the archive stay at hand
-  if(D.fillin&&!cur.length&&!state.fillArch)return `<p class="note-line" style="margin:-8px 0 24px">Fill-ins: all of ${esc(which)} logged · ${canSubmit()?'<button class="link" data-send="fill">Open the form here</button> · ':''}<a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a>${arch.length?` · <button class="link" data-fillarch>Archive (${arch.length})</button>`:''}</p>`;
-  return `<section><div class="head"><h2>Fill-ins</h2><span>${canSubmit()?'<button class="btn" data-send="fill">Open the form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a></span></div>
-    <p class="note-line lead">Fill-ins still to log from ${esc(which)}. Logged ones move to the archive</p>
-    <div class="card list">${!D.fillin?'<div class="skel" style="width:60%"></div>':cur.length?cur.map(fillRow).join(''):`<p class="empty" style="margin:0">All fill-ins of ${esc(which)} are logged</p>`}
-      ${state.fillArch?arch.map(fillRow).join(''):''}
-      ${arch.length?`<div class="more"><button class="link" data-fillarch>${state.fillArch?'Hide archive':`Archive (${arch.length})`}</button></div>`:''}</div></section>`}
 function renderRoster(){if(!ready('roster')||!PEOPLE.length)return'';const d=rosterDiff(),U=u=>UNIT_LABEL[u]||u;if(!d.length)return'';
   const line=x=>({rank:[x.name,U(x.unit),`${x.from||'no rank'} → ${x.to}`],add:[x.name,`Add to ${U(x.to)}`,x.rank],move:[x.name,`Move ${U(x.from)} → ${U(x.to)}`,x.rank],remove:[x.name,`Remove from ${U(x.unit)}`,`${x.rank}, not in the JAC ORBAT`]}[x.kind]);
   return `<section id="roster"><div class="head"><h2>Unit roster</h2><a class="link" href="${sheetUrl(SHEETS.roster)}" target="_blank" rel="noopener">Open ORBAT 2.0</a></div>
@@ -1718,6 +1717,8 @@ const CHOICE_RX=/^\s*choose\s*:|\s+or\s+|(?<!\bw)\s*\/\s*/i;
 // what a unit may wear (Setup, Helmets / Uniforms); a unit with nothing set may wear everything
 // only the JAC units are set (No. 18, No. 662, ALIC); 3 Medical Regiment wears what its CEFO says
 const wearUnit=u=>!/3\s*Med/i.test(u);
+// JAC and 3 Med always carry 35 kg+: the CEFO's weight restriction line does not apply to them (user 2026-12-07)
+const noWeightRule=()=>/JAC|3\s*MED/i.test(CEFO.data?.tab?.name||'');
 const wearList=(kind,role)=>wearUnit(role.unit)?CEFO.data.wear?.[kind]?.[role.unit]||null:null;
 const wearOk=(kind,role,c)=>{if(wearNa(kind,role.unit,c))return false;if(kind==='helmet'&&cefoHelmets(role.unit).has(c))return true;const l=wearList(kind,role);return !l||l.includes(c)};
 // a line's choices: its classes (the CEFO's own always), for a helmet line also the personal 4IB helmets; only what the unit may wear
@@ -1870,7 +1871,7 @@ function renderCefo(){
   const s=cefoStore(),roles=CEFO.data.roles,role=cefoRole(),k=cefoKey(role),kit=s.kits[k],custom=kit&&!kit.basic,units=[...new Set(roles.map(r=>r.unit))];
   if(CEFO.wiz&&CEFO.wiz.role!==k)CEFO.wiz=null;
   const basic=cefoBuild(role,null),mine=custom?cefoBuild(role,kit):null,shown=CEFO.wiz?cefoBuild(role,CEFO.wiz.kit):mine||basic,diff=cefoDiff(role,kit),alert=cefoAlert();
-  const wt=info('weight')[0],lim=wt?.kg?.[0]||30,kg=KG(shown.mass);
+  const wt=noWeightRule()?null:info('weight')[0],lim=noWeightRule()?Infinity:wt?.kg?.[0]||30,kg=KG(shown.mass);
   const bar=(name,b)=>b.c?`<div class="cefo-box"><div class="head"><span>${name}</span><span class="mono">${Math.round(b.used)} / ${b.cap}</span></div><div class="cefo-bar"><i style="width:${Math.min(100,b.cap?b.used/b.cap*100:0)}%" class="${b.used>b.cap?'over':''}"></i></div><span class="meta">${esc(itName(b.c))}</span></div>`:`<div class="cefo-box"><span class="meta">No ${name.toLowerCase()}</span></div>`;
   const changed=custom?(()=>{const keys=lineKeys(role),n=[];role.lines.forEach((ln,i)=>{const p=kit.picks?.[keys[i]];if(p&&p!==lineDefault(ln,role))n.push(itName(p))});
     Object.values(kit.free||{}).forEach(c=>n.push(itName(c)));if(kit.soft)n.push(itName(kit.soft));info('extra').forEach(x=>{if(kit.extras?.[x.id])n.push(x.label)});if(kit.extras?.ehp)n.push('EHP');return n})():[];
@@ -1895,7 +1896,7 @@ function renderCefo(){
         ${shown.warn.length?`<div class="note-line" style="color:var(--neg)">${shown.warn.map(esc).join('<br>')}</div>`:''}
         <p class="note-line flush">${CEFO.wiz?'What you are choosing':custom?'My loadout':'Basic CEFO'}. In game: ACE arsenal, Loadouts, Import (it reads the clipboard)${wt?`. ${esc(wt.text)}`:''}</p>
         <details><summary class="meta">Show the import text</summary><textarea id="cefo-text" rows="6" readonly>${esc(shown.text)}</textarea></details></div></section>
-        ${(CEFO.data.info||[]).length?`<section><div class="head"><h2>Important information</h2></div><div class="card cefo-info">${CEFO.data.info.map(x=>`<div><span>${esc(x.text)}</span>${x.kind?`<span class="meta">${tag[x.kind]||''}</span>`:''}</div>`).join('')}</div></section>`:''}
+        ${(CEFO.data.info||[]).filter(x=>!(x.kind==='weight'&&noWeightRule())).length?`<section><div class="head"><h2>Important information</h2></div><div class="card cefo-info">${CEFO.data.info.filter(x=>!(x.kind==='weight'&&noWeightRule())).map(x=>`<div><span>${esc(x.text)}</span>${x.kind?`<span class="meta">${tag[x.kind]||''}</span>`:''}</div>`).join('')}</div></section>`:''}
         ${(CEFO.data.changelog||[]).length?`<section><div class="head"><h2>Changelog</h2><a class="link" href="${esc(CEFO.data.sheet)}" target="_blank" rel="noopener">Sheet</a></div><div class="card cefo-info">${CEFO.data.changelog.slice(-3).reverse().map(x=>`<div><span class="mono meta">${esc(shortDate(new Date(x.date+'T12:00:00Z')))}</span><span>${esc(x.text).replace(/\n/g,'<br>')}</span></div>`).join('')}</div></section>`:''}
       </aside></div>`}
 async function cefoCopy(text){try{await navigator.clipboard.writeText(text);toast('Copied. In the arsenal: Loadouts, Import');return true}catch(err){const ta=$('#cefo-text');if(ta){ta.value=text;ta.closest('details').open=true;ta.focus();ta.select()}toast('Selected, press Ctrl+C');return false}}
@@ -2570,7 +2571,6 @@ document.addEventListener('click',async e=>{
       if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||r.status)}sentLocally('casualty',fd);toast('Sent. Checking the sheet');setTimeout(loadAll,4000)}catch(e){toast('Not sent: '+e.message);b.disabled=false}return}
   if(d.gotoprep){const[nd,sub]=d.gotoprep.split('|');state.night=nd;state.rc=null;state.rcStep=0;location.hash='#prep-'+sub;return}
   if('arch'in d){state.showArch=!state.showArch;route(true);return}
-  if('fillarch'in d){state.fillArch=!state.fillArch;route(true);return}
   if('rcnew'in d){const o=d.rcnew?(D.logi||[]).find(x=>x.ref===d.rcnew):null;state.rc=receiptFrom(o||null);state.rcStep=1;route(true);return}
   if('rcback'in d){state.rcStep=0;route(true);return}
   if('rcedit'in d){state.rcStep=1;route(true);return}
