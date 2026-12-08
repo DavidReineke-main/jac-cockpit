@@ -451,12 +451,37 @@ def item_view(e: dict, wanted: set[str]) -> dict:
     return v
 
 
+_vw: dict = {}
+
+
+def vehicle_words() -> set[str]:
+    """First words of every vehicle's display name ('Jackal 2 HMG Woodland' -> 'jackal')."""
+    if not VEHICLES.exists():
+        return set()
+    m = VEHICLES.stat().st_mtime
+    if _vw.get("mtime") != m:
+        names = json.loads(VEHICLES.read_text())
+        _vw.update(mtime=m, words={e["n"].split()[0].lower() for e in names.values() if (e.get("n") or "").strip()})
+    return _vw["words"]
+
+
+def role_wears(role: dict, cat: dict) -> bool:
+    """Whether a column gives a person something to wear or shoot (a vehicle's load does not)."""
+    by = cat["by"]
+    return any(ln["opts"] and ln["opts"][0].lower() in by and by[ln["opts"][0].lower()]["s"] in ("uniform", "vest", "headgear", "primary")
+               for ln in role["lines"])
+
+
 def build(text: str) -> dict:
     cat = catalog()
     roles = parse_cefo(text)
-    used: set[str] = set()
     for role in roles:
         role["lines"] = expand(role["lines"])
+    # a vehicle's load in a CEFO tab (SCOTS DG 'Jackal') is no player role: named like a vehicle, nothing to wear or shoot
+    vwords = vehicle_words()
+    roles = [r for r in roles if not (r["role"].split() and r["role"].split()[0].lower() in vwords and not role_wears(r, cat))]
+    used: set[str] = set()
+    for role in roles:
         for ln in role["lines"]:
             used |= {c.lower() for c in ln["opts"]}
     for role in roles:
