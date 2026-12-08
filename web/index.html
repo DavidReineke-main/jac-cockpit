@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CEFO Hub</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/"><span class="mark">CEFO</span> Hub</a>
+  <nav id="nav">
+    <a href="#/" data-r="">Loadouts</a>
+    <a href="#/changes" data-r="changes">What changed</a>
+    <a href="#/mine" data-r="mine">My loadouts</a>
+    <a href="#/labels" data-r="labels" class="ed">Labels</a>
+    <a href="#/feeds" data-r="feeds">Crate &amp; RLC</a>
+    <a href="#/admin" data-r="admin" class="adm">Admin</a>
+  </nav>
+  <div id="who"></div>
+</header>
+<main id="app"><p class="empty loading">Reading the CEFO…</p></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+[Unit]
+Description=CEFO Hub: pull main and restart when it changed
+
+[Service]
+Type=oneshot
+ExecStart=/opt/cefo-hub/deploy/update.sh

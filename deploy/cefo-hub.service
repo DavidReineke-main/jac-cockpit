@@ -1,0 +1,13 @@
+[Unit]
+Description=CEFO Hub
+After=network-online.target
+
+[Service]
+User=cefo
+WorkingDirectory=/opt/cefo-hub
+EnvironmentFile=/etc/cefo-hub.env
+ExecStart=/opt/cefo-hub/.venv/bin/uvicorn server.app:app --host 127.0.0.1 --port 8090 --proxy-headers --no-access-log
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
