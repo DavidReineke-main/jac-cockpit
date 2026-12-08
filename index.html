@@ -758,8 +758,11 @@ const rowsOf=v=>{const k=(v||'').trim().toLowerCase();if(!k)return[];let a=PEOPL
 // how a slot shows a name: as typed when it carries a rank (the rank of that night), else with the ORBAT rank
 /* Name search for the staffing and the fill-in form: JAC first, then the reserves, then everyone else of 4IB from the
    unit roster (ORBAT 2.0). One line per person: someone already in the JAC or the reserves is not listed again */
-function pickPeople(){const seen=new Set(),out=[],add=(label,name,g,note,p)=>{const k=nameKey(name);if(!k||seen.has(k))return;seen.add(k);out.push({label,name,g,note,p})};
+const unitOfP=p=>p.sq==='No. 18'?((p.fl||'').match(/^([ABC])/)?'18'+p.fl[0]:null):Object.keys(SQ_OF).find(k=>k!=='18'&&SQ_OF[k]===p.sq)||null;
+function pickPeople(home){const seen=new Set(),out=[],add=(label,name,g,note,p)=>{const k=nameKey(name);if(!k||seen.has(k))return;seen.add(k);out.push({label,name,g,note,p})};
   const res=p=>/Reserve$|^ELOA/.test(p.sq);
+  // the flight being staffed (or your own) comes first
+  if(home)PEOPLE.filter(p=>!res(p)&&unitOfP(p)===home).forEach(p=>add(pname(p),p.name,'Own',`${p.sq}${p.fl?', '+flName(p.fl):''}`,p));
   PEOPLE.filter(p=>!res(p)).forEach(p=>add(pname(p),p.name,'JAC',`${p.sq}${p.fl?', '+flName(p.fl):''}`,p));
   PEOPLE.filter(res).forEach(p=>add(pname(p),p.name,'Reserves',`${p.sq}${p.fl?', '+flName(p.fl):''}`,p));
   (D.rosterAll||[]).forEach(r=>add(`${r.rank}. ${r.name}`,r.name,'4IB',r.unit));return out}
@@ -768,15 +771,16 @@ function pickClose(){PICK.box?.remove();PICK.box=null;PICK.el=null}
 function pickOpen(el){const role=el.dataset.pick,u=state.night?staffUnitFor(state.night):null,allow=role&&u?posRanks(u)[role]:null;
   const words=squash(el.value).toLowerCase().split(' ').filter(Boolean);
   const hit=x=>words.every(w=>(x.label+' '+x.note).toLowerCase().includes(w));
-  let list=pickPeople().filter(hit).map(x=>({...x,no:!!(allow&&x.p&&!allow.includes(x.p.rank))}));
+  const home=(el.matches('[data-who],[data-nic]')&&u)||myUnit();
+  let list=pickPeople(home).filter(hit).map(x=>({...x,no:!!(allow&&x.p&&!allow.includes(x.p.rank))}));
   // a JAC rank the position does not take goes last in its group: pick it and type the rank of the night in front
-  list=['JAC','Reserves','4IB'].flatMap(g=>{const a=list.filter(x=>x.g===g);return[...a.filter(x=>!x.no),...a.filter(x=>x.no)]}).slice(0,80);
+  list=['Own','JAC','Reserves','4IB'].flatMap(g=>{const a=list.filter(x=>x.g===g);return[...a.filter(x=>!x.no),...a.filter(x=>x.no)]}).slice(0,80);
   if(el.matches('[data-who],[data-nic]')&&(!words.length||'gapped'.startsWith(words[0])))list.unshift({label:'GAPPED',name:'GAPPED',g:'',note:'Nobody for this position'});
   PICK.el=el;PICK.items=list;PICK.i=Math.min(PICK.i,Math.max(0,list.length-1));
   if(!PICK.box){PICK.box=document.createElement('div');PICK.box.className='pick';PICK.box.setAttribute('role','listbox');(el.closest('dialog')||document.body).appendChild(PICK.box)}
   const r=el.getBoundingClientRect(),below=innerHeight-r.bottom>220||r.top<240;
   Object.assign(PICK.box.style,{left:r.left+'px',width:Math.max(r.width,300)+'px',top:below?r.bottom+4+'px':'',bottom:below?'':(innerHeight-r.top+4)+'px'});
-  const GN={JAC:'JAC',Reserves:'Reserves','4IB':'4IB unit roster'};let g=null;
+  const GN={Own:home?.startsWith('18')?`${home.slice(2)} Flight`:`No. ${home}`.replace('No. ALIC','ALIC'),JAC:'JAC',Reserves:'Reserves','4IB':'4IB unit roster'};let g=null;
   PICK.box.innerHTML=list.length?list.map((x,i)=>`${x.g!==g?(g=x.g,x.g?`<div class="pg">${GN[x.g]}</div>`:''):''}<button type="button" data-pi="${i}" class="${i===PICK.i?'on':''}${x.no?' no':''}" role="option"><span>${esc(x.label)}</span><span class="meta">${esc(x.no?`${x.p.rank} is no ${role} rank: add the rank for the night`:x.note)}</span></button>`).join('')
     :`<div class="pg" style="text-transform:none;letter-spacing:0">No one found. Type the name with rank, e.g. Pte. J. Smith</div>`}
 function pickSet(i){const x=PICK.items[i],el=PICK.el;if(!x||!el)return;pickClose();
