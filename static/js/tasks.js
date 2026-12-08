@@ -75,7 +75,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
     t.push({u:'ME',mine:true,id:`cx-${c.id}-${per}`,title:c.title,ctx:`${c.required?'Required':'Asked of you'} · ${{night:'every op night',week:'every week',once:'once'}[c.every]}${c.note?' · '+c.note:''}`,due:null,act:'custom',cx:c})});
   // parts the Flight IC handed to another post show up for the holder of that post
   opNights(iso(new Date(NOW().getTime()-7*DAY)),iso(new Date(NOW().getTime()+10*DAY))).forEach(d=>{const u=FLIGHT_OF_DAY[WD(d)],ap=actParts(u,d),p=ap.length&&!(ME?.roles||[]).some(x=>x.scope==='fl:'+u)?actPost(u,d):myPostIn(u);if(!p||p==='Flight IC'&&!state.viewAs&&!ap.length)return;
-    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(!(ap.includes(k)||du[k]===p&&p!=='Flight IC'||p==='Crew'&&k==='casualty'&&rankMay('casualty'))||pdtOff(d,k))return;
+    const du=dutyOf(u);SUBS.forEach(([k,l])=>{if(!(ap.includes(k)||du[k]===p&&p!=='Flight IC'||p==='Crew'&&k==='casualty'&&rankMay('casualty'))||pdtOff(d,k)||notYet(d,k))return;
       const done=k==='staffing'?staffState(d,u)==='posted':k==='checklists'?checklistDone(d,u):k==='casualty'?(weekOf(d)?.b.kind!=='op'||(d<=TODAY()&&!!reinsertStatus(u,d)&&!reinsertStatus(u,d).missing.length)):false;
       if(!done)t.push({u,mine:true,id:`prep-${d}-${u}-${k}`,title:`${l} for ${UNIT_LABEL[u]}`,ctx:`Night prep · ${dayLabel(d)} · ${p}`,due:k==='casualty'||k==='reports'?deadline48(d):null,how:`Open Night prep for ${dayLabel(d)} and do the ${l.toLowerCase()} tab. ${ap.length?`You are ${p==='Flight IC'?'Night IC':'Night 2IC'} of this night`:`The Flight IC handed this part to the ${p}`}`,act:'prep',pd:d,pk:k})})});
   // the CEFO you saved (or copied) changed; arsenal lines wait to be decided by those who fix them

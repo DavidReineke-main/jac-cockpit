@@ -68,6 +68,11 @@ const NON18_SUBS=['staffing','checklists'];
 const non18=()=>!fullAccess()&&!myFlight()&&['662','ALIC'].includes(myUnit());
 // no logistics and no casualty or reinsert reports in PDT
 const pdtOff=(d,k)=>weekOf(d)?.b.kind==='pdt'&&['logistics','casualty'].includes(k);
+/* When a night's part shows up as a task, UK time: the checklists from 16:00 that day; the report and the casualty and reinsert report only after the night, from 21:30 (PDT) or 23:00 (operation) */
+const londonAt=(d,hm)=>{const t=new Date(`${d}T${hm}:00Z`),off=new Date(t.toLocaleString('en-US',{timeZone:'Europe/London'}))-new Date(t.toLocaleString('en-US',{timeZone:'UTC'}));return new Date(t.getTime()-off)};
+const reportFrom=d=>londonAt(d,weekOf(d)?.b.kind==='pdt'?'21:30':'23:00');
+const taskFrom=(d,k)=>k==='checklists'?londonAt(d,'16:00'):['reports','casualty'].includes(k)?reportFrom(d):null;
+const notYet=(d,k)=>{const t=taskFrom(d,k);return!!t&&NOW()<t};
 function visibleSubs(d,u){if(non18())return SUBS.filter(([k])=>NON18_SUBS.includes(k));if(isIC(u,d))return SUBS;const ap=actParts(u,d);if(ap.length)return SUBS.filter(([k])=>k==='staffing'||ap.includes(k));
   const p=myPostIn(u),du=dutyOf(u);return p?SUBS.filter(([k])=>du[k]===p||p==='Crew'&&k==='casualty'&&rankMay('casualty')):[]}
 function renderPrep(sub){
