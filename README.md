@@ -55,7 +55,11 @@ python3 -m venv .venv && .venv/bin/pip install -r server/requirements.txt
 SESSION_SECRET=dev COOKIE_SECURE=0 DEV_LOGIN=1 .venv/bin/uvicorn server.app:app --port 8080
 ```
 
-Open http://localhost:8080/auth/dev?uid=4792 to act as a forum user, then http://localhost:8080/. Deployment on a VPS: [docs/DEPLOY.md](docs/DEPLOY.md). Plans: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Open http://localhost:8080/auth/dev?uid=4792 to act as a forum user, then http://localhost:8080/. Deployment on a VPS: [docs/DEPLOY.md](docs/DEPLOY.md). How the code is laid out, and the tests: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+```bash
+.venv/bin/pip install -r server/requirements-dev.txt && .venv/bin/pytest -q
+```
 
 ## CEFO and Stores matching
 

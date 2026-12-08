@@ -1,0 +1,63 @@
+from server import db
+
+
+def test_me_and_public_parts(client):
+    assert client.get("/api/me").status_code == 401
+    assert client.get("/api/entries").status_code == 401
+    assert client.get("/api/sheet/nope").status_code == 404
+
+
+def test_save_entries_by_post(as_user):
+    c = as_user("2")  # No. 18 C Flight IC
+    ok = c.post("/api/entries", json={"type": "staffing", "key": "2026-12-16|18C", "payload": {"crews": []}})
+    assert ok.status_code == 200
+    assert c.post("/api/entries", json={"type": "staffing", "key": "2026-12-13|18B", "payload": {}}).status_code == 403
+    assert c.post("/api/entries", json={"type": "cycle", "key": "cycle", "payload": {}}).status_code == 403
+    assert c.post("/api/entries", json={"type": "bogus", "key": "k", "payload": {}}).status_code == 400
+    assert c.post("/api/entries", json={"type": "setting", "key": "presets", "payload": {"list": []}}).status_code == 403
+    bad = {"crews": [{"slots": [{"role": "Pilot", "who": "T. Dustan"}]}]}
+    r = c.post("/api/entries", json={"type": "staffing", "key": "2026-12-16|18C", "payload": bad})
+    assert r.status_code == 422 and "may not be Pilot" in r.json()["detail"]
+    assert db.latest("staffing", "2026-12-16|18C") == {"crews": []}
+
+
+def test_hq_settings(as_user):
+    c = as_user("1")  # JAC HQ
+    assert c.post("/api/entries", json={"type": "setting", "key": "presets", "payload": {"nolist": 1}}).status_code == 400
+    assert c.post("/api/entries", json={"type": "setting", "key": "vehlist", "payload": {"rows": []}}).status_code == 200
+    assert c.post("/api/entries", json={"type": "setting", "key": "big", "payload": "x" * 21000}).status_code == 413
+    assert {e["key"] for e in c.get("/api/entries").json()} == {"vehlist"}
+
+
+def test_rules_take_actions_away(as_user):
+    db.add_entry("policy", "self:18C", {"deny": ["check"], "hide": [], "tasks": [], "integrations": [], "note": ""}, "1")
+    c = as_user("5")  # aircrew of C Flight, tier 'self'
+    db.add_entry("setting", "duty|18C", {"casualty": "Crew"}, "2")
+    r = c.post("/api/entries", json={"type": "check", "key": "casualty", "payload": {}})
+    assert r.status_code == 403 and r.json()["detail"] == "Your rules do not allow this change"
+
+
+def test_cefo_mine_keeps_only_the_latest(as_user):
+    c = as_user("4")
+    assert c.put("/api/cefo/mine", json={"mine": 1}).status_code == 400
+    c.put("/api/cefo/mine", json={"mine": {"a": 1}})
+    c.put("/api/cefo/mine", json={"mine": {"a": 2}})
+    assert c.get("/api/cefo/mine").json()["mine"] == {"a": 2}
+    assert len(db.history("cefomine")) == 1
+    assert all(e["type"] != "cefomine" for e in c.get("/api/entries").json())
+
+
+def test_receipts(as_user):
+    c = as_user("2")
+    assert c.post("/api/receipt", content=b"x", headers={"content-type": "image/gif"}).status_code == 415
+    png = b"\x89PNG" + b"0" * 200
+    path = c.post("/api/receipt", content=png, headers={"content-type": "image/png"}).json()["path"]
+    got = c.get(path)
+    assert got.status_code == 200 and got.content == png
+    assert c.get(path.replace(".png", ".webp")).status_code == 404
+
+
+def test_static_files(client):
+    assert client.get("/").status_code == 200
+    r = client.get("/static/js/core.js")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"

@@ -33,15 +33,17 @@ sudo systemctl reload caddy
 
 Open `https://cockpit.example.org`. The ORBAT shows straight away; Admin asks for sign-in.
 
-## 4. Link GitHub Pages to the server
+## 4. Link GitHub Pages to the server (optional)
 
-Set `SERVER_URL` near the top of `index.html` to `https://cockpit.example.org` and push. The Pages site then shows a "Sign in" link to the server.
+Set `SERVER_URL` near the top of `static/js/core.js` to `https://cockpit.example.org` and push. The Pages site then shows a "Sign in" link to the server.
 
 ## 5. Updates
 
 ```bash
 cd /opt/jac-cockpit && sudo git pull && sudo /opt/jac-cockpit/.venv/bin/pip install -r server/requirements.txt && sudo systemctl restart jac-cockpit
 ```
+
+`index.html` and `static/` are read from disk on every request: a change there is live without a restart. Changes in `server/` need the restart.
 
 ## How sign-in works
 

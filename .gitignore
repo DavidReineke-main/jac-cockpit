@@ -10,3 +10,4 @@ __pycache__/
 arsenal/catalog.json
 arsenal/allowed.json
 arsenal/vehicles.json
+.pytest_cache/

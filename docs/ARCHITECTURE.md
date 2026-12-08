@@ -1,82 +1,64 @@
-# Hosted version: architecture
+# Architecture
 
-How the prototype becomes a dashboard JAC can use every week. Written for JAC HQ, BG HQ and J6.
-
-## Goal
-
-The 2ICs and squadron HQs see in one place what they still have to do. JAC HQ sees whether it gets done across No. 18, No. 662 and ALIC. The forum and the sheets stay where the work is recorded; the dashboard reads them and points to the right place.
-
-## Constraints
-
-- **Forum** runs MyBB with custom pages (attendance tracker, ORBAT, events). MyBB has no REST API and no OAuth. Access through the webmaster is unlikely for now.
-- **Discord** is out of scope. A bot in the unit server would not be approved.
-- **Google**: members use private Gmail accounts. The relevant sheets are shared by link, so their CSV export is readable without a login.
-- **Hosting**: a small VPS run by a JAC member.
-
-## Today: static page on GitHub Pages
-
-`index.html` reads every sheet live from its CSV export and writes entries through a Google Form (see ENTRIES-FORM.md). That covers everything except the forum and real permissions. The steps below add a backend for those two.
-
-## Data sources
-
-| Source | How it is read | How often |
-|---|---|---|
-| ORBAT and Course Tracker, Input tab | CSV export | Every 15 minutes |
-| Unit Attendance, JAC tab | CSV export | Every 15 minutes |
-| Unit roster, ORBAT 2.0 | CSV export | Hourly |
-| Requested Logistics | CSV export | Every 15 minutes |
-| Forum attendance tracker | `attendance.php?action=export` with a read-only forum account | After each op night |
-| Forum LOA and patrol report threads | Thread lists of the flight forums with the same account | Every 15 minutes |
-| SOP 9-7 course requirements | Kept as configuration, updated when the SOP changes | By hand |
-| Deployment cycle, permissions, recurring tasks | Dashboard database, edited in Setup | By hand |
-
-The read-only forum account is the only new thing the unit has to agree to. If that is refused, the forum parts stay as links.
-
-## Sign-in
-
-Google sign-in, since everyone already has a Google account for the Drive. JAC HQ links each Google account to a forum profile once (the forum user id is already in the course tracker). Rank, squadron and flight then come from the course tracker, so access always follows the ORBAT and nobody maintains a second list.
-
-## Permissions
-
-Per squadron HQ, per rank, as in Setup: who can see the LOA check, edit night prep, manage course nominations, and which recurring tasks each rank owns. JAC HQ sees all squadrons. Nobody can promote into a post from the dashboard.
-
-## Components
+The cockpit is one small FastAPI service and one page without a build step. The Google Sheets stay the source of truth; the server reads them, adds sign-in, permissions and the entries members make, and matches CEFO and stores tabs to Arma classes.
 
 ```
-                   ┌─────────────────────────┐
- Google Sheets ───▶│  fetcher (cron, Python) │───┐
- Forum (read-only)▶│                         │   │
-                   └─────────────────────────┘   ▼
-                                           ┌───────────┐     ┌────────────────┐
-                                           │  SQLite   │◀───▶│  web app       │◀── Google sign-in
-                                           └───────────┘     │  (the cockpit) │
-                                                             └────────────────┘
+ Google Sheets / Docs ──CSV, text──▶ ┌──────────────────────────────┐
+ Forum (public profiles) ──────────▶ │ FastAPI  server/             │◀──▶ SQLite (entries, links, receipts)
+ arsenal/*.json (built from mods) ─▶ │                              │
+                                     └──────────────┬───────────────┘
+                                                    │ /api/*, /static/*, /
+                                              index.html + static/
 ```
 
-- **Fetcher**: `scripts/fetch_sheets.py` grows into a scheduled job that also reads the forum and stores snapshots with a timestamp.
-- **Database**: SQLite is enough for one unit. Holds snapshots, the cycle, permissions, task state (done, reminded).
-- **Web app**: the current page, served by a small Python app (FastAPI or Flask) that reads from the database instead of inlined JSON.
+## Server (`server/`)
 
-## Rules and duties
+| Module | What it holds |
+|---|---|
+| `app.py` | Builds the app: session middleware, routers, `/static`, `/`, warming the CEFO cache at start |
+| `config.py` | Environment (`SESSION_SECRET`, `DB_PATH`, …), the sheets' ids, the Google Forms' field ids |
+| `db.py` | SQLite: `entries` (append only, newest row per type and key wins), `links`, `receipts`; one closed connection per use |
+| `sheets.py` | One shared HTTP client; sheets as CSV and docs as text, cached; the ORBAT as people |
+| `access.py` | Roles from the ORBAT (scopes `all`, `sq:`, `fl:`, `night:`, `crew:`, `act:`, `self`), `can_edit`, positions by rank, Night IC / 2IC |
+| `policy.py` | Rules superiors set for the posts below (deny, hide, tasks, forms), cleaning them, reading a Google Form |
+| `auth.py` | The signed-in person (`current`, `require_member`) |
+| `cefo.py` | The matcher: CEFO and stores text to arsenal classes (pure functions over `arsenal/*.json`) |
+| `loadouts.py` | A CEFO or stores tab matched, with the fixes and settings from Setup; the review list of unsure lines |
+| `vehicles.py` | The vehicle list (cockpit setting or Google Doc), which vehicle a stores column is, identifiers per company night |
+| `presets.py` | RLC presets (setting or Google Doc), matching them to stores columns, the RLC export string |
+| `forum.py` | Linking a Google account to a forum profile through a code in the forum signature |
+| `routes/` | The HTTP endpoints: `auth`, `data` (sheets, entries and who may save which setting), `forms`, `receipts`, `loadouts` |
 
-Superiors set rules for the people below them (entry type `policy`): which pages and sections are hidden, and what is required. "View as" previews the result for a lower role. Rules can be drafted in plain language; the server hands the text to the root-owned helper `/usr/local/bin/jac-nlp` through a sudoers entry. A Flight IC sets per flight which post (Flight IC or Flight 2IC) handles each night prep part (setting `duty|<unit>`); the 2IC sees only those parts, delegated parts appear as Admin tasks.
+Permissions are checked on the server for every write; the page only hides what a post cannot do. Settings that are not tied to a post (vehicle list, presets, arsenal fixes, stores, reminders) are listed in `SETTING_RULES` in `routes/data.py`.
 
-## Receipts
+## Page (`index.html`, `static/`)
 
-The Logistics page builds the receipt label as a canvas image (copy of the sheet's Receipt tab). `POST /api/receipt` hosts it, `GET /r/{id}.{ext}` serves it publicly for the forum. Nothing is written to the sheet.
+Plain JavaScript in classic scripts that share one global scope, loaded in this order (later files use what earlier ones define; nothing runs before `app.js` starts the page):
 
-## Writing back
+| File | What it holds |
+|---|---|
+| `core.js` | Sources, helpers (`$`, `esc`, `sendJSON`, dates), sheet parsers, the data store `D`, entries, who may do what, the deployment cycle |
+| `sop.js` | Ranks and courses (SOP Section 09, 9-7), checks against the sheets |
+| `staffing.js` | Staffing of a night, positions by rank, the name picker |
+| `tasks.js` | App state, sending Google Forms, the Needs you tasks and reminders |
+| `orbat.js`, `admin.js`, `prep.js`, `logistics.js`, `setup.js`, `cefo.js`, `stores.js` | One view each |
+| `changes.js` | Inline diffs, change requests, Drive copies, the change request and presets editors |
+| `account.js` | Day / night, sign-in, the rules editor, "view as" |
+| `app.js` | The view registry, router, page-wide events, start |
 
-Not in the first version. Later, in this order:
+Every view is a function that returns HTML for `#view`; `route()` renders the current one, events are delegated on `document` through `data-*` attributes. `static/` is served with `Cache-Control: no-cache`, so browsers revalidate and see a deploy at once.
 
-1. Course results into the Input tab of the course tracker, through a Google service account that is given edit access to that one sheet.
-2. Unit Attendance entries, so a 2IC fills in one form and both places are updated.
-3. Forum posts (patrol report sign-off, PMs) only if the webmaster agrees.
+## Tests
 
-## Build order
+```bash
+.venv/bin/pip install -r server/requirements-dev.txt
+.venv/bin/pytest -q
+```
 
-1. Host the prototype as it is, refreshed by the fetcher. Read-only, Google sign-in, JAC HQ only.
-2. Read the forum attendance tracker and LOA threads with the read-only account. Replaces the sample data.
-3. Open it to squadron HQs and 2ICs with the permissions from Setup.
-4. Task state that persists (done, reminders) and a weekly summary for JAC HQ.
-5. Writing back, as above.
+The tests use a throw-away database and a fixed ORBAT; nothing talks to Google or the forum.
+
+## Not built yet
+
+- A read-only forum account for the attendance tracker, LOAs and patrol reports (`FORUM_USER`, `FORUM_PASSWORD`).
+- A Google service account, so the sheets can stop being shared by link.
+- Writing back to the course tracker and Unit Attendance.
