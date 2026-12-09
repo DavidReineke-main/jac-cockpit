@@ -3,7 +3,8 @@
 /* ---------- ranks, SOP Section 09, 9-7 Joint Aviation Command Ranks ---------- */
 const add=(base,...c)=>[...base,...c];
 const R18C={SuT:[],'A/SAcr':['Phase 1']};R18C.SAcr=['Phase 1','DTT','JAC Signals','Basic Medical','Land Navigation','SERE A','Air Navigation','Advanced Medical','Cargo Handling','SERE B','Aerial Gunnery','Doctors Course'];R18C.FSAcr=add(R18C.SAcr,'DIT');R18C.MAcr=R18C.FSAcr;
-const R18P={'Off Cdt':['Phase 1']};R18P['Plt Off']=['Phase 1','DTT','Land Navigation','Air Navigation','JAC Signals','SERE A','Basic Medical','SERE B','Aerial Gunnery','Wings','Initial CC'];R18P['Fg Off']=add(R18P['Plt Off'],'DIT','Advanced CC');R18P['Flt Lt']=R18P['Fg Off'];
+// No. 18 pilots as in the course tracker (No. 18 tab), not SOP 9-7: AS2 is the first pilot rank, Off Cdt needs the first block of courses
+const R18P={AS2:['Phase 1']};R18P['Off Cdt']=add(R18P.AS2,'DTT','Land Navigation','Air Navigation','JAC Signals','SERE A');R18P['Plt Off']=add(R18P['Off Cdt'],'Basic Medical','SERE B','Aerial Gunnery','Wings','Initial CC');R18P['Fg Off']=add(R18P['Plt Off'],'DIT','Advanced CC');R18P['Flt Lt']=R18P['Fg Off'];
 const R662={'Air Tpr':['Phase 1']};R662.Cpl=['Phase 1','JAC Signals','Land Navigation','Air Navigation','Basic Medical','Wings','Initial AC'];R662.Sgt=add(R662.Cpl,'DIT','Aircraft Denial','SERE B','Advanced AC');R662.SSgt=R662.Sgt;R662['2Lt']=R662.Sgt;R662.Lt=R662.Sgt;
 const RAL={SuT:[],AS2:['Phase 1','Basic Medical','UGL','Land Navigation','JAC Signals','Driving']};RAL.AS1=add(RAL.AS2,'Helicopter Handling','ECAS','Air Navigation','UAV');RAL.LCpl=add(RAL.AS1,'SERE A','JTAC','Forward Air Controller');RAL.Cpl=add(RAL.LCpl,'SAA','DIT');RAL.Sgt=RAL.Cpl;
 /* direct: chain of command promotes once courses are done (below NCO, no post)
@@ -11,7 +12,7 @@ const RAL={SuT:[],AS2:['Phase 1','Basic Medical','UGL','Land Navigation','JAC Si
    nco: NCO rank without a post, recommendation by the chain of command */
 const LADDERS={
   crew18:{label:'No. 18 aircrew',ranks:['SuT','A/SAcr','SAcr','FSAcr','MAcr'],req:R18C,step:{'A/SAcr':'direct',SAcr:'direct',FSAcr:'position',MAcr:'position'},post:{FSAcr:'Flight 2IC',MAcr:'Squadron 2IC'}},
-  pilot18:{label:'No. 18 pilots',ranks:['Off Cdt','Plt Off','Fg Off','Flt Lt'],req:R18P,step:{'Plt Off':'direct','Fg Off':'position','Flt Lt':'position'},post:{'Fg Off':'Flight IC','Flt Lt':'Squadron OC'}},
+  pilot18:{label:'No. 18 pilots',ranks:['AS2','Off Cdt','Plt Off','Fg Off','Flt Lt'],req:R18P,step:{'Off Cdt':'direct','Plt Off':'direct','Fg Off':'position','Flt Lt':'position'},post:{'Fg Off':'Flight IC','Flt Lt':'Squadron OC'}},
   sq662:{label:'No. 662',ranks:['Air Tpr','Cpl','Sgt','SSgt','2Lt','Lt'],req:R662,step:{Cpl:'nco',Sgt:'position',SSgt:'position','2Lt':'position',Lt:'position'},post:{Sgt:'Flight IC',SSgt:'Squadron 2IC','2Lt':'Squadron IC',Lt:'Squadron IC'}},
   alic:{label:'ALIC',ranks:['SuT','AS2','AS1','LCpl','Cpl','Sgt'],req:RAL,step:{AS2:'direct',AS1:'direct',LCpl:'nco',Cpl:'position',Sgt:'position'},post:{Cpl:'Squadron 2IC',Sgt:'Squadron IC'}}
 };

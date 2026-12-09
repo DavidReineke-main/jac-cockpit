@@ -10,7 +10,7 @@ const secHead=(title,right='',lead='')=>`<div class="head"><h2>${title}</h2>${ri
 const failBlock=k=>D.errors[k]?`<div class="banner">Could not read ${esc(SHEETS[k].name)}. <a class="link" href="${sheetUrl(SHEETS[k])}" target="_blank" rel="noopener">Open the sheet</a></div>`:'';
 
 /* ===== ORBAT ===== */
-const RANK_ORDER={'No. 18':['Wg Cdr','Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr','SuT'],'No. 662':['Maj','Capt','Lt','2Lt','SSgt','Sgt','Cpl','Air Tpr'],'ALIC':['Sgt','Cpl','LCpl','AS1','AS2','SuT']};
+const RANK_ORDER={'No. 18':['Wg Cdr','Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','AS2','MAcr','FSAcr','SAcr','A/SAcr','SuT'],'No. 662':['Maj','Capt','Lt','2Lt','SSgt','Sgt','Cpl','Air Tpr'],'ALIC':['Sgt','Cpl','LCpl','AS1','AS2','SuT']};
 const isCmd=p=>/\b(IC|2IC|3IC|OC|In Command|Commander)\b/i.test(p.pos||'');
 const orbatSort=(list,sq)=>{const o=RANK_ORDER[baseSq({sq})]||RANK_ORDER[sq]||[],ix=p=>{const i=o.indexOf(p.rank);return i<0?99:i};
   return list.map((p,n)=>({p,n})).sort((a,b)=>(isCmd(b.p)-isCmd(a.p))||(ix(a.p)-ix(b.p))||(a.n-b.n)).map(x=>x.p)};
