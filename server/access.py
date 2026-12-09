@@ -20,11 +20,11 @@ CREW_RANKS = {"SuT", "A/SAcr", "SAcr", "FSAcr", "MAcr"}
 # check keys anyone acting as Night IC / 2IC may use, besides their own night's date
 ACTING_CHECKS = ("casualty", "fill", "submit", "receipt")
 
-# Positions by rank (Setup): which ranks may be put in a position of a unit's staffing. Positions not listed are free
+# Positions by rank (Setup), ranks as in the course tracker (No. 18 pilots: AS2 > Off Cdt > Plt Off > Fg Off): which ranks may be put in a position of a unit's staffing. Positions not listed are free
 POS_DEFAULT = {
     "18": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off"],
-           "Co-Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr"],
-           "Loadmaster": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr", "A/SAcr", "SuT"],
+           "Co-Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "AS2", "MAcr", "FSAcr", "SAcr", "A/SAcr"],
+           "Loadmaster": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "AS2", "MAcr", "FSAcr", "SAcr", "A/SAcr", "SuT"],
            "Night IC": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "MAcr", "FSAcr"],
            "Night 2IC": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Off Cdt", "MAcr", "FSAcr", "SAcr"]},
     "662": {"Pilot": ["Sqn Ldr", "Flt Lt", "Fg Off", "Plt Off", "Lt", "2Lt", "SSgt", "Sgt", "Cpl"],

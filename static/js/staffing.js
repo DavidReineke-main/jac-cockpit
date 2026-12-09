@@ -13,8 +13,8 @@ const STAFF={
 // ALIC: each position has its own callsign (JTAC MAYHEM, FAC ANVIL); a second team gets 2
 // Positions by rank (Setup): which ranks may go in a position. Positions not listed are free. Same defaults as the server
 const POS_DEFAULT={'18':{'Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off'],
-    'Co-Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr'],
-    'Loadmaster':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr','A/SAcr','SuT'],
+    'Co-Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','AS2','MAcr','FSAcr','SAcr','A/SAcr'],
+    'Loadmaster':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','AS2','MAcr','FSAcr','SAcr','A/SAcr','SuT'],
     'Night IC':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','MAcr','FSAcr'],'Night 2IC':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Off Cdt','MAcr','FSAcr','SAcr']},
   '662':{'Pilot':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Lt','2Lt','SSgt','Sgt','Cpl'],'CPG':['Sqn Ldr','Flt Lt','Fg Off','Plt Off','Lt','2Lt','SSgt','Sgt','Cpl','Air Tpr']},
   'ALIC':{'JTAC':['Sqn Ldr','Sgt','Cpl','LCpl'],'FAC':['Sqn Ldr','Sgt','Cpl','LCpl','AS2']}};
