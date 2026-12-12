@@ -31,6 +31,9 @@ SHEETS: dict[str, tuple[str, str]] = {
     "fillin": ("14LvYdQBTecAh_Gs2LRRQoQU78-PHooocRrLKSZ6YALw", "1763742951"),
 }
 PUBLIC_SHEETS = {"orbat"}
+# Colours from a sheet's legend the page needs: name -> (tab title, legend label). Unit Attendance: a cell painted
+# "New Members/Excused" (turquoise) is a night that does not count for that member (e.g. joined the unit after it)
+SHEET_MARKS: dict[str, tuple[str, str]] = {"ua": ("JAC", "New Members/Excused")}
 
 # Google Forms the cockpit fills in for a member: field ids per value
 FORMS = {

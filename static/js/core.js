@@ -83,16 +83,21 @@ function parseOrbat(rows){
   return{courses:courses.filter(c=>c!=='Wings Achieved'),people};
 }
 const UA_BLOCKS=[['No.18 Sqn',['18A','18B','18C']],['No.662 Sqn',['662-Sat','662-Sun','662-Wed']],['ALIC Sqn',['ALIC-Sat','ALIC-Sun','ALIC-Wed']]];
-function parseUA(rows){
-  const year=TODAY().slice(0,4),today=TODAY(),sections={},future=[];
+// marks: cells painted "New Members/Excused" in the sheet's legend (turquoise, read by the server). A turquoise night cell
+// does not count for that member; a turquoise name is a new member: their empty nights before their first entry do not
+// count (they joined after them). Such a cell reads 'n/a' and needs no entry
+function parseUA(rows,marks){
+  const year=TODAY().slice(0,4),today=TODAY(),sections={},future=[],na=new Set((marks?.cells||[]).map(([r,c])=>r+'|'+c)),
+    val=(r,c)=>cell(rows,r,c)||(na.has(r+'|'+c)?'n/a':'');
   rows.forEach((row,hr)=>{const first=cell(rows,hr,1),blk=UA_BLOCKS.find(([k])=>first.startsWith(k));if(!blk)return;
     [1,9,17].forEach((g,gi)=>{const key=blk[1][gi],dates=[];
       for(let c=g+1;c<g+6;c++){const m=cell(rows,hr,c).match(/^(\d\d)\/(\d\d)/);dates.push(m?`${year}-${m[2]}-${m[1]}`:null)}
       const cols={};dates.forEach(d=>{if(d)cols[d]=0});let members=0,r=hr+1;
       while(r<rows.length&&cell(rows,r,g)!=='Total present'){const name=cell(rows,r,g);
-        if(name){members++;dates.forEach((d,k)=>{const v=cell(rows,r,g+1+k);if(d&&v){cols[d]++;if(d>today)future.push({who:name,sec:key,date:d,value:v})}})}r++}
+        if(name){members++;const first=na.has(r+'|'+g)?dates.findIndex((d,k)=>cell(rows,r,g+1+k)):-2;
+          dates.forEach((d,k)=>{const v=val(r,g+1+k)||(first!==-2&&(first<0||k<first)?'n/a':'');if(d&&v){cols[d]++;if(d>today&&v!=='n/a')future.push({who:name,sec:key,date:d,value:v})}})}r++}
       sections[key]={members,cols}})});
-  const hq={};for(let k=0;k<5;k++)hq[k+1]=[cell(rows,2,10+k),cell(rows,3,10+k)];
+  const hq={};for(let k=0;k<5;k++)hq[k+1]=[val(2,10+k),val(3,10+k)];
   return{sections,future,hq};
 }
 function splitRank(raw){const m=raw.match(/^(.*?)\.?\s+([A-Z]\.\s.*)$/);return m?[m[1].trim().replace(/\.$/,''),squash(m[2])]:['',raw]}
@@ -132,7 +137,10 @@ const sourceUrl=k=>MODE==='server'?`/api/sheet/${k}`:csvUrl(SHEETS[k]);
 async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;busy(1);try{
   setSync('busy','Loading sheets');
   const keys=isMember()?Object.keys(SHEETS):['orbat'];
-  const jobs=keys.map(async k=>{const r=await fetch(sourceUrl(k)+(fresh&&MODE==='server'?'?fresh=1':''),{cache:'no-store'});if(!r.ok)throw new Error(r.status);D[k]=PARSERS[k](parseCSV(await r.text()));delete D.errors[k]});
+  const q=fresh&&MODE==='server'?'?fresh=1':'';
+  // the Unit Attendance also needs its legend colours; without them it still loads, turquoise cells then count as empty
+  const marks=k=>k==='ua'&&MODE==='server'?fetch(`/api/sheet/ua/marks${q}`,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):null;
+  const jobs=keys.map(async k=>{const[r,m]=await Promise.all([fetch(sourceUrl(k)+q,{cache:'no-store'}),marks(k)]);if(!r.ok)throw new Error(r.status);D[k]=PARSERS[k](parseCSV(await r.text()),m);delete D.errors[k]});
   if(isMember())jobs.push(fetch('/api/entries',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{ENTRY_LIST=j}));
   const res=await Promise.allSettled(jobs);
   res.forEach((r,i)=>{if(r.status==='rejected'){const k=keys[i]||'entries';D.errors[k]=String(r.reason?.message||r.reason)}});

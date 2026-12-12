@@ -28,6 +28,15 @@ async def sheet(name: str, request: Request, fresh: int = 0):
     return PlainTextResponse(await sheet_csv(name, request_age(name, bool(fresh))), media_type="text/csv", headers={"Cache-Control": "no-store"})
 
 
+@router.get("/api/sheet/{name}/marks")
+async def sheet_marks(name: str, request: Request, fresh: int = 0):
+    if name not in config.SHEET_MARKS:
+        raise HTTPException(404)
+    await require_member(request)
+    tab, label = config.SHEET_MARKS[name]
+    return await sheets.sheet_marks(name, tab, label, request_age(name, bool(fresh)))
+
+
 @router.get("/api/entries")
 async def entries(request: Request):
     await require_member(request)
