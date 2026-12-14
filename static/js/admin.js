@@ -35,7 +35,7 @@ function renderAdmin(){
     ${next.map((d,i)=>`<a class="card night ${i===0?'next':''}" href="#prep" data-gonight="${d}"><div class="d"><b>${dayLabel(d)}</b><span class="meta">${i===0?'Next':'Upcoming'}</span></div>
       <div class="units">${[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].map(u=>{const st=staffState(d,u);return `<div class="u ${st==='posted'?'ok':st==='draft'?'open':''}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]} staffing</span><span>${st==='posted'?'Posted':st==='draft'?'Draft':'Not set'}</span></div>`}).join('')}</div></a>`).join('')}</div>
     <div class="legend meta"><span><i style="background:var(--pos)"></i>Done, or summary posted</span><span><i style="background:var(--caution)"></i>Open, or staffing in draft</span><span><i style="background:var(--neg)"></i>Past 48h</span><span><i style="background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Not started</span></div>
-    <p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p></section>
+    ${nfAdminForum(past)}</section>
     ${scopes().has('all')?uaOverview(past):''}`:''}
   ${showSec('roster')?renderRoster():''}
   <section id="needs"><div class="head"><h2>Needs you</h2><span><span class="meta">${open.length} open. Tick a task once it is done</span>${showSec('fillins')?` ${canSubmit()?'<button class="btn" data-send="fill">Fill-in form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a>`:''}</span></div>

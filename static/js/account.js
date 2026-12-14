@@ -80,6 +80,7 @@ function renderAcct(){const el=$('#acct');if(MODE!=='server'){el.innerHTML=SERVE
   const pop=open==='va'&&vo.length?`<div class="pop" role="menu"><div class="head">View as</div><button class="opt" role="menuitemradio" aria-checked="${!state.viewAs}" data-va="">My view</button>${vo.map((o,i)=>`<button class="opt" role="menuitemradio" aria-checked="${state.viewAs?.label===o.label}" data-va="${i}">${esc(o.label)}</button>`).join('')}</div>`
     :open==='me'?`<div class="pop" role="menu"><div class="pwho"><b>${esc(name)}</b>${title?`<span class="meta">${esc(title)}</span>`:''}${ME.email?`<span class="meta">${esc(ME.email)}</span>`:''}</div>
       ${(ME.roles||[]).length>1?`<div class="sep"></div><div class="head">Posts</div>${ME.roles.map(r=>`<div class="meta" style="padding:2px 10px">${esc(r.title)}</div>`).join('')}`:''}
+      ${NATIVE?`<div class="sep"></div><button class="opt" role="menuitem" data-nfopen>Forum window${NF.st?.loggedIn?` <span class="meta">${esc(NF.st.name||'logged in')}</span>`:' <span class="meta">not logged in</span>'}</button>`:''}
       <div class="sep"></div><button class="opt" role="menuitem" data-logout>Sign out</button></div>`:'';
   el.innerHTML=va+me+pop}
 // pop-overs in the header close on a click elsewhere or Escape
@@ -115,6 +116,7 @@ function renderGate(k){const what=VIEWS[k][0];
     <div class="banner">${SERVER_URL?`Sign in on the cockpit server: <a class="link" href="${esc(SERVER_URL)}#${k}">${esc(SERVER_URL.replace(/^https?:\/\//,''))}</a>`:'The cockpit server is not set up yet'}</div>`;
   const g=!!ME,link=state.link;
   return `<section><h1>Sign in</h1><p class="sub">The ORBAT is public. Admin, Night prep and Setup show what your post in the JAC ORBAT allows</p></section>
+  ${nfGateCard(g)}
   <section class="gate">
     <div class="card ${g?'off':''}"><span class="stepn">Step 1</span><h2>Google</h2><p class="note-line" style="margin:0">Identifies you on this device. The session stays for 30 days</p>
       ${g?`<p style="margin:0">Signed in as ${esc(ME.email)}</p>`:'<div id="gbtn"></div><p class="err" id="gerr" hidden></p>'}</div>

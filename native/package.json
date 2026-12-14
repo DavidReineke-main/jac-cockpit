@@ -1,0 +1,28 @@
+{
+  "name": "jac-cockpit",
+  "productName": "JAC Cockpit",
+  "version": "1.0.0",
+  "description": "JAC Admin Cockpit as a desktop app, with its own forum login",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check main.js && node --check forum.js && node --check mybb.js && node --check preload-cockpit.js && node --check preload-ui.js && node test-mybb.js",
+    "dist": "electron-builder",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac",
+    "dist:linux": "electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "uk.co.4thib.jac-cockpit",
+    "productName": "JAC Cockpit",
+    "files": ["main.js", "forum.js", "mybb.js", "preload-cockpit.js", "preload-ui.js", "ui/**"],
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg", "category": "public.app-category.productivity" },
+    "linux": { "target": "AppImage", "category": "Office" }
+  }
+}

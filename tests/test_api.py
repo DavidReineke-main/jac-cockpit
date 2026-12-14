@@ -61,3 +61,23 @@ def test_static_files(client):
     assert client.get("/").status_code == 200
     r = client.get("/static/js/core.js")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_forum_signin_without_google(client, monkeypatch):
+    """The desktop app signs in with the forum alone: a code in the signature of an ORBAT member's profile."""
+    from server.routes import auth as auth_routes
+    assert client.post("/auth/forum/signin/start", json={"uid": "999"}).status_code == 400
+    code = client.post("/auth/forum/signin/start", json={"uid": "2"}).json()["code"]
+
+    async def missing(uid, c):
+        return False, ""
+    monkeypatch.setattr(auth_routes, "profile_contains", missing)
+    assert client.post("/auth/forum/signin/check").status_code == 404
+
+    async def present(uid, c):
+        return (uid == "2" and c == code), "C. Lead"
+    monkeypatch.setattr(auth_routes, "profile_contains", present)
+    me = client.post("/auth/forum/signin/check").json()
+    assert me["forum_uid"] == "2" and me["member"]
+    assert client.get("/api/me").json()["forum_display"] == "C. Lead"
+    assert client.post("/auth/forum/signin/check").status_code == 400  # the code is used up

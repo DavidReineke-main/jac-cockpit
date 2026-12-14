@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>JAC Cockpit setup</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="setup.css"></head>
+<body><main>
+  <h1>JAC Cockpit</h1>
+  <p>The app shows the cockpit server's page, so it always has what the web version has. Which server?</p>
+  <form id="f">
+    <label for="server">Cockpit server address</label>
+    <input type="url" id="server" placeholder="https://cockpit.example.org" required>
+    <p class="err" id="err" hidden></p>
+    <button class="btn primary" type="submit">Open the cockpit</button>
+  </form>
+  <p class="meta">You can change it later under Cockpit, Cockpit server address. The forum login lives in the app's Forum window.</p>
+</main><script src="setup.js"></script></body></html>

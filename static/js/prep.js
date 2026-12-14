@@ -142,7 +142,7 @@ function prepReports(d,u){
   const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',past=d<TODAY();
   return `<section class="staff">
     <div><div class="head"><h2>${pdt?'Training':'Patrol'} report</h2>${(()=>{const t=`${pdt?'Training':'Patrol'} Report – No. 18 ${FLIGHT_NAME[u]} Flight – ${shortDate(d)}`,url=forumNewThread(forumFid(pdt?'training':'reports'),t,reportText(d,u,st));
-        return url?`<a class="link" href="${esc(url)}" target="_blank" rel="noopener">New thread on the forum</a>`:`<a class="link" href="${esc(forumSearch(`${pdt?'Training':'Patrol'} Report ${FLIGHT_NAME[u]}`))}" target="_blank" rel="noopener">Earlier reports on the forum</a>`})()}</div>
+        return url?`<span style="display:flex;gap:12px;align-items:center">${nfPostBtn(forumFid(pdt?'training':'reports'),t,reportText(d,u,st))}<a class="link" href="${esc(url)}" target="_blank" rel="noopener">New thread on the forum</a></span>`:`<a class="link" href="${esc(forumSearch(`${pdt?'Training':'Patrol'} Report ${FLIGHT_NAME[u]}`))}" target="_blank" rel="noopener">Earlier reports on the forum</a>`})()}</div>
       <div class="card out"><textarea id="rep" rows="20" readonly aria-label="Report text">${esc(reportText(d,u,st))}</textarea>
         <div class="acts"><button class="btn" data-copy="rep">Copy</button><span class="note-line">${past?'Built from the staffing and the reinsert reports':'Fills in after the night'}</span></div></div></div>
   </section>`}

@@ -14,6 +14,7 @@ from ..forum import new_code, profile_contains
 
 router = APIRouter()
 LINK_KEYS = ("link_uid", "link_code", "link_exp")
+SIGNIN_KEYS = ("signin_uid", "signin_code", "signin_exp")
 
 
 @router.get("/api/config")
@@ -61,6 +62,33 @@ async def forum_check(request: Request):
     s.update({"forum_uid": s["link_uid"], "forum_display": display})
     for k in LINK_KEYS:
         s.pop(k, None)
+    return await current(request)
+
+
+@router.post("/auth/forum/signin/start")
+async def forum_signin_start(request: Request):
+    """Sign in with the forum alone (the desktop app): the same proof as linking, a one-time code in the forum
+    signature of that profile, but no Google account first. The app puts the code in and takes it out again."""
+    uid = str((await request.json()).get("uid", ""))
+    if not uid.isdigit() or not any(p["uid"] == uid for p in await sheets.people()):
+        raise HTTPException(400, "This forum profile is not in the JAC ORBAT")
+    code = new_code()
+    request.session.update({"signin_uid": uid, "signin_code": code, "signin_exp": time.time() + 600})
+    return {"code": code, "uid": uid}
+
+
+@router.post("/auth/forum/signin/check")
+async def forum_signin_check(request: Request):
+    s = request.session
+    if not s.get("signin_code") or time.time() > s.get("signin_exp", 0):
+        raise HTTPException(400, "Start again: the code has expired")
+    found, display = await profile_contains(s["signin_uid"], s["signin_code"])
+    if not found:
+        raise HTTPException(404, "The code is not in the forum signature")
+    uid = s["signin_uid"]
+    for k in SIGNIN_KEYS:
+        s.pop(k, None)
+    s.update({"google_sub": "forum:" + uid, "email": None, "gname": display, "forum_uid": uid, "forum_display": display})
     return await current(request)
 
 

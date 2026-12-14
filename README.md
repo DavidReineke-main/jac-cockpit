@@ -49,6 +49,12 @@ Change request sheet (HQ roles): the "Create sheet" button makes a Drive copy of
 
 Google sign-in, then once a forum link: pick yourself from the ORBAT, put a one-time code into your forum signature, the server finds it on your public profile. No forum password is entered anywhere. Details in [docs/DEPLOY.md](docs/DEPLOY.md).
 
+In the desktop app the member can instead sign in with the forum alone (`/auth/forum/signin/start` and `/check`): the app puts the code into the signature and takes it out again.
+
+## Desktop app
+
+[native/](native/README.md): the cockpit as a Windows, macOS and Linux app. It shows the server's page (everything the web version does) and has a Forum window in which the member logs in to the forum once. With that login the app signs them in, posts reports and course threads directly, and reads the patrol report and LOA forums into Admin.
+
 ## Run
 
 ```bash
@@ -72,7 +78,7 @@ Stores page, RLC presets: copies every vehicle of all stores tabs, with the user
 
 ## Not built yet
 
-- Forum reading account for the attendance tracker, LOAs and patrol reports.
+- The forum attendance tracker read into the cockpit (the desktop app reads the patrol report and LOA forums with the member's own login).
 - Google service account, so the sheets can stop being shared by link.
 - Training objectives for PDT, with the next PDT.
 

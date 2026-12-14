@@ -98,7 +98,8 @@ function coursePost(c){const f=coursePostData(c),n=courseNeeds(c),line=p=>`[*]${
   if(n.rank.length)L.push('','[b]Needed for their current rank[/b]','[list]',...n.rank.map(line),'[/list]');
   if(n.next.length)L.push('','[b]Needed for their next rank[/b]','[list]',...n.next.map(line),'[/list]');
   L.push('','Places go first to members who need the course for their current rank.');return L.join('\n')}
-const courseThreadUrl=c=>forumNewThread(forumFid('courses'),`${c} course${coursePostData(c).date?' – '+shortDate(coursePostData(c).date):''}`,coursePost(c));
+const courseSubject=c=>`${c} course${coursePostData(c).date?' – '+shortDate(coursePostData(c).date):''}`;
+const courseThreadUrl=c=>forumNewThread(forumFid('courses'),courseSubject(c),coursePost(c));
 function renderCourseSheet(c){const n=courseNeeds(c),f=coursePostData(c),url=courseThreadUrl(c);
   const who=(list,why)=>list.length?list.map(p=>{const g=progress(p);return `<div class="who"><button class="link" data-person="${p.id}" style="font-size:13px;color:var(--fg);text-align:left">${esc(pname(p))}<span class="meta" style="display:block">${esc(p.sq)}${p.fl?', '+esc(flName(p.fl)):''}</span></button><span class="meta">${esc(why(g))}</span></div>`}).join(''):'<p class="note-line" style="margin:0">Nobody</p>';
   return `<datalist id="people-list2">${PEOPLE.filter((p,i,a)=>a.findIndex(x=>pname(x)===pname(p))===i).map(p=>`<option value="${esc(pname(p))}">`).join('')}</datalist><div><span class="mono" style="color:var(--fg3)">Course</span><h2 id="sheet-title">${esc(c)}</h2></div>
@@ -110,7 +111,7 @@ function renderCourseSheet(c){const n=courseNeeds(c),f=coursePostData(c),url=cou
         <label>Instructor<input type="text" data-cp="instructor" list="people-list2" value="${esc(f.instructor)}"></label>
         <label>Sign-up form link<input type="url" data-cp="form" value="${esc(f.form)}" placeholder="https://forms.gle/…"></label><label>Notes<input type="text" data-cp="notes" value="${esc(f.notes)}" placeholder="Optional, e.g. meet at the JAC hangar"></label></div>
       <textarea id="course-post" rows="12" readonly aria-label="Course post">${esc(coursePost(c))}</textarea>
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-coursepost>Copy post</button>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn primary" data-coursepost>Copy post</button>${url?nfPostBtn(forumFid('courses'),courseSubject(c),coursePost(c)):''}
         ${url?`<a class="link" id="course-open" href="${esc(url)}" target="_blank" rel="noopener">New thread on the forum</a>`:`<a class="link" href="${esc(forumSearch(c+' course'))}" target="_blank" rel="noopener">Find earlier ${esc(c)} posts</a>`}</div>
       <p class="note-line" style="margin:0">${url?'Opens the course forum with subject and text filled in. If the text is missing, paste the copied post':'Set the course forum in Setup to open a new thread with the post filled in'}</p></div>`}
 function renderSheet(){const root=$('#sheet-root'),p=PEOPLE.find(x=>x.id===state.open);

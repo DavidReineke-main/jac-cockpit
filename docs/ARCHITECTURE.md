@@ -46,9 +46,14 @@ Plain JavaScript in classic scripts that share one global scope, loaded in this 
 | `changes.js` | Inline diffs, change requests, Drive copies, the change request and presets editors |
 | `adverts.js` | Advertising view, its tasks and the Posted dialog |
 | `account.js` | Day / night, sign-in, the rules editor, "view as" |
+| `native.js` | Only in the desktop app (`window.jacNative`): sign-in with the forum, posting threads, the forums read into Admin |
 | `app.js` | The view registry, router, page-wide events, start |
 
 Every view is a function that returns HTML for `#view`; `route()` renders the current one, events are delegated on `document` through `data-*` attributes. `static/` is served with `Cache-Control: no-cache`, so browsers revalidate and see a deploy at once.
+
+## Desktop app (`native/`)
+
+Electron. The cockpit window loads the server's page; a Forum window keeps the member's forum login in its own session. `window.jacNative` (preload) lets the cockpit page, and only the configured server's page, ask the main process to read forum pages, list a forum's threads, post (after a confirmation) and put the sign-in code into the signature. See [native/README.md](../native/README.md).
 
 ## Tests
 
@@ -61,6 +66,6 @@ The tests use a throw-away database and a fixed ORBAT; nothing talks to Google o
 
 ## Not built yet
 
-- A read-only forum account for the attendance tracker, LOAs and patrol reports (`FORUM_USER`, `FORUM_PASSWORD`).
+- The attendance tracker read into the cockpit (in the desktop app, with the member's own forum login).
 - A Google service account, so the sheets can stop being shared by link.
 - Writing back to the course tracker and Unit Attendance.
