@@ -26,8 +26,9 @@ The cockpit is one small FastAPI service and one page without a build step. The 
 | `loadouts.py` | A CEFO or stores tab matched, with the fixes and settings from Setup; the review list of unsure lines |
 | `vehicles.py` | The vehicle list (cockpit setting or Google Doc), which vehicle a stores column is, identifiers per company night |
 | `presets.py` | RLC presets (setting or Google Doc), matching them to stores columns, the RLC export string |
+| `adverts.py` | Advertising: its own team (lead, post, view), the schedule from rhythm, limit and logged posts. Entry types `advert` and `adpost`, served by `/api/adverts` to the team only |
 | `forum.py` | Linking a Google account to a forum profile through a code in the forum signature |
-| `routes/` | The HTTP endpoints: `auth`, `data` (sheets, entries and who may save which setting), `forms`, `receipts`, `loadouts` |
+| `routes/` | The HTTP endpoints: `auth`, `data` (sheets, entries and who may save which setting), `forms`, `receipts`, `loadouts`, `adverts` |
 
 Permissions are checked on the server for every write; the page only hides what a post cannot do. Settings that are not tied to a post (vehicle list, presets, arsenal fixes, stores, reminders) are listed in `SETTING_RULES` in `routes/data.py`.
 
@@ -43,6 +44,7 @@ Plain JavaScript in classic scripts that share one global scope, loaded in this 
 | `tasks.js` | App state, sending Google Forms, the Needs you tasks and reminders |
 | `orbat.js`, `admin.js`, `prep.js`, `logistics.js`, `setup.js`, `cefo.js`, `stores.js` | One view each |
 | `changes.js` | Inline diffs, change requests, Drive copies, the change request and presets editors |
+| `adverts.js` | Advertising view, its tasks and the Posted dialog |
 | `account.js` | Day / night, sign-in, the rules editor, "view as" |
 | `app.js` | The view registry, router, page-wide events, start |
 

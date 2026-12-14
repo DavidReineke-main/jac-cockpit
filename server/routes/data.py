@@ -15,7 +15,7 @@ from ..sheets import request_age, sheet_csv
 
 router = APIRouter()
 ENTRY_TYPES = {"staffing", "check", "setting", "cycle", "roles", "policy", "assign"}
-HIDDEN_TYPES = ("cefomine",)  # personal, served by /api/cefo/mine only
+HIDDEN_TYPES = ("cefomine", "advert", "adpost")  # served by /api/cefo/mine (personal) and /api/adverts (its team) only
 MAX_ENTRY = 20000
 
 

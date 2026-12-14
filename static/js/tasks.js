@@ -86,6 +86,7 @@ function buildTasks(){const t=[],today=TODAY(),from=iso(new Date(NOW().getTime()
     (PR.d?.list||[]).filter(p=>p.sheet&&prVsSheet(p)?.n).forEach(p=>{const d=prVsSheet(p);t.push({u:'ME',mine:true,id:'presetsheet-'+p.id+'-'+hashStr(JSON.stringify(d)),title:`The stores sheet changed the ${p.name}`,ctx:'Setup · Stores · RLC presets',how:[...d.sheet.map(x=>'+ '+x),...d.ours.map(x=>'− '+x),...d.qty].slice(0,5).join('; '),act:'presets'})})}
   if(SST.list&&sstMissing()&&amCanFix())t.push({u:'ME',mine:true,id:'stident-'+sstMissing(),title:`Set ${sstMissing()} vehicle identifier${sstMissing()>1?'s':''} for the stores`,ctx:'Setup',how:'Each stores vehicle needs its identifier for the RLC presets',act:'amfix',tab:'stores'});
   if(CEFO.pending?.length&&amCanFix())t.push({u:'ME',mine:true,id:'cefofix-'+hashStr(CEFO.pending.map(x=>x.key).join()),title:`Decide ${CEFO.pending.length} CEFO or stores line${CEFO.pending.length>1?'s':''} for everyone`,ctx:'Setup',how:`The matcher is not sure about: ${CEFO.pending.slice(0,3).map(x=>x.text).join('; ')}${CEFO.pending.length>3?' …':''}. Usually a CEFO or stores tab changed`,due:null,act:'amfix'});
+  t.push(...adTasks());
   return t.sort((a,b)=>(a.due||Infinity)-(b.due||Infinity));
 }
 const hashStr=x=>{let h=0;for(const ch of x)h=(h*31+ch.charCodeAt(0))|0;return(h>>>0).toString(36)};
@@ -138,7 +139,7 @@ const archTasks=()=>adminLists().arch;
 const tKey=t=>t.due?+t.due:t.pd?+new Date(t.pd+'T23:00:00Z'):Infinity;
 function adminLists(){const b=buildTasks(),nights=fillNights(),seen=new Set(),from=iso(new Date(NOW().getTime()-28*DAY));
   const all=[...b.filter(t=>t.mine||ownsTask(t)||isMe(t.who)||t.act==='fill'&&inScope(t.u)&&nights.includes(t.fill.date)),...escTasks(b)].filter(t=>!seen.has(t.id)&&seen.add(t.id));
-  const keep=t=>t.act==='fill'&&(nights.includes(t.fill.date)||isMe(t.who));
+  const keep=t=>t.act==='advert'||t.act==='fill'&&(nights.includes(t.fill.date)||isMe(t.who));
   const open=all.filter(t=>!state.done.has(t.id)&&(!isOver(t)||keep(t))).sort((a,b)=>tKey(b)-tKey(a));
   const logged=fillIns().filter(f=>f.date<=TODAY()&&f.date>=from&&(inScope(f.u)||isMe(f.who))&&fillStatus(f)==='in')
     .map(f=>({u:f.u,logged:true,id:`filled-${f.date}-${f.u}-${f.who}`,title:`Fill-in logged: ${f.who} for ${UNIT_LABEL[f.u]}`,ctx:`Fill-in form · ${dayLabel(f.date)} · ${f.slot} on ${f.call}, from ${f.from}`,due:deadline48(f.date)}));

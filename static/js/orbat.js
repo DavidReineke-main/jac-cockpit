@@ -1,7 +1,7 @@
 /* JAC Cockpit: The tabs and the ORBAT view. */
 'use strict';
 /* ---------- views ---------- */
-const shownViews=()=>Object.entries(VIEWS).filter(([k])=>!pol().hide.includes(k)&&(!isMember()||MODE!=='server'||(k!=='setup'||setupTabs().length>0)&&(k!=='admin'||adminOk())));
+const shownViews=()=>Object.entries(VIEWS).filter(([k])=>!pol().hide.includes(k)&&(!isMember()||MODE!=='server'||(k!=='setup'||setupTabs().length>0)&&(k!=='admin'||adminOk()))&&(k!=='adverts'||adOk()));
 function renderTabs(cur){const over=isMember()?myTasks().length:0;
   $('#tabs').innerHTML=shownViews().map(([k,[l]])=>`<a href="#${k}" ${k===cur?'aria-current="page"':''}>${l}${k==='admin'&&over?`<span class="n" aria-label="${over} open">${over}</span>`:''}</a>`).join('')}
 const loadingBlock=what=>`<div class="card"><p class="empty" style="margin:0">Loading ${esc(what)} from the sheet</p><div class="skel" style="width:60%"></div><div class="skel" style="width:40%"></div></div>`;

@@ -142,6 +142,7 @@ async function loadAll(fresh){if(loadAll.busy)return;loadAll.busy=true;busy(1);t
   const marks=k=>k==='ua'&&MODE==='server'?fetch(`/api/sheet/ua/marks${q}`,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):null;
   const jobs=keys.map(async k=>{const[r,m]=await Promise.all([fetch(sourceUrl(k)+q,{cache:'no-store'}),marks(k)]);if(!r.ok)throw new Error(r.status);D[k]=PARSERS[k](parseCSV(await r.text()),m);delete D.errors[k]});
   if(isMember())jobs.push(fetch('/api/entries',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{ENTRY_LIST=j}));
+  if(isMember())adLoad();   // the advertising team's schedule, on its own: hardly anybody has one
   const res=await Promise.allSettled(jobs);
   res.forEach((r,i)=>{if(r.status==='rejected'){const k=keys[i]||'entries';D.errors[k]=String(r.reason?.message||r.reason)}});
   keepSent();D.read=new Date().toISOString();applyData();

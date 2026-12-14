@@ -429,3 +429,7 @@ thead th{border-top:0;color:var(--fg3);font-weight:400;font-size:13px}
 .cre-pend{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--caution);color:#fff;font-size:11px;text-align:center;margin-left:4px}
 .setup-more{margin:0 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3)}
 .setup-flag{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--caution);margin-right:6px}
+
+/* advertising */
+input[type=datetime-local]{font:inherit;color-scheme:inherit}
+.card.fields input[type=checkbox]{height:auto;margin:0 2px 0 0;vertical-align:-1px;accent-color:var(--fg)}

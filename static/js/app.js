@@ -2,7 +2,7 @@
 'use strict';
 /* ---------- router and events ---------- */
 /* The views, each [tab label, render(sub)]; their renderers live in the files loaded before this one */
-const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],cefo:['CEFO',renderCefo],stores:['Stores',renderStores],setup:['Setup',renderSetup]};
+const VIEWS={orbat:['ORBAT',renderOrbat],admin:['Admin',renderAdmin],prep:['Night prep',renderPrep],cefo:['CEFO',renderCefo],stores:['Stores',renderStores],adverts:['Advertising',renderAdverts],setup:['Setup',renderSetup]};
 document.getElementById('sync').addEventListener('click',()=>loadAll(true));
 const OPEN_VIEWS=new Set(['orbat','cefo','stores']);
 function route(soft){let[k,sub]=location.hash.slice(1).split('-');if(!VIEWS[k]||!shownViews().some(v=>v[0]===k))k='orbat';state.view=k;
@@ -37,7 +37,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='link-start')retur
 document.addEventListener('click',async e=>{
   const g=e.target.closest('[data-gonight]');if(g){state.night=g.dataset.gonight;return}
   const b=e.target.closest('button,.scrim');if(!b)return;const d=b.dataset;
-  if('logout'in d){await fetch('/auth/logout',{method:'POST'});ME=null;ENTRY_LIST=[];['ua','roster','rosterAll','logi','reinsert','fillin','receipt','limits'].forEach(k=>D[k]=null);store('jac-cache-v1',{orbat:D.orbat,read:D.read});renderAcct();route();return}
+  if('logout'in d){await fetch('/auth/logout',{method:'POST'});ME=null;ENTRY_LIST=[];adReset();['ua','roster','rosterAll','logi','reinsert','fillin','receipt','limits'].forEach(k=>D[k]=null);store('jac-cache-v1',{orbat:D.orbat,read:D.read});renderAcct();route();return}
   if('linkcheck'in d){const r=await fetch('/auth/forum/check',{method:'POST'});const j=await r.json().catch(()=>({}));
     if(!r.ok){const err=$('#lerr');err.hidden=false;err.textContent=j.detail||'Not found yet';return}ME=j;if(!ME.member)toast('Linked, but you are not in the JAC ORBAT');afterSignIn();return}
   if('linkreset'in d){state.link=null;route();return}
@@ -116,6 +116,7 @@ document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   if(d.polSee){const h=state.rules.draft.hide;if(el.checked)h.splice(h.indexOf(d.polSee),1);else if(!h.includes(d.polSee))h.push(d.polSee);return}
   
   if(d.rc==='type'){const p=pkgOf(el.value);state.rc.dims=p?.dims||'N/A';state.rc.weight=suggestWeight(el.value,state.rc.ref||'x');route(true);return}
+  if(d.done?.startsWith('ad-')){el.checked=false;adOpenPost(d.done.slice(3));return}   // an advert is done once it is logged
   if(d.done){el.checked?state.done.add(d.done):state.done.delete(d.done);saveDone();route(true)}
   else if(d.check){const i=d.check.indexOf('|'),key=d.check.slice(0,i),text=d.check.slice(i+1),c=JSON.parse(JSON.stringify(entry('check',state.night)||{}));c[key]=checkMap(c,key);c[key][text]=el.checked;if(await saveEntry('check',state.night,c))route(true);else el.checked=!el.checked}
   else if(d.remadd!==undefined||d.remwait!==undefined){const kk=d.remadd||d.remwait,all=entry('setting','reminders')||{},c=remCfg(kk);

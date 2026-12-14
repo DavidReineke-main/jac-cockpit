@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import config, loadouts, sheets
-from .routes import auth, data, forms, loadouts as loadout_routes, receipts
+from .routes import adverts, auth, data, forms, loadouts as loadout_routes, receipts
 
 if not config.SESSION_SECRET:
     raise SystemExit("Set SESSION_SECRET (a long random string) in the environment")
@@ -38,7 +38,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(SessionMiddleware, secret_key=config.SESSION_SECRET, session_cookie="jac_session",
                    max_age=30 * 24 * 3600, same_site="lax", https_only=config.COOKIE_SECURE)
-for r in (auth, data, forms, receipts, loadout_routes):
+for r in (auth, data, forms, receipts, loadout_routes, adverts):
     app.include_router(r.router)
 
 
