@@ -114,6 +114,27 @@ async def check_entry(me: dict, etype: str, key: str, payload: Any) -> None:
     deny_if_ruled_out(me, etype, "Your rules do not allow this change")
 
 
+def report_override(me: dict, key: str, payload: dict) -> dict:
+    """A night's report override (reportOvr: the report counted as done without the forum) is No. 18 HQ's and JAC HQ's.
+    Anyone else saving the night's checks keeps the override as it is; a changed override gets the forum id of who set it."""
+    prev = db.latest("check", key)
+    old = (prev if isinstance(prev, dict) else {}).get("reportOvr") or {}
+    new = payload.get("reportOvr") or {}
+    if new == old:
+        return payload
+    scopes = access.scopes_of(me["roles"])
+    if not ({"all", "sq:No. 18"} & scopes):
+        return {**payload, "reportOvr": old} if old else {k: v for k, v in payload.items() if k != "reportOvr"}
+    if not isinstance(new, dict):
+        raise HTTPException(400, "reportOvr must be an object")
+    stamped = {}
+    for unit, v in new.items():
+        if not isinstance(v, dict):
+            raise HTTPException(400, "reportOvr entries must be objects")
+        stamped[unit] = {**v, "uid": me["forum_uid"]} if v != old.get(unit) else v
+    return {**payload, "reportOvr": stamped}
+
+
 @router.post("/api/entries")
 async def add_entry(request: Request):
     me = await require_member(request)
@@ -124,6 +145,8 @@ async def add_entry(request: Request):
     await check_entry(me, etype, key, payload)
     if etype == "policy":
         payload = clean_policy(payload)
+    if etype == "check" and isinstance(payload, dict):
+        payload = report_override(me, key, payload)
     if etype == "staffing":
         bad = access.staffing_problems(key, payload, await sheets.people())
         if bad:

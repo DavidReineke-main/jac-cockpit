@@ -104,7 +104,7 @@ document.addEventListener('input',e=>{const el=e.target,d=el.dataset;
   else if(d.call!==undefined){draftFor().crews[+d.call].call=el.value;staffChanged(false)}
   else if(d.ch!==undefined){draftFor().crews[+d.ch].ch=el.value;staffChanged(false)}
   else if(d.cp){const c=state.course;if(!c)return;const all=store('jac-course-post')||{};all[c]={...(all[c]||{}),[d.cp]:el.value};store('jac-course-post',all);const t=$('#course-post');if(t)t.value=coursePost(c);
-    const a=$('#course-open');if(a){const u=courseThreadUrl(c);if(u)a.href=u}}});
+    const a=$('#course-open');if(a){const u=courseThreadUrl(c);if(u)a.href=u}const pb=document.querySelector('#sheet-root [data-nfpost]');if(pb)pb.outerHTML=nfPostBtn(forumFid('courses'),courseSubject(c),coursePost(c))}});
 document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
   if(d.who||d.nic){const role=d.nic?(d.nic==='ic'?'Night IC':'Night 2IC'):draftFor().crews[+d.who.split('|')[0]].slots[+d.who.split('|')[1]].role,u=staffUnitFor(state.night);
     if(!posOk(u,role,el.value)){toast(`${el.value} (${rankOfName(el.value)||'no rank'}) may not be ${role}. Positions by rank in Setup`);el.value=''}route(true);return}

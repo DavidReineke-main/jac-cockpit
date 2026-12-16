@@ -9,7 +9,7 @@ async function nfStatus(force){if(!NATIVE)return null;if(NF.st&&!force)return NF
 const nfIn=()=>!!NF.st?.loggedIn;
 const nfOpen=url=>NATIVE&&NATIVE.forum.open(url||'');
 if(NATIVE){document.documentElement.classList.add('native');
-  NATIVE.forum.onChange(async()=>{await nfStatus(true);NF.th={};NF.thErr={};if(typeof LOA!=='undefined'){LOA.items=null;LOA.err='';LOA.key=''}if(MODE==='server'){renderAcct();route(true)}});
+  NATIVE.forum.onChange(async()=>{await nfStatus(true);NF.th={};NF.thErr={};if(typeof FEED!=='undefined')Object.keys(FEED).forEach(k=>delete FEED[k]);if(MODE==='server'){renderAcct();route(true)}});
   nfStatus().then(()=>{if(MODE==='server')route(true)})}
 
 /* ---------- sign-in: the app puts a one-time code into the forum signature, the server checks it, the app takes it out ---------- */

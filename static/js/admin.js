@@ -7,7 +7,7 @@ function cycleStrip(){const bl=cycleBlocks(),w=weekOf(NOW()),i=w?bl.findIndex(b=
       <span class="wk">${now?`Week ${w.n} of ${b.weeks}`:`${b.weeks} week${b.weeks>1?'s':''}`}</span><i class="ticks">${Array.from({length:b.weeks},(_,k)=>`<em class="${now&&k<w.n?'on':''}"></em>`).join('')}</i></div>`}).join('')}</div>`}
 function nightCard(d){const over=deadline48(d)<NOW(),fl=FLIGHT_OF_DAY[WD(d)];
   const line=u=>{const s=uaStatus(u,d),r=u.startsWith('18')?reinsertStatus(u,d):null,miss=[];
-    if(s==='missing'||s==='partial')miss.push('unit sheet');if(r?.need&&r.missing.length)miss.push('reinserts');
+    if(s==='missing'||s==='partial')miss.push('unit sheet');if(u.startsWith('18')&&NOW()>=reportFrom(d)&&!repDone(d,u))miss.push(repKind(d).toLowerCase()+' report');if(r?.need&&r.missing.length)miss.push('reinserts');
     const fo=D.fillin?fillIns().filter(f=>f.date===d&&f.u===u&&fillStatus(f)==='missing').length:0;if(fo)miss.push(fo===1?'1 fill-in':fo+' fill-ins');
     const cls=!D.ua?'':miss.length?(over?'late':'open'):'ok';return `<div class="u ${cls}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]}</span><span>${!D.ua?'…':miss.length?esc(miss.join(', ')):'Done'}</span></div>`};
   return `<div class="card night"><div class="d"><b>${dayLabel(d)}</b>${isLead()?`<span class="meta">${esc(weekLabel(d))}</span>`:''}</div><div class="units">${[fl,'662','ALIC'].filter(inScope).map(line).join('')}</div></div>`}
@@ -36,7 +36,7 @@ function renderAdmin(){
       <div class="units">${[FLIGHT_OF_DAY[WD(d)],'662','ALIC'].map(u=>{const st=staffState(d,u);return `<div class="u ${st==='posted'?'ok':st==='draft'?'open':''}"><i aria-hidden="true"></i><span>${UNIT_LABEL[u]} staffing</span><span>${st==='posted'?'Posted':st==='draft'?'Draft':'Not set'}</span></div>`}).join('')}</div></a>`).join('')}</div>
     <div class="legend meta"><span><i style="background:var(--pos)"></i>Done, or summary posted</span><span><i style="background:var(--caution)"></i>Open, or staffing in draft</span><span><i style="background:var(--neg)"></i>Past 48h</span><span><i style="background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-strong)"></i>Not started</span></div>
     ${nfAdminForum(past)}</section>
-    ${scopes().has('all')?uaOverview(past):''}`:''}
+    ${scopes().has('all')?uaOverview(past)+repOverview():''}`:''}
   ${showSec('roster')?renderRoster():''}
   <section id="needs"><div class="head"><h2>Needs you</h2><span><span class="meta">${open.length} open. Tick a task once it is done</span>${showSec('fillins')?` ${canSubmit()?'<button class="btn" data-send="fill">Fill-in form here</button> ':''}<a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">Fill-in form</a> <a class="link" href="${sheetUrl(SHEETS.fillin)}" target="_blank" rel="noopener">Responses</a>`:''}</span></div>
     <div class="legend meta" style="margin:-4px 0 12px"><span><i style="background:var(--neg)"></i>Overdue</span><span><i style="background:var(--caution)"></i>Due within 24h</span><span><i style="background:var(--line-strong)"></i>Due later</span><span><i style="background:var(--accent)"></i>No deadline, when you can</span></div>

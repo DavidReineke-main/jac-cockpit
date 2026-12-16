@@ -13,7 +13,7 @@ function checkVal(checks,col,text){const v=checks?.[col];if(!v)return false;if(A
 function checkMap(checks,col){const v=checks?.[col];if(!v)return{};if(!Array.isArray(v))return{...v};const m={};(OLD_CHECKS[col]||[]).forEach((t,i)=>{if(v[i])m[t]=true});return m}
 // a flight only sees its own nights; HQ and squadron leads see all
 function prepNights(){const mf=myFlight()||myCrewFlight(),own=d=>fullAccess()||!mf||FLIGHT_OF_DAY[WD(d)]===mf||scopes().has('fl:'+FLIGHT_OF_DAY[WD(d)])||!!actPost(FLIGHT_OF_DAY[WD(d)],d);
-  const past=opNights(iso(new Date(NOW().getTime()-24*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(own).slice(-2),next=opNights(TODAY(),iso(new Date(NOW().getTime()+42*DAY))).filter(own).slice(0,3);return[...past,...next]}
+  const past=opNights(iso(new Date(NOW().getTime()-8*DAY)),iso(new Date(NOW().getTime()-DAY))).filter(own),next=opNights(TODAY(),iso(new Date(NOW().getTime()+42*DAY))).filter(own).slice(0,3);return[...past,...next]}
 /* Which unit's staffing is open: picked in the tab, else your own 662 / ALIC, else the flight of the night */
 function staffUnitFor(d){if(non18())return myUnit();const opts=[FLIGHT_OF_DAY[WD(d)],'662','ALIC'];if(opts.includes(state.staffUnit))return state.staffUnit;const mu=myUnit();return mu==='662'||mu==='ALIC'?mu:opts[0]}
 /* Not set, draft (saved in the cockpit) or posted (mission summary copied for Discord, or ticked by hand) */
@@ -85,7 +85,7 @@ function renderPrep(sub){
   const d=state.night;
   if(!d)return pageHead('Night prep','No op nights in the next three weeks of the deployment cycle');
   const u=FLIGHT_OF_DAY[WD(d)],fl=FLIGHT_NAME[u];
-  const vs=visibleSubs(d,u).filter(([k])=>!pdtOff(d,k));if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
+  const vs=visibleSubs(d,u).filter(([k])=>k==='logistics'||!pdtOff(d,k));if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
   if(!vs.some(x=>x[0]===sub))sub=vs[0][0];
   const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,casualty:prepCasualty,loa:prepLoa,checklists:prepChecklists}[sub](d,u);
   return `
@@ -96,6 +96,7 @@ function subBadge(k,d,u){
   if(k==='staffing')return staffState(d,staffUnitFor(d))==='none'?'<span class="dot" title="Not set"></span>':'';
   if(k==='logistics'){const n=nightOrders(d,u).length;return n?`<span class="mono">${n}</span>`:''}
   if(k==='loa')return loaBadge(d,u);
+  if(k==='reports')return d<TODAY()&&!repDone(d,u)?'<span class="dot" title="Report not posted"></span>':'';
   if(k==='casualty'){const r=d<TODAY()?reinsertStatus(u,d):null;return r?.need&&r.missing.length?'<span class="dot" title="Reinsert report missing"></span>':''}
   return''}
 
@@ -144,7 +145,7 @@ function prepCasualty(d,u){
       ${ok?`<div class="row" data-cas="other" style="grid-template-columns:minmax(0,1fr) auto"><span class="t">Another callsign</span><span class="right"><select data-casf="call" aria-label="Callsign"><option value="">Choose</option>${CALLS.map(c=>`<option>${esc(c)}</option>`).join('')}</select> ${nums} <button class="btn primary" data-casgo="other|${d}">Send</button></span></div>`:''}</div></section>`}
 function prepReports(d,u){
   const st=currentStaffing(d,u),pdt=weekOf(d)?.b.kind==='pdt',past=d<TODAY();
-  return `<section class="staff">
+  return `${repCard(d,u)}<section class="staff">
     <div><div class="head"><h2>${pdt?'Training':'Patrol'} report</h2>${(()=>{const t=`${pdt?'Training':'Patrol'} Report – No. 18 ${FLIGHT_NAME[u]} Flight – ${shortDate(d)}`,url=forumNewThread(forumFid(pdt?'training':'reports'),t,reportText(d,u,st));
         return url?`<span style="display:flex;gap:12px;align-items:center">${nfPostBtn(forumFid(pdt?'training':'reports'),t,reportText(d,u,st))}<a class="link" href="${esc(url)}" target="_blank" rel="noopener">New thread on the forum</a></span>`:`<a class="link" href="${esc(forumSearch(`${pdt?'Training':'Patrol'} Report ${FLIGHT_NAME[u]}`))}" target="_blank" rel="noopener">Earlier reports on the forum</a>`})()}</div>
       <div class="card out"><textarea id="rep" rows="20" readonly aria-label="Report text">${esc(reportText(d,u,st))}</textarea>

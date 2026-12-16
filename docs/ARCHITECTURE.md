@@ -47,6 +47,8 @@ Plain JavaScript in classic scripts that share one global scope, loaded in this 
 | `adverts.js` | Advertising view, its tasks and the Posted dialog |
 | `account.js` | Day / night, sign-in, the rules editor, "view as" |
 | `native.js` | Only in the desktop app (`window.jacNative`): sign-in with the forum, posting threads, the forums read into Admin |
+| `loa.js` | Forum feeds read in the desktop app (MyBB `syndication.php`, with the member's login), dates read out of posts (tested by `node tests/test_loa.js`), Night prep, LOAs |
+| `reports.js` | The report of a No. 18 night against the forum: tick, the tick taken back when the forum does not show it, the No. 18 HQ / JAC HQ override (the server keeps `reportOvr` theirs) and the override list for JAC HQ in Admin |
 | `app.js` | The view registry, router, page-wide events, start |
 
 Every view is a function that returns HTML for `#view`; `route()` renders the current one, events are delegated on `document` through `data-*` attributes. `static/` is served with `Cache-Control: no-cache`, so browsers revalidate and see a deploy at once.

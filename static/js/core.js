@@ -30,7 +30,14 @@ const isMember=()=>MODE==='server'&&!!ME?.member;
 const FORUM='https://4thib.co.uk';
 const qs=o=>Object.entries(o).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>`${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
 const forumSearch=(keywords,titlesOnly=true)=>`${FORUM}/search.php?${qs({action:'do_search',keywords,postthread:titlesOnly?2:1,sortby:'lastpost',order:'desc'})}`;
-const forumNewThread=(fid,subject,message)=>fid?`${FORUM}/newthread.php?${qs({fid,subject,message:message&&message.length<3500?message:''})}`:null;
+/* A new forum thread with subject and text filled in, for the browser. MyBB takes them from the address only for a
+   preview (previewpost), which needs no post key: the member checks the preview and presses Post Thread. Addresses
+   over ~7000 characters are too long for the forum's web server: then the text goes to the clipboard on click */
+const FORUM_URL_MAX=7000,FORUM_COPY={};
+const forumNewThread=(fid,subject,message)=>{if(!fid)return null;const full=`${FORUM}/newthread.php?${qs({fid,subject,message,previewpost:message?'1':''})}`;
+  if(full.length<=FORUM_URL_MAX)return full;const short=`${FORUM}/newthread.php?${qs({fid,subject})}`;FORUM_COPY[short]=message;return short};
+document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');const m=a&&FORUM_COPY[a.getAttribute('href')];if(!m)return;
+  navigator.clipboard?.writeText(m).then(()=>toast('The text is too long for the forum link: it is copied, paste it into the post with Ctrl+V',7000),()=>toast('Copy the text first, then paste it into the post',7000))});
 const forumFid=k=>entry('setting','forum|'+k)||'';
 
 const csvUrl=s=>`https://docs.google.com/spreadsheets/d/${s.id}/export?format=csv&gid=${s.gid}`;

@@ -81,3 +81,22 @@ def test_forum_signin_without_google(client, monkeypatch):
     assert me["forum_uid"] == "2" and me["member"]
     assert client.get("/api/me").json()["forum_display"] == "C. Lead"
     assert client.post("/auth/forum/signin/check").status_code == 400  # the code is used up
+
+
+def test_report_override_is_hq_only(as_user):
+    night = "2026-12-09"
+    ic = as_user("2")  # No. 18 C Flight IC
+    tick = {"report": {"18C": {"on": True, "by": "C. Lead"}}}
+    assert ic.post("/api/entries", json={"type": "check", "key": night, "payload": tick}).status_code == 200
+    # the Flight IC cannot set an override: it is dropped, the tick stays
+    ic.post("/api/entries", json={"type": "check", "key": night, "payload": {**tick, "reportOvr": {"18C": {"on": True}}}})
+    assert "reportOvr" not in db.latest("check", night)
+    hq = as_user("1")  # JAC HQ
+    ovr = {**tick, "reportOvr": {"18C": {"on": True, "by": "A. Boss", "note": "posted on Discord"}}}
+    assert hq.post("/api/entries", json={"type": "check", "key": night, "payload": ovr}).status_code == 200
+    assert db.latest("check", night)["reportOvr"]["18C"]["uid"] == "1"
+    # the Flight IC saving the night's checks again (without the override) keeps it
+    ic = as_user("2")
+    ic.post("/api/entries", json={"type": "check", "key": night, "payload": {"18": {"LOAs checked": True}, "report": {"18C": {"on": False}}}})
+    got = db.latest("check", night)
+    assert got["reportOvr"]["18C"]["note"] == "posted on Discord" and got["18"] == {"LOAs checked": True}

@@ -66,19 +66,25 @@ function loaParseFeed(xml){
   return [...doc.querySelectorAll('item')].map(it=>{const url=kid(it,['link']).trim(),ts=Date.parse(kid(it,['pubdate']));
     return{tid:(url.match(/(?:thread-|tid=)(\d+)/)||[])[1]||url,title:txt(kid(it,['title'])),url,author:txt(kid(it,['dc:creator','author'])),ts:isNaN(ts)?null:ts,text:txt(kid(it,['content:encoded','description']))}})}
 
-/* ---------- loading: once per forum list, again on Refresh or after 10 minutes ---------- */
-const LOA={key:'',items:null,err:'',loading:false,at:0};
-const loaFids=()=>String(forumFid('loa')||'').split(/[,\s]+/).filter(x=>/^\d+$/.test(x));
-const loaReady=()=>!!NATIVE&&nfIn()&&loaFids().length>0;
-async function loaLoad(force){const fids=loaFids(),key=fids.join(',');if(!loaReady()||LOA.loading)return;
-  if(!force&&LOA.key===key&&(LOA.items||LOA.err)&&Date.now()-LOA.at<6e5)return;
-  LOA.loading=true;LOA.err='';
+/* ---------- loading forum feeds (LOAs, reports): once per forum list, again on Refresh or after 10 minutes ---------- */
+const FEED={};
+const fidList=k=>String(forumFid(k)||'').split(/[,\s]+/).filter(x=>/^\d+$/.test(x));
+const feedOf=fids=>fids.length?FEED[fids.join(',')]||null:null;
+const feedReady=fids=>!!NATIVE&&nfIn()&&fids.length>0;
+async function feedLoad(fids,force){const key=fids.join(','),f=FEED[key];if(!feedReady(fids)||f?.loading)return;
+  if(!force&&f&&(f.items||f.err)&&Date.now()-f.at<6e5)return;
+  const x=FEED[key]={items:f?.items||null,err:'',loading:true,at:f?.at||0};
   try{const r=await NATIVE.forum.get(`syndication.php?type=rss2.0&limit=50&fid=${key}`);
     if(r.status!==200)throw new Error('The forum answered '+r.status);
-    LOA.items=loaParseFeed(r.html).filter(x=>x.ts).map(x=>({...x,posted:londonDay(x.ts)}));LOA.items.forEach(x=>{x.ranges=loaRanges(x.title+'\n'+x.text,x.posted)})}
-  catch(e){LOA.items=null;LOA.err=e.message||String(e)}
-  LOA.key=key;LOA.at=Date.now();LOA.loading=false;if(state.view==='prep')route(true)}
-const loaWant=()=>{if(loaReady()&&!LOA.loading&&(LOA.key!==loaFids().join(',')||!(LOA.items||LOA.err)||Date.now()-LOA.at>6e5))setTimeout(()=>loaLoad(),0)};
+    x.items=loaParseFeed(r.html).filter(i=>i.ts).map(i=>({...i,posted:londonDay(i.ts)}));x.items.forEach(i=>{i.ranges=loaRanges(i.title+'\n'+i.text,i.posted)})}
+  catch(e){x.items=null;x.err=e.message||String(e)}
+  x.at=Date.now();x.loading=false;if(['prep','admin'].includes(state.view))route(true)}
+const feedWant=fids=>{const f=feedOf(fids);if(feedReady(fids)&&!f?.loading&&(!f||!(f.items||f.err)||Date.now()-f.at>6e5))setTimeout(()=>feedLoad(fids),0)};
+const loaFids=()=>fidList('loa');
+const loaReady=()=>feedReady(loaFids());
+const LOA={get items(){return feedOf(loaFids())?.items||null},get err(){return feedOf(loaFids())?.err||''},get loading(){return!!feedOf(loaFids())?.loading},get at(){return feedOf(loaFids())?.at||0}};
+const loaLoad=force=>feedLoad(loaFids(),force);
+const loaWant=()=>feedWant(loaFids());
 
 /* ---------- matching an LOA to a night and a person ---------- */
 const LOA_DEADLINE=d=>Date.parse(d+'T16:00:00Z');   // 3h before step off 1900Z
