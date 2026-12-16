@@ -7,7 +7,7 @@ document.getElementById('theme').addEventListener('click',()=>{const t=curTheme(
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',paintThemeBtn);paintThemeBtn();
 /* ---------- Rules: what the posts below you may do and must do ---------- */
 const DENY_LABEL={submit:'Send entries to Google Forms',receipt:'Use the receipt tools',check:'Tick checklists and run checks',staffing:'Edit staffing',setting:'Change settings',roles:'Edit roles'};
-const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster','admin.vehicles':'Admin: vehicle list','admin.presets':'Admin: RLC presets',prep:'Night prep',loa:'LOA check',setup:'Setup'};
+const PAGE_LABEL={orbat:'ORBAT',admin:'Admin','admin.cycle':'Admin: deployment cycle','admin.nights':'Admin: op nights','admin.fillins':'Admin: fill-ins','admin.roster':'Admin: unit roster','admin.vehicles':'Admin: vehicle list','admin.presets':'Admin: RLC presets',prep:'Night prep',loa:'Night prep: LOAs',setup:'Setup'};
 const EVERY_LABEL={night:'every op night',week:'every week',once:'once'};
 function ruleTargets(){const top=realTop(),o=[],T={sq:3,fl:2,self:1},NAME={sq:'Squadron leads',fl:'Flight ICs',self:'Everyone else'},
   UNITS={sq:['No. 18','No. 662','ALIC'],fl:['No. 18','18A','18B','18C'],self:['No. 18','18A','18B','18C','No. 662','ALIC']};

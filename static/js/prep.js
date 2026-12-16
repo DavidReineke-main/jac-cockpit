@@ -48,7 +48,9 @@ function reportText(d,u,st){const pdt=weekOf(d)?.b.kind==='pdt',fl=FLIGHT_NAME[u
   if(pdt)L.push('Training objectives:','  (set by the squadron lead for this PDT)','');
   L.push('Summary:','','Lessons learned:','','Airframe losses: none');return L.join('\n')}
 /* Night prep holds the Flight IC's jobs, one sub-tab each */
-const SUBS=[['staffing','Staffing'],['logistics','Logistics'],['reports','Report'],['casualty','Casualty and reinsert'],['checklists','Checklists']];
+const SUBS=[['staffing','Staffing'],['logistics','Logistics'],['reports','Report'],['casualty','Casualty and reinsert'],['loa','LOAs'],['checklists','Checklists']];
+// jobs for before the night: once it is over they are no task any more (report and casualty only start after it)
+const PRE_NIGHT=new Set(['staffing','checklists','loa','logistics']);
 const DUTY_POSTS=['Flight IC','Flight 2IC'];
 // the casualty and reinsert (MERT) reports can also go to the crew: every aircrew rank of the flight
 const dutyPosts=k=>k==='casualty'?[...DUTY_POSTS,'Crew']:DUTY_POSTS;
@@ -64,16 +66,17 @@ const myCrewFlight=()=>[...scopes()].find(x=>x.startsWith('crew:'))?.slice(5)||n
 const isIC=(u,d)=>fullAccess()||(ME?.roles||[]).some(x=>x.scope==='fl:'+u)&&myPostIn(u)==='Flight IC'||state.viewAs&&myPostIn(u)==='Flight IC';
 // every post sees only the parts the Flight IC gave to it in Setup; the IC sees all
 // 662 (Night IC) and ALIC (JTAC of the night) only staff and tick their checklist. Logistics, reports and casualty are No. 18 jobs
-const NON18_SUBS=['staffing','checklists'];
+const NON18_SUBS=['staffing','loa','checklists'];
 const non18=()=>!fullAccess()&&!myFlight()&&['662','ALIC'].includes(myUnit());
 // no logistics and no casualty or reinsert reports in PDT
 const pdtOff=(d,k)=>weekOf(d)?.b.kind==='pdt'&&['logistics','casualty'].includes(k);
 /* When a night's part shows up as a task, UK time: the checklists from 16:00 that day; the report and the casualty and reinsert report only after the night, from 21:30 (PDT) or 23:00 (operation) */
 const londonAt=(d,hm)=>{const t=new Date(`${d}T${hm}:00Z`),off=new Date(t.toLocaleString('en-US',{timeZone:'Europe/London'}))-new Date(t.toLocaleString('en-US',{timeZone:'UTC'}));return new Date(t.getTime()-off)};
 const reportFrom=d=>londonAt(d,weekOf(d)?.b.kind==='pdt'?'21:30':'23:00');
-const taskFrom=(d,k)=>k==='checklists'?londonAt(d,'16:00'):['reports','casualty'].includes(k)?reportFrom(d):null;
+const taskFrom=(d,k)=>k==='checklists'||k==='loa'?londonAt(d,'16:00'):['reports','casualty'].includes(k)?reportFrom(d):null;
 const notYet=(d,k)=>{const t=taskFrom(d,k);return!!t&&NOW()<t};
-function visibleSubs(d,u){if(non18())return SUBS.filter(([k])=>NON18_SUBS.includes(k));if(isIC(u,d))return SUBS;const ap=actParts(u,d);if(ap.length)return SUBS.filter(([k])=>k==='staffing'||ap.includes(k));
+function visibleSubs(d,u){return visibleSubs0(d,u).filter(([k])=>!(k==='loa'&&pol().hide.includes('loa')))}
+function visibleSubs0(d,u){if(non18())return SUBS.filter(([k])=>NON18_SUBS.includes(k));if(isIC(u,d))return SUBS;const ap=actParts(u,d);if(ap.length)return SUBS.filter(([k])=>k==='staffing'||ap.includes(k));
   const p=myPostIn(u),du=dutyOf(u);return p?SUBS.filter(([k])=>du[k]===p||p==='Crew'&&k==='casualty'&&rankMay('casualty')):[]}
 function renderPrep(sub){
   sub=SUBS.some(s=>s[0]===sub)?sub:'staffing';
@@ -84,7 +87,7 @@ function renderPrep(sub){
   const u=FLIGHT_OF_DAY[WD(d)],fl=FLIGHT_NAME[u];
   const vs=visibleSubs(d,u).filter(([k])=>!pdtOff(d,k));if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
   if(!vs.some(x=>x[0]===sub))sub=vs[0][0];
-  const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,casualty:prepCasualty,checklists:prepChecklists}[sub](d,u);
+  const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,casualty:prepCasualty,loa:prepLoa,checklists:prepChecklists}[sub](d,u);
   return `
   ${pageHead('Night prep',`${dayLabel(d)}, ${esc(weekLabel(d))}, step off 1900Z. ${non18()?esc(unitTitle(myUnit())):`No. 18 ${fl} Flight${fullAccess()?', 662 and ALIC':''}`}`,`<div class="seg" role="group" aria-label="Night">${nights.map(n=>`<button aria-pressed="${n===d}" data-night="${n}">${dayLabel(n)}</button>`).join('')}</div>`)}
     <nav class="subtabs" aria-label="Night prep jobs">${vs.map(([k,l])=>`<a href="#prep-${k}" ${k===sub?'aria-current="page"':''}>${l}${subBadge(k,d,u)}</a>`).join('')}</nav>
@@ -92,17 +95,18 @@ function renderPrep(sub){
 function subBadge(k,d,u){
   if(k==='staffing')return staffState(d,staffUnitFor(d))==='none'?'<span class="dot" title="Not set"></span>':'';
   if(k==='logistics'){const n=nightOrders(d,u).length;return n?`<span class="mono">${n}</span>`:''}
+  if(k==='loa')return loaBadge(d,u);
   if(k==='casualty'){const r=d<TODAY()?reinsertStatus(u,d):null;return r?.need&&r.missing.length?'<span class="dot" title="Reinsert report missing"></span>':''}
   return''}
 
 function prepStaffing(d,fu){
   const u=staffUnitFor(d),units=[fu,'662','ALIC'].filter(x=>fullAccess()||inScope(x)),cfg=staffCfg(u),k=d+'|'+u,st=currentStaffing(d,u),edit=canEdit('staffing',k),title=unitTitle(u),is18=u.startsWith('18');
   const saved=entry('staffing',k),prev=!saved&&edit?lastStaffing(d,u):null,dis=edit?'':'disabled',sst=staffState(d,u);
-  const orders=nightOrders(d,u);
+  const orders=nightOrders(d,u);loaWant();
   const slotRow=(ci,si,s)=>{const id=`sl-${ci}-${si}`,note=fillNote(s.who,u),base=cfg.roles.includes(s.role)&&si<cfg.roles.length;
     return `<div class="slot">${base?`<label for="${id}" class="meta">${esc(s.role)}${roleCall(cfg,s.role,ci)?` <span class="mono">${esc(roleCall(cfg,s.role,ci))}</span>`:''}</label>`:`<input type="text" class="role" list="roles-list" data-role="${ci}|${si}" value="${esc(s.role)}" aria-label="Position" ${dis}>`}
       <div style="display:flex;gap:8px;min-width:0"><input type="text" id="${id}" data-pick="${esc(s.role)}" data-who="${ci}|${si}" value="${esc(s.who)}" placeholder="Name, or GAPPED" autocomplete="off" style="flex:1;min-width:0" ${dis}>${!base&&edit?`<button class="link" data-delslot="${ci}|${si}" aria-label="Remove position">Remove</button>`:''}</div>
-      ${note?`<span class="fill">${esc(note.replace(/^ \(|\)$/g,''))}, logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></span>`:''}</div>`};
+      ${note?`<span class="fill">${esc(note.replace(/^ \(|\)$/g,''))}, logs it in the <a class="link" href="${LINKS.fillInForm}" target="_blank" rel="noopener">fill-in form</a></span>`:''}${loaSlotNote(s.who,d)}</div>`};
   const L=i=>String.fromCharCode(65+i);
   const channel=is18?`#no-18-${FLIGHT_NAME[u].toLowerCase()}-announcements`:u==='662'?'the No. 662 announcements channel':'the ALIC announcements channel';
   return `

@@ -9,7 +9,7 @@ async function nfStatus(force){if(!NATIVE)return null;if(NF.st&&!force)return NF
 const nfIn=()=>!!NF.st?.loggedIn;
 const nfOpen=url=>NATIVE&&NATIVE.forum.open(url||'');
 if(NATIVE){document.documentElement.classList.add('native');
-  NATIVE.forum.onChange(async()=>{await nfStatus(true);NF.th={};NF.thErr={};if(MODE==='server'){renderAcct();route(true)}});
+  NATIVE.forum.onChange(async()=>{await nfStatus(true);NF.th={};NF.thErr={};if(typeof LOA!=='undefined'){LOA.items=null;LOA.err='';LOA.key=''}if(MODE==='server'){renderAcct();route(true)}});
   nfStatus().then(()=>{if(MODE==='server')route(true)})}
 
 /* ---------- sign-in: the app puts a one-time code into the forum signature, the server checks it, the app takes it out ---------- */
@@ -56,7 +56,7 @@ function nfAdminForum(past){
   const tracker=`<a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Attendance tracker</a>`;
   if(!NATIVE)return `<p class="note-line" style="margin:8px 0 0">The forum attendance tracker and patrol reports are not read yet. <a class="link" href="${LINKS.forumAttendance}" target="_blank" rel="noopener">Check the forum</a></p>`;
   if(!nfIn())return `<p class="note-line" style="margin:8px 0 0">Log in to the forum in this app to see the patrol reports and LOAs here. <button class="link" data-nfopen="${esc(FORUM+'/member.php?action=login')}">Log in to the forum</button> · ${tracker}</p>`;
-  const fids=NF_READ.map(([k,l])=>[k,l,forumFid(k)]).filter(x=>x[2]);
+  const fids=NF_READ.flatMap(([k,l])=>String(forumFid(k)||'').split(/[,\s]+/).filter(f=>/^\d+$/.test(f)).map((f,i,a)=>[k,a.length>1?`${l} (forum ${f})`:l,f]));
   if(!fids.length)return `<p class="note-line" style="margin:8px 0 0">Set the report and LOA forums in Setup, Duties, to read them here. ${tracker}</p>`;
   fids.forEach(([,,f])=>{if(!NF.th[f]&&!NF.thErr[f]&&!NF.thLoading[f])setTimeout(()=>nfThreads(f),0)});
   const nights=past.filter(d=>FLIGHT_OF_DAY[WD(d)]).map(d=>{const u=FLIGHT_OF_DAY[WD(d)],pdt=weekOf(d)?.b.kind==='pdt',f=forumFid(pdt?'training':'reports'),list=f&&NF.th[f],t=list&&reportSeen(list,d,u);

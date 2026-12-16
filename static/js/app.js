@@ -124,7 +124,7 @@ document.addEventListener('change',async e=>{const el=e.target,d=el.dataset;
     if(await saveEntry('setting','reminders',{...all,[kk]:c}))toast('Saved');route(true)}
   else if(d.sqduty){if(await saveEntry('setting','sqduty|'+d.sqduty,{...(entry('setting','sqduty|'+d.sqduty)||{}),ua:el.value}))toast('Saved');route(true)}
   else if(d.duty){const[f,k]=d.duty.split('|');if(await saveEntry('setting','duty|'+f,{...(entry('setting','duty|'+f)||{}),[k]:el.value}))toast('Saved');route(true)}
-  else if(d.forum){if(await saveEntry('setting','forum|'+d.forum,el.value.trim().replace(/\D/g,'')))toast('Saved')}
+  else if(d.forum){const v=d.forum==='loa'?(el.value.match(/\d+/g)||[]).join(','):el.value.trim().replace(/\D/g,'');if(await saveEntry('setting','forum|'+d.forum,v))toast('Saved')}
   else if(d.staffcfg){const[k,f]=d.staffcfg.split('|'),cur={...(entry('setting','staff|'+k)||{call:staffCfg(k).call(1),crews:staffCfg(k).crews})};cur[f]=f==='crews'?Math.min(4,Math.max(1,+el.value||1)):el.value.trim();if(await saveEntry('setting','staff|'+k,cur))toast('Saved');route(true)}
   else if(el.id==='cefo-def'){if(await saveEntry('setting','cefo',el.value.trim()))toast('Saved')}
   else if(d.posr){const u=state.roleUnit,i=d.posr.indexOf('|'),pos=d.posr.slice(0,i),rk=d.posr.slice(i+1),m=JSON.parse(JSON.stringify(posRanks(u)));
