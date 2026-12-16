@@ -85,7 +85,7 @@ function renderPrep(sub){
   const d=state.night;
   if(!d)return pageHead('Night prep','No op nights in the next three weeks of the deployment cycle');
   const u=FLIGHT_OF_DAY[WD(d)],fl=FLIGHT_NAME[u];
-  const vs=visibleSubs(d,u).filter(([k])=>k==='logistics'||!pdtOff(d,k));if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
+  const vs=visibleSubs(d,u).filter(([k])=>!pdtOff(d,k));if(!vs.length)return pageHead('Night prep',`${dayLabel(d)}, ${fl} Flight`)+'<p class="empty">Nothing is assigned to your post for this flight. The Flight IC sets this in Setup</p>';
   if(!vs.some(x=>x[0]===sub))sub=vs[0][0];
   const body={staffing:prepStaffing,logistics:prepLogistics,reports:prepReports,casualty:prepCasualty,loa:prepLoa,checklists:prepChecklists}[sub](d,u);
   return `

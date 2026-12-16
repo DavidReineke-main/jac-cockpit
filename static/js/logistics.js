@@ -69,7 +69,7 @@ function prepLogistics(d,u){
   const inp=(k,l,cls='')=>`<label class="${cls}">${l}<input type="text" data-rc="${k}" value="${esc(r?.[k]||'')}"></label>`;
   const steps=n=>`<div class="note-line" style="display:flex;gap:16px;margin:0 0 12px"><b style="color:${n===1?'var(--fg)':'var(--fg2)'}">1 Details</b><b style="color:${n===2?'var(--fg)':'var(--fg2)'}">2 Receipt for the forum</b></div>`;
   let main='';
-  if(step===0)main=(pdtOff(d,'logistics')?'<div class="banner" style="margin-bottom:12px">PDT week: usually no deliveries, and the checklist leaves logistics out. Receipts and the order check work as usual</div>':'')+renderLogi(d);
+  if(step===0)main=renderLogi(d);
   else if(step===1)main=`<section>${secHead('New receipt','<button class="btn" data-rcback>Back to orders</button>')}${steps(1)}
     <div class="staff">
       <div class="card fields" style="border-top:0;margin-bottom:12px"><label>Paste the request, the fields below fill in. You can still edit them<textarea id="rc-paste" rows="4" placeholder="Paste the forum request here"></textarea></label><p class="note-line" id="rc-pasted" style="margin:0"></p></div>
