@@ -30,7 +30,7 @@ npm run dist:mac      # macOS dmg (on a Mac)
 npm run dist:linux    # AppImage
 ```
 
-The installers land in `native/dist/`. The GitHub workflow "Desktop app" builds all three on demand (Actions, Run workflow) or for a tag `app-v*`, and attaches them to the run. They are not code-signed: Windows SmartScreen and macOS Gatekeeper warn on first start (Windows: More info, Run anyway; macOS: right click, Open).
+The installers land in `native/dist/`. The GitHub workflow "Desktop app" builds all three on every push to `main` that changes `native/`, on demand (Actions, Run workflow) or for a tag `app-v*`, and publishes them as the release "JAC Cockpit desktop <version>" (version from `package.json`: raise it for a new release, the same version is replaced). Page changes need no new app: the app always shows the server's page. They are not code-signed: Windows SmartScreen and macOS Gatekeeper warn on first start (Windows: More info, Run anyway; macOS: right click, Open).
 
 ## Files
 

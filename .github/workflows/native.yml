@@ -1,9 +1,17 @@
 name: Desktop app
 
+# Builds the desktop app for Windows, macOS and Linux and publishes the installers as a GitHub release
+# "JAC Cockpit desktop <version>" (tag app-v<version> from native/package.json). The website is not touched:
+# it keeps running the web version from the same main branch.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native.yml']
     tags: ['app-v*']
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -34,3 +42,28 @@ jobs:
             native/dist/*.dmg
             native/dist/*.AppImage
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=$(node -p "require('./native/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-v${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: JAC Cockpit desktop ${{ steps.v.outputs.version }}
+          body: |
+            The JAC Cockpit as a desktop app, built from ${{ github.sha }}.
+            Windows: the Setup .exe. macOS: the .dmg. Linux: the .AppImage.
+            Not code-signed: Windows SmartScreen asks once (More info, Run anyway), macOS: right click, Open.
+            The app shows the page of the cockpit server, so page changes need no new app; only changes in native/ build a new release.
+          files: dist/*
+          make_latest: true
+          fail_on_unmatched_files: true
