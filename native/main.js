@@ -10,7 +10,8 @@ const path = require('path');
 const forum = require('./forum');
 
 const CFG_FILE = () => path.join(app.getPath('userData'), 'config.json');
-let cfg = { server: '' };
+const DEFAULT_SERVER = 'https://jac-cockpit.davidreineke.de';
+let cfg = { server: DEFAULT_SERVER };
 let cockpit = null, setupWin = null, fw = null;   // fw: {win, bar, page}
 
 function loadCfg() {

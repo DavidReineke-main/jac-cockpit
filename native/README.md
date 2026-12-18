@@ -19,7 +19,7 @@ npm install
 npm start
 ```
 
-On first start the app asks for the cockpit server's address (e.g. `https://cockpit.example.org`), stored in the app's settings; change it under Cockpit, Cockpit server address. `JAC_COCKPIT_URL=http://localhost:8080 npm start` runs it against a local server (see the main README).
+The app opens `https://jac-cockpit.davidreineke.de` by default (`DEFAULT_SERVER` in `main.js`); the address is stored in the app's settings once changed; change it under Cockpit, Cockpit server address. `JAC_COCKPIT_URL=http://localhost:8080 npm start` runs it against a local server (see the main README).
 
 ## Build installers
 
@@ -31,6 +31,19 @@ npm run dist:linux    # AppImage
 ```
 
 The installers land in `native/dist/`. The GitHub workflow "Desktop app" builds all three on every push to `main` that changes `native/`, on demand (Actions, Run workflow) or for a tag `app-v*`, and publishes them as the release "JAC Cockpit desktop <version>" (version from `package.json`: raise it for a new release, the same version is replaced). Page changes need no new app: the app always shows the server's page. They are not code-signed: Windows SmartScreen and macOS Gatekeeper warn on first start (Windows: More info, Run anyway; macOS: right click, Open).
+
+### Building on a Mac
+
+Needs Node 20+ (`brew install node`). No Apple developer account is needed:
+
+```bash
+cd native
+npm ci
+npm run check
+npm run dist:mac      # native/dist/JAC Cockpit-<version>-<arch>.dmg (arm64 on Apple silicon, x64 on Intel)
+```
+
+The build is unsigned (electron-builder skips signing when no identity exists). To start the unpacked app without the dmg: `JAC_COCKPIT_URL=http://localhost:8080 "dist/mac-arm64/JAC Cockpit.app/Contents/MacOS/JAC Cockpit"`. To run an unsigned app that was downloaded, remove the quarantine flag: `xattr -dr com.apple.quarantine "/Applications/JAC Cockpit.app"`.
 
 ## Files
 
